@@ -156,6 +156,14 @@ export const dataUploads = pgTable("data_uploads", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const forecastSnapshots = pgTable("forecast_snapshots", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  snapshotName: text("snapshot_name").notNull(),
+  snapshotDate: timestamp("snapshot_date").defaultNow(),
+  data: jsonb("data").notNull(),
+});
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users, {
   email: z.string().email(),
@@ -175,6 +183,7 @@ export const insertKpiSnapshotSchema = createInsertSchema(kpiSnapshots).omit({ i
 export const insertQuotaSchema = createInsertSchema(quotas).omit({ id: true });
 export const insertPersonaSchema = createInsertSchema(personas).omit({ id: true });
 export const insertDataUploadSchema = createInsertSchema(dataUploads).omit({ id: true });
+export const insertForecastSnapshotSchema = createInsertSchema(forecastSnapshots).omit({ id: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -203,3 +212,5 @@ export type Persona = typeof personas.$inferSelect;
 export type InsertPersona = z.infer<typeof insertPersonaSchema>;
 export type DataUpload = typeof dataUploads.$inferSelect;
 export type InsertDataUpload = z.infer<typeof insertDataUploadSchema>;
+export type ForecastSnapshot = typeof forecastSnapshots.$inferSelect;
+export type InsertForecastSnapshot = z.infer<typeof insertForecastSnapshotSchema>;
