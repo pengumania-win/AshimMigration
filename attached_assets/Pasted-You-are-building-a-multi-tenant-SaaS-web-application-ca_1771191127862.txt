@@ -1,0 +1,263 @@
+You are building a multi-tenant SaaS web application called RevPulse: a Clari-like revenue intelligence and forecasting layer that sits on top of Salesforce using the Salesforce REST API (SOQL) and OAuth 2.0. RevPulse connects to a customer’s Salesforce org via a Connected App + OAuth, continuously syncs key CRM objects into a local Postgres database, computes derived metrics (pipeline health, forecast rollups, risk scoring, activity gaps, deal change history), and presents dashboards and workflows for Sales Leaders, Managers, and Reps. The product does not replace Salesforce; it is a fast analytics/workspace layer on top.
+
+NON-NEGOTIABLES
+- Use Salesforce OAuth 2.0 with a Salesforce Connected App.
+- Store tokens securely (encrypt refresh tokens at rest). Never log tokens.
+- Support prod (login.salesforce.com) and sandbox (test.salesforce.com).
+- Multi-tenant: every record must include tenant_id and all queries must filter by tenant_id.
+- UI reads from local DB (fast) rather than calling Salesforce live for every page.
+- Sync is resilient and incremental, handles token refresh, rate limits, and retries.
+
+TECH STACK (Replit-friendly)
+- Next.js (App Router) + TypeScript + Tailwind for frontend.
+- Next.js route handlers (/app/api/...) for backend API.
+- Postgres for DB.
+- Prisma as ORM and migrations.
+- Auth: NextAuth (credentials) or simple JWT sessions (MVP can be NextAuth).
+- Background jobs: implement a protected endpoint /api/sync/run and a SyncState cursor so it can be called by a button or a scheduled Replit deployment later.
+
+HIGH-LEVEL MODULES / SCREENS
+Public/Onboarding:
+- / (landing) with CTA "Connect Salesforce"
+- /auth/signup, /auth/login
+- /app/onboarding: create tenant, connect Salesforce, show initial sync progress, configure basics
+
+App:
+- /app/dashboard (exec dashboard)
+- /app/forecast (forecast workspace with rollups)
+- /app/pipeline (pipeline inspection list with filters)
+- /app/deal/[id] (deal inspection detail view)
+- /app/alerts (alerts feed)
+- /app/admin (settings)
+- /app/admin/salesforce (connection + sync logs/status)
+- /app/admin/risk-rules (risk rules editor - JSON form is OK MVP)
+- /app/admin/quotas (quota upload or manual entry MVP)
+
+PERSONAS & JOBS
+Sales Leader (VP Sales/CRO):
+- Forecast vs target, pipeline coverage, risk distribution
+- Drill down by team hierarchy
+- “What changed since last week” and slipped deals
+
+Manager:
+- Pipeline inspection for team, deal review workflow, coaching notes
+- Identify stuck/no-activity deals and ensure next steps exist
+
+Rep:
+- Personal priority list, risk reasons, next steps checklist
+- Add internal notes; optional later write-back to Salesforce
+
+RevOps/Admin:
+- Configure sync, mappings, risk rules, quotas/targets, user roles
+- Monitor connection health and sync status
+
+SALESFORCE INTEGRATION (OAUTH + API)
+Implement Salesforce OAuth flow:
+1) Admin clicks "Connect Salesforce" -> GET /api/salesforce/login?env=prod|sandbox
+2) Redirect to Salesforce authorize endpoint:
+   - https://login.salesforce.com/services/oauth2/authorize (prod)
+   - https://test.salesforce.com/services/oauth2/authorize (sandbox)
+3) Callback to GET /api/salesforce/callback with code
+4) Exchange code for tokens at /services/oauth2/token
+5) Store instance_url + access_token + refresh_token (encrypted) per tenant.
+6) Validate with GET {instance_url}/services/data/vXX.X/
+
+ENV VARS
+- DATABASE_URL
+- NEXTAUTH_SECRET
+- ENCRYPTION_KEY (32+ bytes)
+- SF_CLIENT_ID
+- SF_CLIENT_SECRET
+- SF_REDIRECT_URI (points to /api/salesforce/callback)
+
+DATA TO SYNC (MVP OBJECTS + FIELDS)
+User:
+- Id, Name, Email, ManagerId, IsActive
+Account:
+- Id, Name, Industry, AnnualRevenue, OwnerId, CreatedDate, LastModifiedDate
+Contact:
+- Id, Name, Email, Title, AccountId, LastModifiedDate
+Opportunity:
+- Id, Name, Amount, CloseDate, StageName, ForecastCategoryName, Probability,
+  OwnerId, AccountId, CreatedDate, LastModifiedDate, LastActivityDate,
+  IsClosed, IsWon, Type, LeadSource
+Activities (Task + Event):
+- Id, WhoId, WhatId, ActivityDate, CreatedDate, Subject, Status, OwnerId, LastModifiedDate
+Note: Use SOQL and only select needed fields.
+
+DATABASE SCHEMA (PRISMA) MUST INCLUDE THESE TABLES (ALL TENANT-SCOPED)
+Core:
+- Tenant: id, name, settings_json, sf_instance_url, sf_org_id, created_at
+- AppUser: id, tenant_id, email, name, role (ADMIN/LEADER/MANAGER/REP/REVOPS)
+- TenantSalesforceAuth: tenant_id, access_token_enc, refresh_token_enc, instance_url, issued_at, expires_at, last_validated_at
+
+Synced objects:
+- SfUser: tenant_id, sf_user_id, name, email, manager_sf_user_id, is_active
+- Account: tenant_id, sf_account_id, name, industry, annual_revenue, owner_sf_user_id, last_modified
+- Contact: tenant_id, sf_contact_id, account_sf_id, name, email, title, last_modified
+- Opportunity: tenant_id, sf_opportunity_id, account_sf_id, owner_sf_user_id, name, amount, close_date,
+  stage_name, forecast_category, probability, type, lead_source, is_closed, is_won,
+  created_date, last_modified, last_activity_date, custom_fields_json
+- Activity: tenant_id, sf_activity_id, type(Task|Event), who_sf_id, what_sf_id, subject,
+  activity_date, owner_sf_user_id, status, created_date, last_modified
+
+Derived analytics:
+- DealMetrics: tenant_id, sf_opportunity_id, activity_gap_days, stage_age_days,
+  risk_score, risk_level, risk_reasons_json, last_computed_at
+- DealSnapshotDaily: tenant_id, snapshot_date, sf_opportunity_id, amount, close_date,
+  stage_name, forecast_category, owner_sf_user_id
+- ForecastSnapshotDaily: tenant_id, snapshot_date, sf_user_id, period_type(WEEK|MONTH|QUARTER),
+  period_start, commit_amount, best_case_amount, pipeline_amount, omitted_amount, quota_amount
+
+Operational:
+- SyncState: tenant_id, object_name, cursor_last_modified, last_run_at, status, error
+- SyncRunLog: tenant_id, run_id, started_at, finished_at, counts_json, errors_json
+- Alert: tenant_id, type, sf_opportunity_id, severity, title, body, created_at, is_read, metadata_json
+- Note: tenant_id, sf_opportunity_id, author_user_id, body, created_at
+
+Add indexes on (tenant_id, sf_*_id) and (tenant_id, last_modified) where appropriate.
+
+SYNC ENGINE (INITIAL BACKFILL + INCREMENTAL)
+Build lib/salesforceClient.ts:
+- Authenticated fetch with access token
+- Auto-refresh token on 401 using refresh_token
+- Backoff retry on 429
+- soqlQuery() that supports pagination/nextRecordsUrl
+
+Build lib/syncEngine.ts:
+- runSync(tenant_id):
+  - Acquire a per-tenant lock to avoid concurrent syncs.
+  - For each object (SfUser, Account, Contact, Opportunity, Task, Event), do incremental sync:
+    - Query: SELECT fields FROM Object WHERE LastModifiedDate > :cursor ORDER BY LastModifiedDate ASC LIMIT 200
+    - Page through results using nextRecordsUrl
+    - Upsert into DB
+    - Update cursor in SyncState to max LastModifiedDate seen
+  - Write SyncRunLog with counts and errors
+  - After syncing opportunities and activities, trigger metric recompute + snapshots + alerts
+
+Initial backfill:
+- Set cursor for each object to (today - N months, default 24 months for Opportunities).
+- Run loops until caught up.
+
+DERIVED METRICS COMPUTATION
+Build lib/metricsEngine.ts:
+- activity gap:
+  - For each opportunity, find most recent Activity where what_sf_id == opportunity_id
+  - activity_gap_days = today - last_activity_date
+- stage age:
+  - MVP: derive from DealSnapshotDaily (scan back until stage changes)
+- change signals:
+  - Compare today DealSnapshotDaily vs yesterday’s snapshot: close date moved, amount changed, stage regression
+- forecast rollups:
+  - Normalize forecast categories into Commit / BestCase / Pipeline / Omitted
+  - Aggregate by rep and roll up to managers using SfUser.ManagerId chain
+  - Store ForecastSnapshotDaily for today (period buckets: month/quarter)
+
+RISK SCORING (EXPLAINABLE)
+Build lib/riskEngine.ts:
+Outputs risk_score (0-100), risk_level (low/med/high), risk_reasons[]
+Default rules:
+- Close date pushed out in last 14 days: +20
+- No activity in last 10 days AND amount > 25000: +25
+- Stage stuck > 30 days: +15
+- Probability dropped > 20 points: +15
+- Missing next step (use a placeholder until a mapped field exists): +10
+- Stage regressed since last snapshot: +20
+Clamp score to 100.
+Thresholds: High >= 60, Medium 30-59, Low < 30.
+Persist into DealMetrics with reasons.
+
+ALERTS GENERATION
+Build lib/alertsEngine.ts:
+Generate and store alerts after each sync:
+- Deal slipped (close date moved later)
+- Stale deal (activity gap exceeds threshold)
+- Stuck stage (stage_age_days exceeds threshold)
+- High risk (risk_score crosses into high)
+- Big amount change (> X%)
+Store in Alert table; show in /app/alerts.
+
+API ENDPOINTS (NEXT ROUTE HANDLERS)
+Auth/Tenant:
+- POST /api/auth/signup
+- POST /api/auth/login
+- POST /api/tenant/create
+- GET /api/me
+
+Salesforce OAuth:
+- GET /api/salesforce/login?env=prod|sandbox
+- GET /api/salesforce/callback
+- POST /api/salesforce/disconnect
+- GET /api/salesforce/status
+
+Sync:
+- POST /api/sync/run (ADMIN/REVOPS only)
+- GET /api/sync/logs
+
+Data APIs:
+- GET /api/dashboard/summary
+- GET /api/forecast/summary?period=month|quarter&start=YYYY-MM-DD
+- GET /api/pipeline/list?filters...
+- GET /api/deal/:sfOpportunityId
+- POST /api/deal/:sfOpportunityId/notes
+- GET /api/alerts
+- POST /api/alerts/:id/read
+
+UI REQUIREMENTS
+Dashboard (/app/dashboard):
+- Tiles: Commit/BestCase/Pipeline totals, coverage vs quota, risk distribution, slipped/stale counts
+- Table: top at-risk deals with risk reasons
+
+Forecast (/app/forecast):
+- Hierarchical table (Leader > Manager > Rep)
+- Columns: quota, commit, best case, pipeline, gap, change since last week
+- Drilldown into rep deals
+
+Pipeline (/app/pipeline):
+- Filterable list of opportunities:
+  stage, close month, owner, amount range, risk, activity gap
+- Each row: name, amount, close date, stage, risk_score, activity gap, last change
+
+Deal (/app/deal/[id]):
+- Header: name, amount, close date, stage, owner, account
+- Risk panel with reasons
+- Activity timeline (recent tasks/events)
+- Change history (from daily snapshots)
+- Notes + next steps checklist
+
+Alerts (/app/alerts):
+- List with filters by severity/type
+- Link to deal page
+
+Admin (/app/admin):
+- Tenant settings: fiscal year start, currency, thresholds
+- Risk rules editor
+- Quotas upload/manual entry
+- Salesforce connection status + sync logs
+
+DEFINITION OF DONE (MVP ACCEPTANCE)
+- Tenant signup/login works; tenant scoped data enforced.
+- Salesforce OAuth connect works (prod + sandbox).
+- Initial backfill sync completes and status is visible.
+- Incremental sync runs and updates DB safely.
+- Dashboard, Forecast, Pipeline, Deal pages load from local DB and show computed metrics.
+- Risk scoring is explainable and stored per deal.
+- Alerts are generated and displayed.
+- Admin can run sync manually and view sync logs.
+
+BUILD ORDER (DO THIS SEQUENTIALLY)
+1) Setup Next.js + Tailwind + Prisma + Postgres.
+2) Implement auth + tenant + RBAC.
+3) Implement Salesforce OAuth connect and token storage encryption.
+4) Build Salesforce client with refresh + backoff.
+5) Build sync engine with SyncState cursor + SyncRunLog.
+6) Build metrics + snapshots + forecast rollups.
+7) Build risk engine + alerts engine.
+8) Build UI pages + data APIs.
+9) Add “Run sync now” in admin; optionally add scheduled job later.
+
+IMPORTANT NOTES
+- Never store tokens in frontend. All Salesforce calls happen server-side.
+- Always request only needed fields from Salesforce to reduce load.
+- Use consistent timezone handling (store dates in UTC).
+- Ensure idempotent upserts so reruns are safe.
