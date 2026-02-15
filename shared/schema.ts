@@ -24,6 +24,7 @@ export const tenants = pgTable("tenants", {
   sfOrgId: text("sf_org_id"),
   sfLastSync: timestamp("sf_last_sync"),
   rubyAccountThreshold: real("ruby_account_threshold").notNull().default(100000),
+  emeraldAccountThreshold: real("emerald_account_threshold").notNull().default(100000),
 });
 
 export const opportunities = pgTable("opportunities", {
@@ -169,6 +170,18 @@ export const rubyActionPlans = pgTable("ruby_action_plans", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const emeraldActionPlans = pgTable("emerald_action_plans", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  customerName: text("customer_name").notNull(),
+  customerNumber: text("customer_number").notNull(),
+  territoryId: text("territory_id"),
+  csmName: text("csm_name").notNull().default(""),
+  actionPlan: text("action_plan").notNull().default(""),
+  status: text("status").notNull().default("not_started"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const forecastSnapshots = pgTable("forecast_snapshots", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   tenantId: integer("tenant_id").notNull(),
@@ -197,6 +210,7 @@ export const insertQuotaSchema = createInsertSchema(quotas).omit({ id: true });
 export const insertPersonaSchema = createInsertSchema(personas).omit({ id: true });
 export const insertDataUploadSchema = createInsertSchema(dataUploads).omit({ id: true });
 export const insertRubyActionPlanSchema = createInsertSchema(rubyActionPlans).omit({ id: true });
+export const insertEmeraldActionPlanSchema = createInsertSchema(emeraldActionPlans).omit({ id: true });
 export const insertForecastSnapshotSchema = createInsertSchema(forecastSnapshots).omit({ id: true });
 
 // Types
@@ -228,5 +242,7 @@ export type DataUpload = typeof dataUploads.$inferSelect;
 export type InsertDataUpload = z.infer<typeof insertDataUploadSchema>;
 export type RubyActionPlan = typeof rubyActionPlans.$inferSelect;
 export type InsertRubyActionPlan = z.infer<typeof insertRubyActionPlanSchema>;
+export type EmeraldActionPlan = typeof emeraldActionPlans.$inferSelect;
+export type InsertEmeraldActionPlan = z.infer<typeof insertEmeraldActionPlanSchema>;
 export type ForecastSnapshot = typeof forecastSnapshots.$inferSelect;
 export type InsertForecastSnapshot = z.infer<typeof insertForecastSnapshotSchema>;
