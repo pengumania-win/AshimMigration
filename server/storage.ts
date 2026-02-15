@@ -16,9 +16,10 @@ import {
   type Quota, type InsertQuota,
   type Persona, type InsertPersona,
   type DataUpload, type InsertDataUpload,
+  type ForecastSnapshot, type InsertForecastSnapshot,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
-  personas, dataUploads,
+  personas, dataUploads, forecastSnapshots,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -70,6 +71,10 @@ export interface IStorage {
   getDataUploads(tenantId: number): Promise<DataUpload[]>;
   createDataUpload(upload: InsertDataUpload): Promise<DataUpload>;
   updateDataUpload(id: number, data: Partial<DataUpload>): Promise<DataUpload | undefined>;
+  getForecastSnapshots(tenantId: number): Promise<ForecastSnapshot[]>;
+  createForecastSnapshot(snapshot: InsertForecastSnapshot): Promise<ForecastSnapshot>;
+  getForecastSnapshot(id: number): Promise<ForecastSnapshot | undefined>;
+  deleteForecastSnapshotsByTenant(tenantId: number): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -296,6 +301,25 @@ export class DatabaseStorage implements IStorage {
   async updateDataUpload(id: number, data: Partial<DataUpload>): Promise<DataUpload | undefined> {
     const [updated] = await db.update(dataUploads).set(data).where(eq(dataUploads.id, id)).returning();
     return updated;
+  }
+
+  async getForecastSnapshots(tenantId: number): Promise<ForecastSnapshot[]> {
+    return db.select().from(forecastSnapshots).where(eq(forecastSnapshots.tenantId, tenantId));
+  }
+
+  async createForecastSnapshot(snapshot: InsertForecastSnapshot): Promise<ForecastSnapshot> {
+    const [created] = await db.insert(forecastSnapshots).values(snapshot).returning();
+    return created;
+  }
+
+  async getForecastSnapshot(id: number): Promise<ForecastSnapshot | undefined> {
+    const [snapshot] = await db.select().from(forecastSnapshots).where(eq(forecastSnapshots.id, id));
+    return snapshot;
+  }
+
+  async deleteForecastSnapshotsByTenant(tenantId: number): Promise<number> {
+    const deleted = await db.delete(forecastSnapshots).where(eq(forecastSnapshots.tenantId, tenantId)).returning();
+    return deleted.length;
   }
 }
 

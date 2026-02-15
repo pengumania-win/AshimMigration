@@ -718,6 +718,218 @@ export async function registerRoutes(
     }
   });
 
+  // ---- FORECAST SNAPSHOTS & BRIDGE ----
+
+  app.get("/api/forecast/snapshots", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const snapshots = await storage.getForecastSnapshots(tenantId);
+      const summaries = snapshots.map((s) => ({
+        id: s.id,
+        snapshotName: s.snapshotName,
+        snapshotDate: s.snapshotDate,
+        oppCount: Array.isArray(s.data) ? (s.data as any[]).length : 0,
+      }));
+      res.json(summaries);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load snapshots" });
+    }
+  });
+
+  app.post("/api/forecast/snapshots", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { snapshotName } = req.body;
+      if (!snapshotName) {
+        return res.status(400).json({ message: "snapshotName is required" });
+      }
+      const opps = await storage.getOpportunities(tenantId);
+      const data = opps.map((o) => ({
+        id: o.id,
+        opportunityId: o.opportunityId,
+        name: o.name,
+        customerName: o.customerName,
+        customerNumber: o.customerNumber,
+        status: o.status,
+        iArr: o.iArr,
+        forecastTag: o.forecastTag,
+        ownerName: o.ownerName,
+        territoryId: o.territoryId,
+        closeDate: o.closeDate,
+        riskScore: o.riskScore,
+      }));
+      const snapshot = await storage.createForecastSnapshot({
+        tenantId,
+        snapshotName,
+        data,
+      });
+      res.json({ id: snapshot.id, snapshotName: snapshot.snapshotName, snapshotDate: snapshot.snapshotDate, oppCount: data.length });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to create snapshot" });
+    }
+  });
+
+  app.get("/api/forecast/bridge", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const fromId = parseInt(req.query.from as string);
+      const toId = parseInt(req.query.to as string);
+      if (isNaN(fromId) || isNaN(toId)) {
+        return res.status(400).json({ message: "from and to snapshot IDs are required" });
+      }
+
+      const [fromSnap, toSnap] = await Promise.all([
+        storage.getForecastSnapshot(fromId),
+        storage.getForecastSnapshot(toId),
+      ]);
+      if (!fromSnap || !toSnap) {
+        return res.status(404).json({ message: "Snapshot not found" });
+      }
+      if (fromSnap.tenantId !== tenantId || toSnap.tenantId !== tenantId) {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+
+      const fromOpps = fromSnap.data as any[];
+      const toOpps = toSnap.data as any[];
+
+      const fromMap = new Map<string, any>();
+      fromOpps.forEach((o) => fromMap.set(o.opportunityId, o));
+      const toMap = new Map<string, any>();
+      toOpps.forEach((o) => toMap.set(o.opportunityId, o));
+
+      const calcForecast = (o: any) => {
+        if (o.status === "closed") return o.iArr;
+        if (o.forecastTag === "committed" || o.forecastTag === "probable") return o.iArr;
+        return 0;
+      };
+
+      const fromTotal = fromOpps.reduce((sum, o) => sum + calcForecast(o), 0);
+      const toTotal = toOpps.reduce((sum, o) => sum + calcForecast(o), 0);
+
+      const changes: any[] = [];
+
+      // New deals (in "to" but not in "from")
+      for (const [oppId, toOpp] of toMap) {
+        if (!fromMap.has(oppId)) {
+          const impact = calcForecast(toOpp);
+          if (impact !== 0 || toOpp.iArr > 0) {
+            changes.push({
+              type: "new_deal",
+              opportunityId: oppId,
+              name: toOpp.name,
+              customerName: toOpp.customerName,
+              ownerName: toOpp.ownerName,
+              fromValue: 0,
+              toValue: toOpp.iArr,
+              fromStatus: null,
+              toStatus: toOpp.status,
+              fromForecastTag: null,
+              toForecastTag: toOpp.forecastTag,
+              impact: calcForecast(toOpp),
+            });
+          }
+        }
+      }
+
+      // Removed deals (in "from" but not in "to")
+      for (const [oppId, fromOpp] of fromMap) {
+        if (!toMap.has(oppId)) {
+          const impact = -calcForecast(fromOpp);
+          changes.push({
+            type: "removed_deal",
+            opportunityId: oppId,
+            name: fromOpp.name,
+            customerName: fromOpp.customerName,
+            ownerName: fromOpp.ownerName,
+            fromValue: fromOpp.iArr,
+            toValue: 0,
+            fromStatus: fromOpp.status,
+            toStatus: null,
+            fromForecastTag: fromOpp.forecastTag,
+            toForecastTag: null,
+            impact,
+          });
+        }
+      }
+
+      // Changed deals
+      for (const [oppId, toOpp] of toMap) {
+        const fromOpp = fromMap.get(oppId);
+        if (!fromOpp) continue;
+
+        const fromFc = calcForecast(fromOpp);
+        const toFc = calcForecast(toOpp);
+        const impact = toFc - fromFc;
+
+        const fieldChanges: string[] = [];
+        if (fromOpp.iArr !== toOpp.iArr) fieldChanges.push("iArr");
+        if (fromOpp.status !== toOpp.status) fieldChanges.push("status");
+        if (fromOpp.forecastTag !== toOpp.forecastTag) fieldChanges.push("forecastTag");
+        if (fromOpp.closeDate !== toOpp.closeDate) fieldChanges.push("closeDate");
+        if (fromOpp.riskScore !== toOpp.riskScore) fieldChanges.push("riskScore");
+
+        if (fieldChanges.length > 0) {
+          let changeType = "modified";
+          if (fromOpp.status !== toOpp.status && toOpp.status === "closed") changeType = "closed_won";
+          else if (fromOpp.status !== toOpp.status && fromOpp.status === "closed") changeType = "reopened";
+          else if (fromOpp.forecastTag !== toOpp.forecastTag) changeType = "category_change";
+          else if (fromOpp.iArr !== toOpp.iArr) changeType = "amount_change";
+
+          changes.push({
+            type: changeType,
+            opportunityId: oppId,
+            name: toOpp.name,
+            customerName: toOpp.customerName,
+            ownerName: toOpp.ownerName,
+            fromValue: fromOpp.iArr,
+            toValue: toOpp.iArr,
+            fromStatus: fromOpp.status,
+            toStatus: toOpp.status,
+            fromForecastTag: fromOpp.forecastTag,
+            toForecastTag: toOpp.forecastTag,
+            impact,
+            fieldChanges,
+          });
+        }
+      }
+
+      // Build waterfall bridge buckets
+      const newDealsImpact = changes.filter((c) => c.type === "new_deal").reduce((s, c) => s + c.impact, 0);
+      const removedDealsImpact = changes.filter((c) => c.type === "removed_deal").reduce((s, c) => s + c.impact, 0);
+      const closedWonImpact = changes.filter((c) => c.type === "closed_won").reduce((s, c) => s + c.impact, 0);
+      const categoryChangeImpact = changes.filter((c) => c.type === "category_change").reduce((s, c) => s + c.impact, 0);
+      const amountChangeImpact = changes.filter((c) => c.type === "amount_change").reduce((s, c) => s + c.impact, 0);
+      const otherImpact = changes.filter((c) => c.type === "modified" || c.type === "reopened").reduce((s, c) => s + c.impact, 0);
+
+      const bridge = [
+        { label: fromSnap.snapshotName, value: fromTotal, type: "start" },
+        { label: "New Deals", value: newDealsImpact, type: "delta" },
+        { label: "Removed Deals", value: removedDealsImpact, type: "delta" },
+        { label: "Closed Won", value: closedWonImpact, type: "delta" },
+        { label: "Category Changes", value: categoryChangeImpact, type: "delta" },
+        { label: "Amount Changes", value: amountChangeImpact, type: "delta" },
+        { label: "Other Changes", value: otherImpact, type: "delta" },
+        { label: toSnap.snapshotName, value: toTotal, type: "end" },
+      ];
+
+      res.json({
+        from: { id: fromSnap.id, name: fromSnap.snapshotName, date: fromSnap.snapshotDate, total: fromTotal },
+        to: { id: toSnap.id, name: toSnap.snapshotName, date: toSnap.snapshotDate, total: toTotal },
+        bridge,
+        changes: changes.sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact)),
+        summary: {
+          netChange: toTotal - fromTotal,
+          newDeals: changes.filter((c) => c.type === "new_deal").length,
+          removedDeals: changes.filter((c) => c.type === "removed_deal").length,
+          modifiedDeals: changes.filter((c) => !["new_deal", "removed_deal"].includes(c.type)).length,
+        },
+      });
+    } catch (err) {
+      console.error("Bridge error:", err);
+      res.status(500).json({ message: "Failed to compute bridge" });
+    }
+  });
+
   // ---- TEMPLATE DOWNLOAD ENDPOINT ----
 
   const templateData: Record<string, { headers: string[]; rows: string[][] }> = {
@@ -1004,6 +1216,64 @@ export async function registerRoutes(
       for (const q of quotaData) {
         await storage.createQuota({ tenantId, ...q });
       }
+
+      // Create two forecast snapshots for bridge comparison
+      const snapshot1Data = createdOpps.map((o) => ({
+        id: o.id,
+        opportunityId: o.opportunityId,
+        name: o.name,
+        customerName: o.customerName,
+        customerNumber: o.customerNumber,
+        status: o.status,
+        iArr: o.iArr,
+        forecastTag: o.forecastTag,
+        ownerName: o.ownerName,
+        territoryId: o.territoryId,
+        closeDate: o.closeDate,
+        riskScore: o.riskScore,
+      }));
+
+      const twoWeeksAgo = new Date();
+      twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
+      await storage.createForecastSnapshot({
+        tenantId,
+        snapshotName: "Week 3 Forecast",
+        snapshotDate: twoWeeksAgo,
+        data: snapshot1Data,
+      });
+
+      const snapshot2Data = snapshot1Data.map((o, i) => {
+        const modified = { ...o };
+        if (i === 0) { modified.iArr = o.iArr * 1.2; }
+        if (i === 1) { modified.forecastTag = "committed"; }
+        if (i === 2) { modified.status = "closed"; }
+        if (i === 5) { modified.iArr = o.iArr * 0.7; modified.riskScore = 75; }
+        if (i === 8) { modified.forecastTag = "upside"; }
+        return modified;
+      });
+      snapshot2Data.push({
+        id: 999,
+        opportunityId: "OPP-051",
+        name: "New Corp - Fresh Pipeline",
+        customerName: "New Corp",
+        customerNumber: "CUST-051",
+        status: "open",
+        iArr: 85000,
+        forecastTag: "probable",
+        ownerName: "Sarah Jenkins",
+        territoryId: "rep-1",
+        closeDate: "2026-08-15",
+        riskScore: 10,
+      });
+
+      const oneWeekAgo = new Date();
+      oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+      await storage.createForecastSnapshot({
+        tenantId,
+        snapshotName: "Week 5 Forecast",
+        snapshotDate: oneWeekAgo,
+        data: snapshot2Data,
+      });
 
       res.json({ message: "Seeded successfully", opportunities: createdOpps.length });
     } catch (err) {
