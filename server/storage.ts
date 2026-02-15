@@ -14,8 +14,11 @@ import {
   type DealHistoryEntry, type InsertDealHistoryEntry,
   type KpiSnapshot, type InsertKpiSnapshot,
   type Quota, type InsertQuota,
+  type Persona, type InsertPersona,
+  type DataUpload, type InsertDataUpload,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
+  personas, dataUploads,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -24,7 +27,10 @@ const db = drizzle(pool, { schema });
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
+  getUsersByTenant(tenantId: number): Promise<User[]>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: number, data: Partial<User>): Promise<User | undefined>;
+  deleteUser(id: number): Promise<void>;
   createTenant(tenant: InsertTenant): Promise<Tenant>;
   getTenant(id: number): Promise<Tenant | undefined>;
   updateTenant(id: number, data: Partial<Tenant>): Promise<Tenant | undefined>;
@@ -32,8 +38,10 @@ export interface IStorage {
   getOpportunity(id: number): Promise<Opportunity | undefined>;
   createOpportunity(opp: InsertOpportunity): Promise<Opportunity>;
   updateOpportunity(id: number, data: Partial<Opportunity>): Promise<Opportunity | undefined>;
+  deleteOpportunitiesByTenant(tenantId: number): Promise<number>;
   getForecastTerritories(tenantId: number): Promise<ForecastTerritory[]>;
   createForecastTerritory(territory: InsertForecastTerritory): Promise<ForecastTerritory>;
+  deleteForecastTerritoriesByTenant(tenantId: number): Promise<number>;
   getForecastEntries(tenantId: number, quarter: string): Promise<ForecastEntry[]>;
   createForecastEntry(entry: InsertForecastEntry): Promise<ForecastEntry>;
   upsertForecastEntry(entry: InsertForecastEntry): Promise<ForecastEntry>;
@@ -49,9 +57,19 @@ export interface IStorage {
   createDealHistory(entry: InsertDealHistoryEntry): Promise<DealHistoryEntry>;
   getKpiSnapshots(tenantId: number): Promise<KpiSnapshot[]>;
   createKpiSnapshot(snapshot: InsertKpiSnapshot): Promise<KpiSnapshot>;
+  deleteKpiSnapshotsByTenant(tenantId: number): Promise<number>;
   getQuotas(tenantId: number): Promise<Quota[]>;
   createQuota(quota: InsertQuota): Promise<Quota>;
   updateQuota(id: number, data: Partial<Quota>): Promise<Quota | undefined>;
+  deleteQuotasByTenant(tenantId: number): Promise<number>;
+  getPersonas(tenantId: number): Promise<Persona[]>;
+  getPersona(id: number): Promise<Persona | undefined>;
+  createPersona(persona: InsertPersona): Promise<Persona>;
+  updatePersona(id: number, data: Partial<Persona>): Promise<Persona | undefined>;
+  deletePersona(id: number): Promise<void>;
+  getDataUploads(tenantId: number): Promise<DataUpload[]>;
+  createDataUpload(upload: InsertDataUpload): Promise<DataUpload>;
+  updateDataUpload(id: number, data: Partial<DataUpload>): Promise<DataUpload | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -65,9 +83,22 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
+  async getUsersByTenant(tenantId: number): Promise<User[]> {
+    return db.select().from(users).where(eq(users.tenantId, tenantId));
+  }
+
   async createUser(user: InsertUser): Promise<User> {
     const [created] = await db.insert(users).values(user).returning();
     return created;
+  }
+
+  async updateUser(id: number, data: Partial<User>): Promise<User | undefined> {
+    const [updated] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+    return updated;
+  }
+
+  async deleteUser(id: number): Promise<void> {
+    await db.delete(users).where(eq(users.id, id));
   }
 
   async createTenant(tenant: InsertTenant): Promise<Tenant> {
@@ -104,6 +135,11 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
+  async deleteOpportunitiesByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(opportunities).where(eq(opportunities.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
   async getForecastTerritories(tenantId: number): Promise<ForecastTerritory[]> {
     return db.select().from(forecastTerritories).where(eq(forecastTerritories.tenantId, tenantId));
   }
@@ -111,6 +147,11 @@ export class DatabaseStorage implements IStorage {
   async createForecastTerritory(territory: InsertForecastTerritory): Promise<ForecastTerritory> {
     const [created] = await db.insert(forecastTerritories).values(territory).returning();
     return created;
+  }
+
+  async deleteForecastTerritoriesByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(forecastTerritories).where(eq(forecastTerritories.tenantId, tenantId)).returning();
+    return result.length;
   }
 
   async getForecastEntries(tenantId: number, quarter: string): Promise<ForecastEntry[]> {
@@ -196,6 +237,11 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
+  async deleteKpiSnapshotsByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(kpiSnapshots).where(eq(kpiSnapshots.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
   async getQuotas(tenantId: number): Promise<Quota[]> {
     return db.select().from(quotas).where(eq(quotas.tenantId, tenantId));
   }
@@ -207,6 +253,48 @@ export class DatabaseStorage implements IStorage {
 
   async updateQuota(id: number, data: Partial<Quota>): Promise<Quota | undefined> {
     const [updated] = await db.update(quotas).set(data).where(eq(quotas.id, id)).returning();
+    return updated;
+  }
+
+  async deleteQuotasByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(quotas).where(eq(quotas.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
+  async getPersonas(tenantId: number): Promise<Persona[]> {
+    return db.select().from(personas).where(eq(personas.tenantId, tenantId));
+  }
+
+  async getPersona(id: number): Promise<Persona | undefined> {
+    const [persona] = await db.select().from(personas).where(eq(personas.id, id));
+    return persona;
+  }
+
+  async createPersona(persona: InsertPersona): Promise<Persona> {
+    const [created] = await db.insert(personas).values(persona).returning();
+    return created;
+  }
+
+  async updatePersona(id: number, data: Partial<Persona>): Promise<Persona | undefined> {
+    const [updated] = await db.update(personas).set(data).where(eq(personas.id, id)).returning();
+    return updated;
+  }
+
+  async deletePersona(id: number): Promise<void> {
+    await db.delete(personas).where(eq(personas.id, id));
+  }
+
+  async getDataUploads(tenantId: number): Promise<DataUpload[]> {
+    return db.select().from(dataUploads).where(eq(dataUploads.tenantId, tenantId));
+  }
+
+  async createDataUpload(upload: InsertDataUpload): Promise<DataUpload> {
+    const [created] = await db.insert(dataUploads).values(upload).returning();
+    return created;
+  }
+
+  async updateDataUpload(id: number, data: Partial<DataUpload>): Promise<DataUpload | undefined> {
+    const [updated] = await db.update(dataUploads).set(data).where(eq(dataUploads.id, id)).returning();
     return updated;
   }
 }

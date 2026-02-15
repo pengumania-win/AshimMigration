@@ -44,9 +44,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   const adminNavigation = [
+    { name: "Admin Center", href: "/app/admin", icon: Settings },
     { name: "Risk Rules", href: "/app/admin/risk-rules", icon: ShieldAlert },
     { name: "Quotas", href: "/app/admin/quotas", icon: Target },
-    { name: "Settings", href: "/app/admin", icon: Settings },
   ];
 
   return (

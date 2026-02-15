@@ -135,8 +135,38 @@ export const quotas = pgTable("quotas", {
   q4: real("q4").notNull().default(0),
 });
 
+export const personas = pgTable("personas", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  role: text("role").notNull().default("viewer"),
+  permissions: text("permissions").array().notNull().default(sql`ARRAY[]::text[]`),
+  dashboardLayout: text("dashboard_layout"),
+  defaultFilters: text("default_filters"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const dataUploads = pgTable("data_uploads", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  dataType: text("data_type").notNull(),
+  fileName: text("file_name").notNull(),
+  recordCount: integer("record_count").notNull().default(0),
+  status: text("status").notNull().default("pending"),
+  errorMessage: text("error_message"),
+  uploadedBy: integer("uploaded_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Insert schemas
-export const insertUserSchema = createInsertSchema(users).omit({ id: true });
+export const insertUserSchema = createInsertSchema(users, {
+  email: z.string().email(),
+  password: z.string().min(6),
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+}).omit({ id: true });
 export const insertTenantSchema = createInsertSchema(tenants).omit({ id: true });
 export const insertOpportunitySchema = createInsertSchema(opportunities).omit({ id: true });
 export const insertForecastEntrySchema = createInsertSchema(forecastEntries).omit({ id: true });
@@ -147,6 +177,8 @@ export const insertDealNoteSchema = createInsertSchema(dealNotes).omit({ id: tru
 export const insertDealHistorySchema = createInsertSchema(dealHistory).omit({ id: true });
 export const insertKpiSnapshotSchema = createInsertSchema(kpiSnapshots).omit({ id: true });
 export const insertQuotaSchema = createInsertSchema(quotas).omit({ id: true });
+export const insertPersonaSchema = createInsertSchema(personas).omit({ id: true });
+export const insertDataUploadSchema = createInsertSchema(dataUploads).omit({ id: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -171,3 +203,7 @@ export type KpiSnapshot = typeof kpiSnapshots.$inferSelect;
 export type InsertKpiSnapshot = z.infer<typeof insertKpiSnapshotSchema>;
 export type Quota = typeof quotas.$inferSelect;
 export type InsertQuota = z.infer<typeof insertQuotaSchema>;
+export type Persona = typeof personas.$inferSelect;
+export type InsertPersona = z.infer<typeof insertPersonaSchema>;
+export type DataUpload = typeof dataUploads.$inferSelect;
+export type InsertDataUpload = z.infer<typeof insertDataUploadSchema>;

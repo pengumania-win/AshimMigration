@@ -19,7 +19,7 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `/app/pipeline` - Pipeline inspection with filters and search
 - `/app/deal/:id` - Deal detail with activities, notes, history, risk analysis
 - `/app/alerts` - Alerts & signals with read/unread management
-- `/app/admin` - Tenant settings, Salesforce connection, user management
+- `/app/admin` - Admin Center with Permissions, Personas, Data Upload, General Settings, Salesforce tabs
 - `/app/admin/risk-rules` - Risk scoring rules configuration
 - `/app/admin/quotas` - Quota management by rep
 
@@ -41,10 +41,17 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `GET/PATCH /api/alerts` - Alerts management
 - `GET/PATCH /api/tenant` - Tenant settings
 - `GET/PATCH /api/quotas` - Quota management
+- `GET /api/admin/users` - List tenant users (admin only)
+- `PATCH /api/admin/users/:id/role` - Update user role (admin only)
+- `DELETE /api/admin/users/:id` - Remove user (admin only)
+- `GET/POST /api/admin/personas` - Persona CRUD (admin only)
+- `PATCH/DELETE /api/admin/personas/:id` - Update/delete persona (admin only)
+- `GET /api/admin/uploads` - Upload history (admin only)
+- `POST /api/admin/upload` - Bulk data upload with CSV/JSON (admin only)
 - `POST /api/seed` - Seed demo data
 
 ## Database Tables
-users, tenants, opportunities, forecast_entries, forecast_territories, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas
+users, tenants, opportunities, forecast_entries, forecast_territories, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas, personas, data_uploads
 
 ## User Preferences
 - Registration requires distinct first name and last name fields
@@ -58,3 +65,4 @@ users, tenants, opportunities, forecast_entries, forecast_territories, alerts, a
 - 2026-02-15: Frontend connected to real API via TanStack Query
 - 2026-02-15: Manual forecast entry with variance calculation against mathematical commit
 - 2026-02-15: Draggable dashboard KPI cards with dnd-kit
+- 2026-02-15: Admin Center with Permissions (role-based user management), Personas (archetype definitions), Data Upload (CSV/JSON bulk import)

@@ -35,6 +35,17 @@ function requireAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+async function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!req.session.userId) {
+    return res.status(401).json({ message: "Not authenticated" });
+  }
+  const user = await storage.getUser(req.session.userId);
+  if (!user || user.role !== "admin") {
+    return res.status(403).json({ message: "Admin access required" });
+  }
+  next();
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -403,6 +414,254 @@ export async function registerRoutes(
       res.json(updated);
     } catch (err) {
       res.status(500).json({ message: "Failed to update quota" });
+    }
+  });
+
+  // ---- ADMIN: USER MANAGEMENT & PERMISSIONS ----
+
+  app.get("/api/admin/users", requireAdmin, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const allUsers = await storage.getUsersByTenant(tenantId);
+      res.json(allUsers.map(u => ({
+        id: u.id,
+        email: u.email,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        role: u.role,
+        tenantId: u.tenantId,
+      })));
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load users" });
+    }
+  });
+
+  app.patch("/api/admin/users/:id/role", requireAdmin, async (req, res) => {
+    try {
+      const { role } = req.body;
+      if (!["admin", "manager", "user", "viewer"].includes(role)) {
+        return res.status(400).json({ message: "Invalid role" });
+      }
+      const updated = await storage.updateUser(parseInt(req.params.id as string), { role });
+      if (!updated) return res.status(404).json({ message: "User not found" });
+      res.json({
+        id: updated.id,
+        email: updated.email,
+        firstName: updated.firstName,
+        lastName: updated.lastName,
+        role: updated.role,
+        tenantId: updated.tenantId,
+      });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update user role" });
+    }
+  });
+
+  app.delete("/api/admin/users/:id", requireAdmin, async (req, res) => {
+    try {
+      const userId = parseInt(req.params.id as string);
+      if (userId === req.session.userId) {
+        return res.status(400).json({ message: "Cannot delete yourself" });
+      }
+      await storage.deleteUser(userId);
+      res.json({ message: "User deleted" });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to delete user" });
+    }
+  });
+
+  // ---- ADMIN: PERSONAS ----
+
+  app.get("/api/admin/personas", requireAdmin, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const allPersonas = await storage.getPersonas(tenantId);
+      res.json(allPersonas);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load personas" });
+    }
+  });
+
+  app.post("/api/admin/personas", requireAdmin, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const schema = z.object({
+        name: z.string().min(1),
+        description: z.string().optional(),
+        role: z.string().optional(),
+        permissions: z.array(z.string()).optional(),
+        dashboardLayout: z.string().optional(),
+        defaultFilters: z.string().optional(),
+      });
+      const data = schema.parse(req.body);
+      const persona = await storage.createPersona({
+        tenantId,
+        name: data.name,
+        description: data.description || "",
+        role: data.role || "viewer",
+        permissions: data.permissions || [],
+        dashboardLayout: data.dashboardLayout || null,
+        defaultFilters: data.defaultFilters || null,
+      });
+      res.status(201).json(persona);
+    } catch (err: any) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      res.status(500).json({ message: "Failed to create persona" });
+    }
+  });
+
+  app.patch("/api/admin/personas/:id", requireAdmin, async (req, res) => {
+    try {
+      const updated = await storage.updatePersona(parseInt(req.params.id as string), req.body);
+      if (!updated) return res.status(404).json({ message: "Persona not found" });
+      res.json(updated);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update persona" });
+    }
+  });
+
+  app.delete("/api/admin/personas/:id", requireAdmin, async (req, res) => {
+    try {
+      await storage.deletePersona(parseInt(req.params.id as string));
+      res.json({ message: "Persona deleted" });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to delete persona" });
+    }
+  });
+
+  // ---- ADMIN: DATA UPLOAD ----
+
+  app.get("/api/admin/uploads", requireAdmin, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const uploads = await storage.getDataUploads(tenantId);
+      res.json(uploads);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load uploads" });
+    }
+  });
+
+  app.post("/api/admin/upload", requireAdmin, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const schema = z.object({
+        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots"]),
+        fileName: z.string().min(1),
+        data: z.array(z.record(z.any())),
+        replaceExisting: z.boolean().optional(),
+      });
+      const { dataType, fileName, data, replaceExisting } = schema.parse(req.body);
+
+      let recordCount = 0;
+      let errorMessage: string | null = null;
+
+      try {
+        if (dataType === "opportunities") {
+          if (replaceExisting) {
+            await storage.deleteOpportunitiesByTenant(tenantId);
+          }
+          for (const row of data) {
+            await storage.createOpportunity({
+              tenantId,
+              name: row.name || "Unnamed Deal",
+              amount: parseFloat(row.amount) || 0,
+              stage: row.stage || "Discovery",
+              closeDate: row.closeDate || row.close_date || new Date().toISOString().split("T")[0],
+              ownerName: row.ownerName || row.owner_name || "Unknown",
+              accountName: row.accountName || row.account_name || "Unknown",
+              probability: parseInt(row.probability) || 0,
+              forecastCategory: row.forecastCategory || row.forecast_category || "Pipeline",
+              riskScore: parseInt(row.riskScore || row.risk_score) || 0,
+              riskFactors: row.riskFactors || row.risk_factors || [],
+              lastActivityDate: row.lastActivityDate || row.last_activity_date || null,
+              nextStep: row.nextStep || row.next_step || null,
+            });
+            recordCount++;
+          }
+        } else if (dataType === "territories") {
+          if (replaceExisting) {
+            await storage.deleteForecastTerritoriesByTenant(tenantId);
+          }
+          for (const row of data) {
+            await storage.createForecastTerritory({
+              tenantId,
+              territoryId: row.territoryId || row.territory_id || `territory-${recordCount}`,
+              name: row.name || "Unnamed Territory",
+              role: row.role || "Rep",
+              parentTerritoryId: row.parentTerritoryId || row.parent_territory_id || null,
+              quota: parseFloat(row.quota) || 0,
+              commit: parseFloat(row.commit) || 0,
+              bestCase: parseFloat(row.bestCase || row.best_case) || 0,
+              pipeline: parseFloat(row.pipeline) || 0,
+              coverage: parseFloat(row.coverage) || 0,
+            });
+            recordCount++;
+          }
+        } else if (dataType === "quotas") {
+          if (replaceExisting) {
+            await storage.deleteQuotasByTenant(tenantId);
+          }
+          for (const row of data) {
+            await storage.createQuota({
+              tenantId,
+              userName: row.userName || row.user_name || "Unknown",
+              userRole: row.userRole || row.user_role || "Rep",
+              q1: parseFloat(row.q1) || 0,
+              q2: parseFloat(row.q2) || 0,
+              q3: parseFloat(row.q3) || 0,
+              q4: parseFloat(row.q4) || 0,
+            });
+            recordCount++;
+          }
+        } else if (dataType === "kpi_snapshots") {
+          if (replaceExisting) {
+            await storage.deleteKpiSnapshotsByTenant(tenantId);
+          }
+          for (const row of data) {
+            await storage.createKpiSnapshot({
+              tenantId,
+              quota: parseFloat(row.quota) || 0,
+              closedWon: parseFloat(row.closedWon || row.closed_won) || 0,
+              commit: parseFloat(row.commit) || 0,
+              bestCase: parseFloat(row.bestCase || row.best_case) || 0,
+              pipeline: parseFloat(row.pipeline) || 0,
+              gap: parseFloat(row.gap) || 0,
+              prediction: parseFloat(row.prediction) || 0,
+              week: row.week || `Week ${recordCount + 1}`,
+            });
+            recordCount++;
+          }
+        }
+      } catch (insertErr: any) {
+        errorMessage = insertErr.message || "Error processing records";
+      }
+
+      const upload = await storage.createDataUpload({
+        tenantId,
+        dataType,
+        fileName,
+        recordCount,
+        status: errorMessage ? "partial" : "completed",
+        errorMessage,
+        uploadedBy: userId,
+      });
+
+      res.json({
+        upload,
+        recordCount,
+        message: errorMessage
+          ? `Imported ${recordCount} records with errors: ${errorMessage}`
+          : `Successfully imported ${recordCount} ${dataType} records`,
+      });
+    } catch (err: any) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      console.error("Upload error:", err);
+      res.status(500).json({ message: "Upload failed" });
     }
   });
 
