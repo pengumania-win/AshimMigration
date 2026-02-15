@@ -1017,55 +1017,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
   };
 
   const downloadTemplate = (type: string, format: "csv" | "json") => {
-    const template = csvTemplates[type];
-    if (!template) return;
-
-    let content: string;
-    let mimeType: string;
-    let extension: string;
-
-    if (format === "csv") {
-      const lines = [template.headers.join(",")];
-      template.rows.forEach((row) => {
-        lines.push(row.map((cell) => {
-          if (cell.includes(",") || cell.includes('"') || cell.includes("\n")) {
-            return `"${cell.replace(/"/g, '""')}"`;
-          }
-          return cell;
-        }).join(","));
-      });
-      content = lines.join("\n");
-      mimeType = "text/csv";
-      extension = "csv";
-    } else {
-      const jsonData = template.rows.map((row) => {
-        const obj: Record<string, string | number | null> = {};
-        template.headers.forEach((header, i) => {
-          const val = row[i];
-          if (val === "") {
-            obj[header] = null;
-          } else if (!isNaN(Number(val)) && val !== "") {
-            obj[header] = Number(val);
-          } else {
-            obj[header] = val;
-          }
-        });
-        return obj;
-      });
-      content = JSON.stringify(jsonData, null, 2);
-      mimeType = "application/json";
-      extension = "json";
-    }
-
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${type}_template.${extension}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    window.open(`/api/admin/template/${type}/${format}`, "_blank");
   };
 
   const sampleData: Record<string, string> = {

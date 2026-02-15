@@ -718,6 +718,87 @@ export async function registerRoutes(
     }
   });
 
+  // ---- TEMPLATE DOWNLOAD ENDPOINT ----
+
+  const templateData: Record<string, { headers: string[]; rows: string[][] }> = {
+    opportunities: {
+      headers: ["opportunityId", "name", "customerName", "customerNumber", "status", "iArr", "forecastTag", "ownerName", "territoryId", "closeDate", "riskScore"],
+      rows: [
+        ["OPP-100", "Acme Corp - Enterprise Expansion", "Acme Corp", "CUST-100", "open", "50000", "committed", "Sarah Jenkins", "rep-1", "2026-06-30", "25"],
+        ["OPP-101", "Globex - Platform Renewal", "Globex Inc", "CUST-101", "open", "75000", "probable", "Mike Torres", "rep-2", "2026-07-15", "40"],
+        ["OPP-102", "Initech - Cloud Migration", "Initech", "CUST-102", "closed", "120000", "committed", "Sarah Jenkins", "rep-1", "2026-03-01", "0"],
+      ],
+    },
+    territories: {
+      headers: ["territoryId", "name", "ownerName", "parentTerritoryId"],
+      rows: [
+        ["region-na", "North America", "VP North America", ""],
+        ["team-enterprise", "Enterprise Team", "Director Enterprise", "region-na"],
+        ["rep-1", "Sarah Jenkins Territory", "Sarah Jenkins", "team-enterprise"],
+        ["rep-2", "Mike Torres Territory", "Mike Torres", "team-enterprise"],
+      ],
+    },
+    quotas: {
+      headers: ["userName", "territoryId", "userRole", "q1", "q2", "q3", "q4"],
+      rows: [
+        ["Sarah Jenkins", "rep-1", "Rep", "250000", "250000", "300000", "300000"],
+        ["Mike Torres", "rep-2", "Rep", "200000", "225000", "250000", "275000"],
+      ],
+    },
+    kpi_snapshots: {
+      headers: ["quota", "closedWon", "commit", "bestCase", "pipeline", "gap", "prediction", "week"],
+      rows: [
+        ["2500000", "500000", "600000", "900000", "3000000", "1400000", "1370000", "Week 6"],
+        ["2500000", "650000", "750000", "1050000", "2800000", "1100000", "1500000", "Week 7"],
+      ],
+    },
+  };
+
+  app.get("/api/admin/template/:type/:format", (req, res) => {
+    const { type, format } = req.params;
+    const template = templateData[type];
+    if (!template) {
+      return res.status(404).json({ error: "Unknown template type" });
+    }
+    if (format !== "csv" && format !== "json") {
+      return res.status(400).json({ error: "Format must be csv or json" });
+    }
+
+    if (format === "csv") {
+      const lines = [template.headers.join(",")];
+      template.rows.forEach((row) => {
+        lines.push(row.map((cell) => {
+          if (cell.includes(",") || cell.includes('"') || cell.includes("\n")) {
+            return `"${cell.replace(/"/g, '""')}"`;
+          }
+          return cell;
+        }).join(","));
+      });
+      const content = lines.join("\n");
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="${type}_template.csv"`);
+      return res.send(content);
+    } else {
+      const jsonData = template.rows.map((row) => {
+        const obj: Record<string, string | number | null> = {};
+        template.headers.forEach((header, i) => {
+          const val = row[i];
+          if (val === "") {
+            obj[header] = null;
+          } else if (!isNaN(Number(val)) && val !== "") {
+            obj[header] = Number(val);
+          } else {
+            obj[header] = val;
+          }
+        });
+        return obj;
+      });
+      res.setHeader("Content-Type", "application/json");
+      res.setHeader("Content-Disposition", `attachment; filename="${type}_template.json"`);
+      return res.send(JSON.stringify(jsonData, null, 2));
+    }
+  });
+
   // ---- SEED ENDPOINT (for demo purposes) ----
 
   app.post("/api/seed", requireAuth, async (req, res) => {
