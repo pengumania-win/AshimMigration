@@ -1,18 +1,173 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, real, boolean, timestamp, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
 export const users = pgTable("users", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  username: text("username").notNull().unique(),
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  email: text("email").notNull().unique(),
   password: text("password").notNull(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  role: text("role").notNull().default("user"),
+  tenantId: integer("tenant_id"),
 });
 
-export const insertUserSchema = createInsertSchema(users).pick({
-  username: true,
-  password: true,
+export const tenants = pgTable("tenants", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  name: text("name").notNull(),
+  fiscalYearStart: text("fiscal_year_start").notNull().default("jan"),
+  riskThresholdLow: integer("risk_threshold_low").notNull().default(30),
+  riskThresholdMedium: integer("risk_threshold_medium").notNull().default(60),
+  riskThresholdHigh: integer("risk_threshold_high").notNull().default(80),
+  sfConnected: boolean("sf_connected").notNull().default(false),
+  sfOrgId: text("sf_org_id"),
+  sfLastSync: timestamp("sf_last_sync"),
 });
 
-export type InsertUser = z.infer<typeof insertUserSchema>;
+export const opportunities = pgTable("opportunities", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  externalId: text("external_id"),
+  name: text("name").notNull(),
+  amount: real("amount").notNull().default(0),
+  stage: text("stage").notNull().default("Discovery"),
+  closeDate: text("close_date").notNull(),
+  ownerId: integer("owner_id"),
+  ownerName: text("owner_name").notNull(),
+  accountName: text("account_name").notNull(),
+  probability: integer("probability").notNull().default(0),
+  forecastCategory: text("forecast_category").notNull().default("Pipeline"),
+  riskScore: integer("risk_score").notNull().default(0),
+  riskFactors: text("risk_factors").array().notNull().default(sql`ARRAY[]::text[]`),
+  lastActivityDate: text("last_activity_date"),
+  nextStep: text("next_step"),
+});
+
+export const forecastEntries = pgTable("forecast_entries", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  territoryId: text("territory_id").notNull(),
+  manualForecast: real("manual_forecast").notNull(),
+  quarter: text("quarter").notNull(),
+  submittedBy: integer("submitted_by"),
+  submittedAt: timestamp("submitted_at").defaultNow(),
+});
+
+export const forecastTerritories = pgTable("forecast_territories", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  territoryId: text("territory_id").notNull().unique(),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  parentTerritoryId: text("parent_territory_id"),
+  quota: real("quota").notNull().default(0),
+  commit: real("commit").notNull().default(0),
+  bestCase: real("best_case").notNull().default(0),
+  pipeline: real("pipeline").notNull().default(0),
+  coverage: real("coverage").notNull().default(0),
+});
+
+export const alerts = pgTable("alerts", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  type: text("type").notNull(),
+  severity: text("severity").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  dealId: integer("deal_id"),
+  isRead: boolean("is_read").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const activities = pgTable("activities", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  opportunityId: integer("opportunity_id").notNull(),
+  type: text("type").notNull(),
+  subject: text("subject").notNull(),
+  userName: text("user_name").notNull(),
+  activityDate: timestamp("activity_date").defaultNow(),
+});
+
+export const dealNotes = pgTable("deal_notes", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  opportunityId: integer("opportunity_id").notNull(),
+  content: text("content").notNull(),
+  authorName: text("author_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const dealHistory = pgTable("deal_history", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  opportunityId: integer("opportunity_id").notNull(),
+  field: text("field").notNull(),
+  oldValue: text("old_value"),
+  newValue: text("new_value"),
+  changedBy: text("changed_by").notNull(),
+  changedAt: timestamp("changed_at").defaultNow(),
+});
+
+export const kpiSnapshots = pgTable("kpi_snapshots", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  quota: real("quota").notNull(),
+  closedWon: real("closed_won").notNull(),
+  commit: real("commit").notNull(),
+  bestCase: real("best_case").notNull(),
+  pipeline: real("pipeline").notNull(),
+  gap: real("gap").notNull(),
+  prediction: real("prediction").notNull(),
+  week: text("week").notNull(),
+  snapshotDate: timestamp("snapshot_date").defaultNow(),
+});
+
+export const quotas = pgTable("quotas", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  userName: text("user_name").notNull(),
+  userRole: text("user_role").notNull().default("Rep"),
+  q1: real("q1").notNull().default(0),
+  q2: real("q2").notNull().default(0),
+  q3: real("q3").notNull().default(0),
+  q4: real("q4").notNull().default(0),
+});
+
+// Insert schemas
+export const insertUserSchema = createInsertSchema(users).omit({ id: true });
+export const insertTenantSchema = createInsertSchema(tenants).omit({ id: true });
+export const insertOpportunitySchema = createInsertSchema(opportunities).omit({ id: true });
+export const insertForecastEntrySchema = createInsertSchema(forecastEntries).omit({ id: true });
+export const insertForecastTerritorySchema = createInsertSchema(forecastTerritories).omit({ id: true });
+export const insertAlertSchema = createInsertSchema(alerts).omit({ id: true });
+export const insertActivitySchema = createInsertSchema(activities).omit({ id: true });
+export const insertDealNoteSchema = createInsertSchema(dealNotes).omit({ id: true });
+export const insertDealHistorySchema = createInsertSchema(dealHistory).omit({ id: true });
+export const insertKpiSnapshotSchema = createInsertSchema(kpiSnapshots).omit({ id: true });
+export const insertQuotaSchema = createInsertSchema(quotas).omit({ id: true });
+
+// Types
 export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type Tenant = typeof tenants.$inferSelect;
+export type InsertTenant = z.infer<typeof insertTenantSchema>;
+export type Opportunity = typeof opportunities.$inferSelect;
+export type InsertOpportunity = z.infer<typeof insertOpportunitySchema>;
+export type ForecastEntry = typeof forecastEntries.$inferSelect;
+export type InsertForecastEntry = z.infer<typeof insertForecastEntrySchema>;
+export type ForecastTerritory = typeof forecastTerritories.$inferSelect;
+export type InsertForecastTerritory = z.infer<typeof insertForecastTerritorySchema>;
+export type Alert = typeof alerts.$inferSelect;
+export type InsertAlert = z.infer<typeof insertAlertSchema>;
+export type Activity = typeof activities.$inferSelect;
+export type InsertActivity = z.infer<typeof insertActivitySchema>;
+export type DealNote = typeof dealNotes.$inferSelect;
+export type InsertDealNote = z.infer<typeof insertDealNoteSchema>;
+export type DealHistoryEntry = typeof dealHistory.$inferSelect;
+export type InsertDealHistoryEntry = z.infer<typeof insertDealHistorySchema>;
+export type KpiSnapshot = typeof kpiSnapshots.$inferSelect;
+export type InsertKpiSnapshot = z.infer<typeof insertKpiSnapshotSchema>;
+export type Quota = typeof quotas.$inferSelect;
+export type InsertQuota = z.infer<typeof insertQuotaSchema>;
