@@ -23,7 +23,7 @@ import {
   DropdownMenuContent, 
   DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
-import { mockDeals } from "@/lib/mockData";
+import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Link } from "wouter";
 import { 
@@ -42,10 +42,12 @@ export default function Pipeline() {
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [riskFilter, setRiskFilter] = useState<string>("all");
 
-  const filteredDeals = mockDeals.filter(deal => {
+  const { data: deals = [], isLoading } = useQuery<any[]>({ queryKey: ["/api/opportunities"] });
+
+  const filteredDeals = deals.filter(deal => {
     const matchesSearch = deal.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          deal.account.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          deal.owner.toLowerCase().includes(searchTerm.toLowerCase());
+                          deal.accountName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          deal.ownerName.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStage = stageFilter === "all" || deal.stage === stageFilter;
     const matchesRisk = riskFilter === "all" || 
                         (riskFilter === "high" && deal.riskScore >= 60) ||
@@ -65,9 +67,17 @@ export default function Pipeline() {
 
   const getRiskBadgeVariant = (score: number) => {
     if (score >= 60) return "destructive";
-    if (score >= 30) return "warning"; // We don't have a warning variant by default in shadcn, usually secondary or default
+    if (score >= 30) return "warning";
     return "secondary";
   };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-muted-foreground">Loading pipeline...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -161,7 +171,7 @@ export default function Pipeline() {
                   <TableCell className="font-medium">
                     <Link href={`/app/deal/${deal.id}`} className="block">
                       <div className="flex flex-col">
-                        <span className="text-foreground font-semibold group-hover:text-primary transition-colors">{deal.account}</span>
+                        <span className="text-foreground font-semibold group-hover:text-primary transition-colors">{deal.accountName}</span>
                         <span className="text-xs text-muted-foreground truncate max-w-[200px]">{deal.name}</span>
                       </div>
                     </Link>
@@ -183,9 +193,9 @@ export default function Pipeline() {
                   <TableCell>
                     <div className="flex items-center gap-2">
                        <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
-                          {deal.owner.split(' ').map(n => n[0]).join('')}
+                          {deal.ownerName.split(' ').map((n: string) => n[0]).join('')}
                        </div>
-                       <span className="text-sm">{deal.owner}</span>
+                       <span className="text-sm">{deal.ownerName}</span>
                     </div>
                   </TableCell>
                   <TableCell className="text-center">

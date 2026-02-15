@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 import { 
   Table, 
   TableBody, 
@@ -17,87 +19,9 @@ import {
   Users, 
   Download,
   Save,
-  RotateCcw
+  RotateCcw,
+  Loader2
 } from "lucide-react";
-
-// Mock Hierarchy Data
-const forecastData = [
-  {
-    id: "region-na",
-    name: "North America",
-    role: "Region",
-    quota: 1500000,
-    commit: 420000,
-    bestCase: 800000,
-    pipeline: 2100000,
-    coverage: 3.2,
-    children: [
-      {
-        id: "team-east",
-        name: "East Coast Team",
-        role: "Team",
-        quota: 800000,
-        commit: 250000,
-        bestCase: 450000,
-        pipeline: 1100000,
-        coverage: 2.8,
-        children: [
-          { id: "rep-1", name: "Sarah Jenkins", role: "Rep", quota: 250000, commit: 90000, bestCase: 150000, pipeline: 400000, coverage: 3.5 },
-          { id: "rep-2", name: "Mike Ross", role: "Rep", quota: 250000, commit: 60000, bestCase: 120000, pipeline: 300000, coverage: 2.1 },
-          { id: "rep-3", name: "Jessica Pearson", role: "Rep", quota: 300000, commit: 100000, bestCase: 180000, pipeline: 400000, coverage: 3.1 },
-        ]
-      },
-      {
-        id: "team-west",
-        name: "West Coast Team",
-        role: "Team",
-        quota: 700000,
-        commit: 170000,
-        bestCase: 350000,
-        pipeline: 1000000,
-        coverage: 3.8,
-        children: [
-          { id: "rep-4", name: "Harvey Specter", role: "Rep", quota: 350000, commit: 120000, bestCase: 200000, pipeline: 600000, coverage: 4.0 },
-          { id: "rep-5", name: "Louis Litt", role: "Rep", quota: 350000, commit: 50000, bestCase: 150000, pipeline: 400000, coverage: 3.6 },
-        ]
-      }
-    ]
-  },
-  {
-    id: "region-emea",
-    name: "EMEA",
-    role: "Region",
-    quota: 1000000,
-    commit: 200000,
-    bestCase: 400000,
-    pipeline: 1300000,
-    coverage: 3.5,
-    children: [
-      {
-        id: "team-uk",
-        name: "UK & Ireland",
-        role: "Team",
-        quota: 500000,
-        commit: 120000,
-        bestCase: 250000,
-        pipeline: 700000,
-        coverage: 3.9,
-        children: []
-      },
-      {
-        id: "team-dach",
-        name: "DACH",
-        role: "Team",
-        quota: 500000,
-        commit: 80000,
-        bestCase: 150000,
-        pipeline: 600000,
-        coverage: 3.0,
-        children: []
-      }
-    ]
-  }
-];
 
 const formatCurrency = (val: number) => {
   return new Intl.NumberFormat('en-US', { 
@@ -107,21 +31,34 @@ const formatCurrency = (val: number) => {
   }).format(val);
 };
 
-// Types for props
+function buildTree(items: any[]): any[] {
+  const map: Record<string, any> = {};
+  items.forEach(item => { map[item.territoryId] = { ...item, children: [] }; });
+  const roots: any[] = [];
+  items.forEach(item => {
+    if (item.parentTerritoryId && map[item.parentTerritoryId]) {
+      map[item.parentTerritoryId].children.push(map[item.territoryId]);
+    } else {
+      roots.push(map[item.territoryId]);
+    }
+  });
+  return roots;
+}
+
 interface ForecastRowProps {
   item: any;
   level?: number;
   manualForecasts: Record<string, number>;
   onManualForecastChange: (id: string, value: number) => void;
+  onBlurSave: (id: string) => void;
 }
 
-// Recursive Row Component
-const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange }: ForecastRowProps) => {
-  const [isOpen, setIsOpen] = useState(level < 1); // Expand top level by default
+const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave }: ForecastRowProps) => {
+  const [isOpen, setIsOpen] = useState(level < 1);
   const hasChildren = item.children && item.children.length > 0;
   const paddingLeft = `${level * 1.5}rem`;
 
-  const manualValue = manualForecasts[item.id] ?? item.commit;
+  const manualValue = manualForecasts[item.territoryId] ?? item.commit;
   const variance = manualValue - item.commit;
 
   return (
@@ -156,22 +93,21 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange 
         <TableCell className="text-right">{formatCurrency(item.quota)}</TableCell>
         <TableCell className="text-right text-muted-foreground">{formatCurrency(item.commit)}</TableCell>
         
-        {/* Manual Forecast Input */}
         <TableCell className="text-right p-2">
            <Input 
              className="h-8 w-28 ml-auto text-right font-medium"
+             data-testid={`input-forecast-${item.territoryId}`}
              value={manualValue}
              onChange={(e) => {
                 const val = parseFloat(e.target.value.replace(/[^0-9.-]+/g,""));
                 if (!isNaN(val)) {
-                  onManualForecastChange(item.id, val);
+                  onManualForecastChange(item.territoryId, val);
                 }
              }}
-             // Simple currency mask on blur could be added, but keeping it simple for now
+             onBlur={() => onBlurSave(item.territoryId)}
            />
         </TableCell>
 
-        {/* Variance */}
         <TableCell className={`text-right font-medium ${variance >= 0 ? "text-emerald-600" : "text-destructive"}`}>
            {variance > 0 ? "+" : ""}{formatCurrency(variance)}
         </TableCell>
@@ -190,11 +126,12 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange 
       
       {hasChildren && isOpen && item.children.map((child: any) => (
         <ForecastRow 
-           key={child.id} 
+           key={child.territoryId} 
            item={child} 
            level={level + 1} 
            manualForecasts={manualForecasts}
            onManualForecastChange={onManualForecastChange}
+           onBlurSave={onBlurSave}
         />
       ))}
     </>
@@ -202,8 +139,40 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange 
 };
 
 export default function Forecast() {
-  // Store manual forecasts in state
+  const queryClient = useQueryClient();
+
+  const { data: flatTerritories = [], isLoading: territoriesLoading } = useQuery<any[]>({
+    queryKey: ["/api/forecast/territories"],
+  });
+
+  const { data: forecastEntriesData = [], isLoading: entriesLoading } = useQuery<any[]>({
+    queryKey: ["/api/forecast/entries"],
+  });
+
+  const forecastData = buildTree(flatTerritories);
+
+  const serverForecasts: Record<string, number> = {};
+  forecastEntriesData.forEach((e: any) => {
+    serverForecasts[e.territoryId] = e.manualForecast;
+  });
+
   const [manualForecasts, setManualForecasts] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (forecastEntriesData.length > 0) {
+      const forecasts: Record<string, number> = {};
+      forecastEntriesData.forEach((e: any) => {
+        forecasts[e.territoryId] = e.manualForecast;
+      });
+      setManualForecasts(forecasts);
+    }
+  }, [forecastEntriesData]);
+
+  const saveForecast = useMutation({
+    mutationFn: (data: { territoryId: string; manualForecast: number }) =>
+      apiRequest("POST", "/api/forecast/entries", { ...data, quarter: "Q1-2026" }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/forecast/entries"] }),
+  });
 
   const handleManualForecastChange = (id: string, value: number) => {
     setManualForecasts(prev => ({
@@ -212,9 +181,38 @@ export default function Forecast() {
     }));
   };
 
-  const handleReset = () => {
-    setManualForecasts({});
+  const handleBlurSave = useCallback((territoryId: string) => {
+    const value = manualForecasts[territoryId];
+    if (value !== undefined && value !== serverForecasts[territoryId]) {
+      saveForecast.mutate({ territoryId, manualForecast: value });
+    }
+  }, [manualForecasts, serverForecasts, saveForecast]);
+
+  const handleSubmitAll = () => {
+    Object.entries(manualForecasts).forEach(([territoryId, manualForecast]) => {
+      if (manualForecast !== serverForecasts[territoryId]) {
+        saveForecast.mutate({ territoryId, manualForecast });
+      }
+    });
   };
+
+  const handleReset = () => {
+    const forecasts: Record<string, number> = {};
+    forecastEntriesData.forEach((e: any) => {
+      forecasts[e.territoryId] = e.manualForecast;
+    });
+    setManualForecasts(forecasts);
+  };
+
+  const isLoading = territoriesLoading || entriesLoading;
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64" data-testid="loading-forecast">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -224,16 +222,20 @@ export default function Forecast() {
           <p className="text-muted-foreground">Weekly commit view by territory</p>
         </div>
         <div className="flex items-center gap-2">
-           <Button variant="outline" onClick={handleReset}>
+           <Button variant="outline" onClick={handleReset} data-testid="button-reset">
              <RotateCcw className="mr-2 h-4 w-4" />
              Reset
            </Button>
-           <Button variant="outline">
+           <Button variant="outline" data-testid="button-export">
              <Download className="mr-2 h-4 w-4" />
              Export
            </Button>
-           <Button>
-             <Save className="mr-2 h-4 w-4" />
+           <Button onClick={handleSubmitAll} disabled={saveForecast.isPending} data-testid="button-submit-forecast">
+             {saveForecast.isPending ? (
+               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+             ) : (
+               <Save className="mr-2 h-4 w-4" />
+             )}
              Submit Forecast
            </Button>
         </div>
@@ -257,10 +259,11 @@ export default function Forecast() {
           <TableBody>
             {forecastData.map((item) => (
               <ForecastRow 
-                key={item.id} 
+                key={item.territoryId} 
                 item={item} 
                 manualForecasts={manualForecasts}
                 onManualForecastChange={handleManualForecastChange}
+                onBlurSave={handleBlurSave}
               />
             ))}
           </TableBody>

@@ -2,17 +2,19 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { useLocation } from "wouter";
 
 type User = {
-  id: string;
+  id: number;
   email: string;
-  name: string;
-  role: "admin" | "user";
+  firstName: string;
+  lastName: string;
+  role: string;
+  tenantId: number | null;
 };
 
 type AuthContextType = {
   user: User | null;
   isLoading: boolean;
-  login: (email: string) => Promise<void>;
-  register: (email: string, name: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  register: (email: string, firstName: string, lastName: string, password: string) => Promise<void>;
   logout: () => void;
 };
 
@@ -24,54 +26,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [, setLocation] = useLocation();
 
   useEffect(() => {
-    // Check local storage for mock session
-    const storedUser = localStorage.getItem("revpulse_user");
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
-    setIsLoading(false);
+    fetch("/api/auth/me", { credentials: "include" })
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json();
+          setUser(data);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
   }, []);
 
-  const login = async (email: string) => {
+  const login = async (email: string, password: string) => {
     setIsLoading(true);
-    // Simulate API delay
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    
-    // Mock successful login
-    const mockUser: User = {
-      id: "usr_123",
-      email,
-      name: email.split("@")[0], // Simple name derivation
-      role: "admin"
-    };
-    
-    setUser(mockUser);
-    localStorage.setItem("revpulse_user", JSON.stringify(mockUser));
-    setIsLoading(false);
-    setLocation("/app/dashboard");
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email, password }),
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({ message: "Login failed" }));
+        throw new Error(error.message || "Login failed");
+      }
+      const data = await res.json();
+      setUser(data);
+      setLocation("/app/dashboard");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const register = async (email: string, name: string) => {
+  const register = async (email: string, firstName: string, lastName: string, password: string) => {
     setIsLoading(true);
-    // Simulate API delay
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    
-    const mockUser: User = {
-      id: "usr_123",
-      email,
-      name,
-      role: "admin"
-    };
-    
-    setUser(mockUser);
-    localStorage.setItem("revpulse_user", JSON.stringify(mockUser));
-    setIsLoading(false);
-    setLocation("/app/onboarding");
+    try {
+      const res = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email, password, firstName, lastName }),
+      });
+      if (!res.ok) {
+        const error = await res.json().catch(() => ({ message: "Registration failed" }));
+        throw new Error(error.message || "Registration failed");
+      }
+      const data = await res.json();
+      setUser(data);
+      setLocation("/app/onboarding");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const logout = () => {
+    fetch("/api/auth/logout", { method: "POST", credentials: "include" })
+      .catch(() => {});
     setUser(null);
-    localStorage.removeItem("revpulse_user");
     setLocation("/");
   };
 

@@ -44,8 +44,7 @@ export default function Register() {
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsSubmitting(true);
     try {
-      // Combine first and last name for the auth context
-      await register(values.email, `${values.firstName} ${values.lastName}`);
+      await register(values.email, values.firstName, values.lastName, values.password);
       toast({
         title: "Account created",
         description: "Welcome to RevPulse!",

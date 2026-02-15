@@ -39,12 +39,13 @@ import {
   Target, 
   Briefcase,
   Zap,
-  GripHorizontal
+  GripHorizontal,
+  Loader2
 } from "lucide-react";
-import { kpiData, forecastTrend, mockDeals } from "@/lib/mockData";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
 
-// DnD Imports
 import {
   DndContext, 
   closestCenter,
@@ -63,7 +64,6 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 
-// --- Draggable Card Component ---
 function SortableCard({ id, children, className }: { id: string, children: React.ReactNode, className?: string }) {
   const {
     attributes,
@@ -84,7 +84,6 @@ function SortableCard({ id, children, className }: { id: string, children: React
   return (
     <div ref={setNodeRef} style={style} className={className}>
       <div className="relative h-full">
-        {/* Drag Handle */}
         <div 
            {...attributes} 
            {...listeners} 
@@ -99,15 +98,54 @@ function SortableCard({ id, children, className }: { id: string, children: React
 }
 
 export default function Dashboard() {
-  // Mock Data for KPI cards to make them sortable
+  const queryClient = useQueryClient();
+  const { data: kpiData, isLoading: kpiLoading } = useQuery<any>({ queryKey: ["/api/dashboard/kpis"] });
+  const { data: trendData, isLoading: trendLoading } = useQuery<any[]>({ queryKey: ["/api/dashboard/trend"] });
+  const { data: atRiskData, isLoading: riskLoading } = useQuery<any[]>({ queryKey: ["/api/dashboard/at-risk"] });
+
+  const seedMutation = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/seed"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/trend"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/at-risk"] });
+    }
+  });
+
+  const atRiskDeals = atRiskData || [];
+
+  const forecastTrend = (trendData || []).map((item: any) => ({
+    name: item.week,
+    commit: item.commit,
+    bestCase: item.bestCase,
+    closed: item.closedWon,
+    quota: item.quota,
+  }));
+
+  const closedWon = kpiData?.closedWon || 0;
+  const commit = kpiData?.commit || 0;
+  const quota = kpiData?.quota || 1;
+  const gap = kpiData?.gap || 0;
+  const pipeline = kpiData?.pipeline || 0;
+  const prediction = kpiData?.prediction || 0;
+
   const initialKpiCards = [
-    { id: 'forecast', title: 'Forecast (Closed + Commit)', icon: DollarSign, value: kpiData.closedWon + kpiData.commit, trend: 12, trendLabel: 'from last week', progress: ((kpiData.closedWon + kpiData.commit) / kpiData.quota) * 100, color: 'primary' },
-    { id: 'closed', title: 'Closed Won', icon: Briefcase, value: kpiData.closedWon, trend: 4, trendLabel: 'from last week', subtext: `${Math.round((kpiData.closedWon / kpiData.quota) * 100)}% of Quota`, color: 'emerald-500' },
-    { id: 'gap', title: 'Gap to Quota', icon: Target, value: kpiData.gap, subtext: `Needs ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(kpiData.gap / 45)} / day to hit`, footer: `Coverage: ${(kpiData.pipeline / kpiData.gap).toFixed(1)}x`, color: 'amber-500' },
-    { id: 'prediction', title: 'AI Prediction', icon: Zap, value: kpiData.prediction, subtext: 'Based on historical win rates', footer: 'End of Quarter Landing', color: 'indigo-500', bgClass: 'bg-indigo-50/50 dark:bg-indigo-950/10' },
+    { id: 'forecast', title: 'Forecast (Closed + Commit)', icon: DollarSign, value: closedWon + commit, trend: 12, trendLabel: 'from last week', progress: ((closedWon + commit) / quota) * 100, color: 'primary' },
+    { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, trend: 4, trendLabel: 'from last week', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, color: 'emerald-500' },
+    { id: 'gap', title: 'Gap to Quota', icon: Target, value: gap, subtext: `Needs ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(gap / 45)} / day to hit`, footer: `Coverage: ${pipeline && gap ? (pipeline / gap).toFixed(1) : '0.0'}x`, color: 'amber-500' },
+    { id: 'prediction', title: 'AI Prediction', icon: Zap, value: prediction, subtext: 'Based on historical win rates', footer: 'End of Quarter Landing', color: 'indigo-500', bgClass: 'bg-indigo-50/50 dark:bg-indigo-950/10' },
   ];
 
   const [kpiCards, setKpiCards] = useState(initialKpiCards);
+
+  React.useEffect(() => {
+    setKpiCards([
+      { id: 'forecast', title: 'Forecast (Closed + Commit)', icon: DollarSign, value: closedWon + commit, trend: 12, trendLabel: 'from last week', progress: ((closedWon + commit) / quota) * 100, color: 'primary' },
+      { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, trend: 4, trendLabel: 'from last week', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, color: 'emerald-500' },
+      { id: 'gap', title: 'Gap to Quota', icon: Target, value: gap, subtext: `Needs ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(gap / 45)} / day to hit`, footer: `Coverage: ${pipeline && gap ? (pipeline / gap).toFixed(1) : '0.0'}x`, color: 'amber-500' },
+      { id: 'prediction', title: 'AI Prediction', icon: Zap, value: prediction, subtext: 'Based on historical win rates', footer: 'End of Quarter Landing', color: 'indigo-500', bgClass: 'bg-indigo-50/50 dark:bg-indigo-950/10' },
+    ]);
+  }, [closedWon, commit, quota, gap, pipeline, prediction]);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -129,11 +167,6 @@ export default function Dashboard() {
     }
   }
 
-  const atRiskDeals = mockDeals
-    .filter(d => d.riskScore > 60 && d.stage !== "Closed Won" && d.stage !== "Closed Lost")
-    .sort((a, b) => b.riskScore - a.riskScore)
-    .slice(0, 5);
-
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('en-US', { 
       style: 'currency', 
@@ -141,6 +174,16 @@ export default function Dashboard() {
       maximumFractionDigits: 0 
     }).format(val);
   };
+
+  const isLoading = kpiLoading || trendLoading || riskLoading;
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64" data-testid="dashboard-loading">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -153,13 +196,23 @@ export default function Dashboard() {
           <Button variant="outline" className="hidden sm:flex">
              Last 30 Days
           </Button>
-          <Button>
-            Run Sync
+          <Button
+            data-testid="button-run-sync"
+            onClick={() => seedMutation.mutate()}
+            disabled={seedMutation.isPending}
+          >
+            {seedMutation.isPending ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Seeding...
+              </>
+            ) : (
+              "Run Sync"
+            )}
           </Button>
         </div>
       </div>
 
-      {/* KPI Cards - Sortable Area */}
       <DndContext 
         sensors={sensors} 
         collisionDetection={closestCenter} 
@@ -209,7 +262,6 @@ export default function Dashboard() {
         </SortableContext>
       </DndContext>
 
-      {/* Main Chart Section */}
       <div className="grid gap-4 md:grid-cols-7">
         <Card className="col-span-4 shadow-sm">
           <CardHeader>
@@ -258,7 +310,6 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        {/* Risk Analysis Card */}
         <Card className="col-span-3 shadow-sm flex flex-col">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -279,26 +330,34 @@ export default function Dashboard() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {atRiskDeals.map((deal) => (
-                    <TableRow key={deal.id} className="group cursor-pointer hover:bg-muted/50">
-                      <TableCell className="font-medium">
-                        <Link href={`/app/deal/${deal.id}`}>
-                           <div className="flex flex-col">
-                             <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{deal.account}</span>
-                             <span className="text-xs text-muted-foreground truncate max-w-[120px]">{deal.name}</span>
-                           </div>
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-right font-mono text-xs">
-                        {formatCurrency(deal.amount)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                         <Badge variant={deal.riskScore > 80 ? "destructive" : "secondary"} className="font-mono">
-                           {deal.riskScore}
-                         </Badge>
+                  {atRiskDeals.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
+                        No at-risk deals found. Click "Run Sync" to seed demo data.
                       </TableCell>
                     </TableRow>
-                  ))}
+                  ) : (
+                    atRiskDeals.map((deal: any) => (
+                      <TableRow key={deal.id} className="group cursor-pointer hover:bg-muted/50" data-testid={`row-deal-${deal.id}`}>
+                        <TableCell className="font-medium">
+                          <Link href={`/app/deal/${deal.id}`}>
+                             <div className="flex flex-col">
+                               <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{deal.accountName}</span>
+                               <span className="text-xs text-muted-foreground truncate max-w-[120px]">{deal.name}</span>
+                             </div>
+                          </Link>
+                        </TableCell>
+                        <TableCell className="text-right font-mono text-xs">
+                          {formatCurrency(deal.amount)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                           <Badge variant={deal.riskScore > 80 ? "destructive" : "secondary"} className="font-mono">
+                             {deal.riskScore}
+                           </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
           </CardContent>
@@ -310,10 +369,9 @@ export default function Dashboard() {
         </Card>
       </div>
 
-       {/* Pipeline Coverage Section */}
-      <div className="grid gap-4 md:grid-cols-3">
+       <div className="grid gap-4 md:grid-cols-3">
          {[
-           { label: "Pipeline Coverage", value: "3.2x", desc: "Healthy (>3.0x)", status: "good" },
+           { label: "Pipeline Coverage", value: pipeline && gap ? `${(pipeline / gap).toFixed(1)}x` : "0.0x", desc: pipeline && gap && (pipeline / gap) > 3 ? "Healthy (>3.0x)" : "Below target (<3.0x)", status: pipeline && gap && (pipeline / gap) > 3 ? "good" : "warning" },
            { label: "Slipped Deals", value: "12", desc: "$450k pushed to next qtr", status: "bad" },
            { label: "Stale Opportunities", value: "8", desc: "No activity > 14 days", status: "warning" },
          ].map((stat, i) => (

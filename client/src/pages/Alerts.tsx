@@ -23,76 +23,36 @@ import {
   CheckCircle,
   Filter
 } from "lucide-react";
-import { mockDeals } from "@/lib/mockData";
-import { format, subDays } from "date-fns";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { format } from "date-fns";
 import { Link } from "wouter";
-
-type AlertType = {
-  id: string;
-  type: string;
-  severity: string;
-  title: string;
-  description: string;
-  dealId: string;
-  date: Date;
-  read: boolean;
-};
-
-// Generate alerts from mock deals
-const generateAlerts = (): AlertType[] => {
-  const alerts: AlertType[] = [];
-  const riskyDeals = mockDeals.filter(d => d.riskScore > 50).slice(0, 8);
-
-  riskyDeals.forEach((deal, i) => {
-    if (i % 3 === 0) {
-      alerts.push({
-        id: `alert-${i}`,
-        type: "stalled",
-        severity: "high",
-        title: "Deal Stalled",
-        description: `No activity for 14 days on ${deal.name}`,
-        dealId: deal.id,
-        date: subDays(new Date(), i),
-        read: false
-      });
-    } else if (i % 3 === 1) {
-      alerts.push({
-        id: `alert-${i}`,
-        type: "pushed",
-        severity: "medium",
-        title: "Close Date Pushed",
-        description: `${deal.name} pushed from March to April`,
-        dealId: deal.id,
-        date: subDays(new Date(), i),
-        read: false
-      });
-    } else {
-      alerts.push({
-        id: `alert-${i}`,
-        type: "risk_score",
-        severity: "high",
-        title: "Risk Score Spike",
-        description: `Risk score increased by 20 points for ${deal.account}`,
-        dealId: deal.id,
-        date: subDays(new Date(), i),
-        read: true
-      });
-    }
-  });
-  
-  return alerts.sort((a, b) => b.date.getTime() - a.date.getTime());
-};
-
-const mockAlerts = generateAlerts();
 
 export default function Alerts() {
   const [filter, setFilter] = useState("all");
+  const queryClient = useQueryClient();
+
+  const { data: allAlerts = [], isLoading } = useQuery<any[]>({ queryKey: ["/api/alerts"] });
+
+  const markAsReadMutation = useMutation({
+    mutationFn: (id: number) => apiRequest("PATCH", `/api/alerts/${id}/read`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/alerts"] });
+    },
+  });
+
+  const markAllReadMutation = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/alerts/read-all"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/alerts"] });
+    },
+  });
 
   const filteredAlerts = filter === "all" 
-    ? mockAlerts 
+    ? allAlerts 
     : filter === "unread" 
-      ? mockAlerts.filter(a => !a.read)
-      : mockAlerts.filter(a => a.severity === filter);
+      ? allAlerts.filter((a: any) => !a.isRead)
+      : allAlerts.filter((a: any) => a.severity === filter);
 
   const getIcon = (type: string) => {
     switch(type) {
@@ -103,6 +63,14 @@ export default function Alerts() {
     }
   };
 
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-muted-foreground">Loading alerts...</div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -111,7 +79,7 @@ export default function Alerts() {
           <p className="text-muted-foreground">Critical updates requiring your attention</p>
         </div>
         <div className="flex items-center gap-2">
-           <Button variant="outline">
+           <Button variant="outline" onClick={() => markAllReadMutation.mutate()}>
              Mark all read
            </Button>
         </div>
@@ -150,19 +118,19 @@ export default function Alerts() {
              No alerts found.
            </div>
         ) : (
-          filteredAlerts.map((alert) => (
-            <Card key={alert.id} className={`shadow-sm transition-all hover:shadow-md ${!alert.read ? "bg-muted/10 border-l-4 border-l-primary" : "opacity-80"}`}>
+          filteredAlerts.map((alert: any) => (
+            <Card key={alert.id} className={`shadow-sm transition-all hover:shadow-md ${!alert.isRead ? "bg-muted/10 border-l-4 border-l-primary" : "opacity-80"}`}>
               <div className="flex items-start p-4 gap-4">
                 <div className={`mt-1 size-10 rounded-full flex items-center justify-center bg-background border border-border shrink-0`}>
                    {getIcon(alert.type)}
                 </div>
                 <div className="flex-1 min-w-0">
                    <div className="flex items-center justify-between mb-1">
-                      <h3 className={`text-sm font-semibold ${!alert.read ? "text-foreground" : "text-muted-foreground"}`}>
+                      <h3 className={`text-sm font-semibold ${!alert.isRead ? "text-foreground" : "text-muted-foreground"}`}>
                         {alert.title}
                       </h3>
                       <span className="text-xs text-muted-foreground whitespace-nowrap ml-2">
-                        {format(alert.date, "MMM d, h:mm a")}
+                        {format(new Date(alert.createdAt), "MMM d, h:mm a")}
                       </span>
                    </div>
                    <p className="text-sm text-muted-foreground mb-2">
@@ -174,8 +142,12 @@ export default function Alerts() {
                           View Deal
                         </Button>
                       </Link>
-                      {!alert.read && (
-                        <Button variant="ghost" className="h-auto p-0 text-xs text-muted-foreground hover:text-foreground">
+                      {!alert.isRead && (
+                        <Button 
+                          variant="ghost" 
+                          className="h-auto p-0 text-xs text-muted-foreground hover:text-foreground"
+                          onClick={() => markAsReadMutation.mutate(alert.id)}
+                        >
                           Mark as read
                         </Button>
                       )}

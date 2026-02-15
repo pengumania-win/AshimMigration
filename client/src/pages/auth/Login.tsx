@@ -40,7 +40,7 @@ export default function Login() {
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsSubmitting(true);
     try {
-      await login(values.email);
+      await login(values.email, values.password);
       toast({
         title: "Welcome back",
         description: "Logged in successfully",

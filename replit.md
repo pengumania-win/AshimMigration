@@ -1,0 +1,60 @@
+# RevPulse - Revenue Intelligence Platform
+
+## Overview
+RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real-time forecasting, pipeline risk analysis, and deal management. Built with React + Express + PostgreSQL.
+
+## Architecture
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, Shadcn UI, TanStack Query, Wouter routing
+- **Backend**: Express 5, TypeScript, express-session with PostgreSQL session store
+- **Database**: PostgreSQL with Drizzle ORM
+- **Auth**: Session-based with scrypt password hashing
+
+## Key Pages
+- `/` - Landing page
+- `/auth/login` - Login
+- `/auth/signup` - Register (first name, last name, email, password)
+- `/app/onboarding` - Post-registration onboarding flow
+- `/app/dashboard` - Executive overview with draggable KPI cards, forecast trend chart, at-risk deals
+- `/app/forecast` - Forecast rollup with hierarchical territories, manual forecast entry, variance calculation
+- `/app/pipeline` - Pipeline inspection with filters and search
+- `/app/deal/:id` - Deal detail with activities, notes, history, risk analysis
+- `/app/alerts` - Alerts & signals with read/unread management
+- `/app/admin` - Tenant settings, Salesforce connection, user management
+- `/app/admin/risk-rules` - Risk scoring rules configuration
+- `/app/admin/quotas` - Quota management by rep
+
+## API Routes
+- `POST /api/auth/register` - Register new user + tenant
+- `POST /api/auth/login` - Login
+- `POST /api/auth/logout` - Logout
+- `GET /api/auth/me` - Get current session user
+- `GET /api/dashboard/kpis` - Dashboard KPI calculations
+- `GET /api/dashboard/trend` - KPI trend snapshots
+- `GET /api/dashboard/at-risk` - At-risk deals
+- `GET /api/opportunities` - All opportunities for tenant
+- `GET/PATCH /api/opportunities/:id` - Single opportunity
+- `GET /api/opportunities/:id/activities` - Deal activities
+- `GET/POST /api/opportunities/:id/notes` - Deal notes
+- `GET /api/opportunities/:id/history` - Deal change history
+- `GET /api/forecast/territories` - Forecast territory hierarchy
+- `GET/POST /api/forecast/entries` - Forecast manual entries
+- `GET/PATCH /api/alerts` - Alerts management
+- `GET/PATCH /api/tenant` - Tenant settings
+- `GET/PATCH /api/quotas` - Quota management
+- `POST /api/seed` - Seed demo data
+
+## Database Tables
+users, tenants, opportunities, forecast_entries, forecast_territories, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas
+
+## User Preferences
+- Registration requires distinct first name and last name fields
+- Password fields have show/hide toggle (eye icon)
+- Dashboard KPI cards are draggable (dnd-kit)
+- Forecast page needs manual forecast entry displaying variance against calculated commit
+- Design: Inter for UI, Outfit for headings, deep indigo/slate professional palette
+
+## Recent Changes
+- 2026-02-15: Full-stack implementation - PostgreSQL database, session auth, all API routes, seed data system
+- 2026-02-15: Frontend connected to real API via TanStack Query
+- 2026-02-15: Manual forecast entry with variance calculation against mathematical commit
+- 2026-02-15: Draggable dashboard KPI cards with dnd-kit
