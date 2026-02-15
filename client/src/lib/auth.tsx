@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 import { useLocation } from "wouter";
 
 type User = {
@@ -16,6 +16,7 @@ type AuthContextType = {
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, firstName: string, lastName: string, password: string) => Promise<void>;
   logout: () => void;
+  refetchUser: () => Promise<User | null>;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -25,17 +26,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [, setLocation] = useLocation();
 
-  useEffect(() => {
-    fetch("/api/auth/me", { credentials: "include" })
-      .then(async (res) => {
-        if (res.ok) {
-          const data = await res.json();
-          setUser(data);
-        }
-      })
-      .catch(() => {})
-      .finally(() => setIsLoading(false));
+  const refetchUser = useCallback(async (): Promise<User | null> => {
+    try {
+      const res = await fetch("/api/auth/me", { credentials: "include" });
+      if (res.ok) {
+        const data = await res.json();
+        setUser(data);
+        return data;
+      }
+    } catch {}
+    return null;
   }, []);
+
+  useEffect(() => {
+    refetchUser().finally(() => setIsLoading(false));
+  }, [refetchUser]);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
@@ -87,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, register, logout, refetchUser }}>
       {children}
     </AuthContext.Provider>
   );
@@ -102,14 +107,22 @@ export function useAuth() {
 }
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, refetchUser } = useAuth();
   const [, setLocation] = useLocation();
+  const [retried, setRetried] = useState(false);
 
   useEffect(() => {
-    if (!isLoading && !user) {
+    if (!isLoading && !user && !retried) {
+      setRetried(true);
+      refetchUser().then((u) => {
+        if (!u) {
+          setLocation("/auth/login");
+        }
+      });
+    } else if (!isLoading && !user && retried) {
       setLocation("/auth/login");
     }
-  }, [user, isLoading, setLocation]);
+  }, [user, isLoading, retried, setLocation, refetchUser]);
 
   if (isLoading || !user) {
     return <div className="min-h-screen flex items-center justify-center bg-background">

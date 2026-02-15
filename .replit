@@ -46,3 +46,8 @@ waitForPort = 5000
 [agent]
 stack = "MOCKUP_JS"
 mockupState = "FULLSTACK"
+
+[userenv]
+
+[userenv.development]
+DEV_SKIP_AUTH = "true"

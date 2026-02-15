@@ -28,7 +28,20 @@ declare module "express-session" {
   }
 }
 
-function requireAuth(req: Request, res: Response, next: NextFunction) {
+const DEV_SKIP_AUTH = process.env.DEV_SKIP_AUTH === "true";
+
+async function autoLoginDemoUser(req: Request) {
+  if (DEV_SKIP_AUTH && !req.session.userId) {
+    const demoUser = await storage.getUserByEmail("demo@revpulse.com");
+    if (demoUser) {
+      req.session.userId = demoUser.id;
+      req.session.tenantId = demoUser.tenantId;
+    }
+  }
+}
+
+async function requireAuth(req: Request, res: Response, next: NextFunction) {
+  await autoLoginDemoUser(req);
   if (!req.session.userId) {
     return res.status(401).json({ message: "Not authenticated" });
   }
@@ -36,6 +49,7 @@ function requireAuth(req: Request, res: Response, next: NextFunction) {
 }
 
 async function requireAdmin(req: Request, res: Response, next: NextFunction) {
+  await autoLoginDemoUser(req);
   if (!req.session.userId) {
     return res.status(401).json({ message: "Not authenticated" });
   }
@@ -158,6 +172,7 @@ export async function registerRoutes(
   });
 
   app.get("/api/auth/me", async (req, res) => {
+    await autoLoginDemoUser(req);
     if (!req.session.userId) {
       return res.status(401).json({ message: "Not authenticated" });
     }
