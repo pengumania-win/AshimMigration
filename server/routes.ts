@@ -930,6 +930,105 @@ export async function registerRoutes(
     }
   });
 
+  // ---- RUBY ACCOUNT MANAGEMENT ----
+
+  app.get("/api/ruby/accounts", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const tenant = await storage.getTenant(tenantId);
+      const threshold = tenant?.rubyAccountThreshold ?? 100000;
+      const opps = await storage.getOpportunities(tenantId);
+      const territories = await storage.getForecastTerritories(tenantId);
+      const actionPlans = await storage.getRubyActionPlans(tenantId);
+
+      const territoryMap = new Map(territories.map(t => [t.territoryId, t.name]));
+      const planMap = new Map(actionPlans.map(p => [p.customerNumber, p]));
+
+      const accountMap = new Map<string, { customerName: string; customerNumber: string; totalArr: number; territoryId: string | null; ownerName: string }>();
+      for (const opp of opps) {
+        const existing = accountMap.get(opp.customerNumber);
+        if (existing) {
+          existing.totalArr += opp.iArr;
+        } else {
+          accountMap.set(opp.customerNumber, {
+            customerName: opp.customerName,
+            customerNumber: opp.customerNumber,
+            totalArr: opp.iArr,
+            territoryId: opp.territoryId,
+            ownerName: opp.ownerName,
+          });
+        }
+      }
+
+      const rubyAccounts = Array.from(accountMap.values())
+        .filter(a => a.totalArr >= threshold)
+        .sort((a, b) => b.totalArr - a.totalArr)
+        .map(a => {
+          const plan = planMap.get(a.customerNumber);
+          return {
+            customerName: a.customerName,
+            customerNumber: a.customerNumber,
+            totalArr: a.totalArr,
+            territory: territoryMap.get(a.territoryId || "") || a.territoryId || "Unassigned",
+            csm: plan?.csmName || a.ownerName || "",
+            actionPlanId: plan?.id || null,
+            actionPlan: plan?.actionPlan || "",
+            status: plan?.status || "not_started",
+          };
+        });
+
+      res.json({ threshold, accounts: rubyAccounts });
+    } catch (err) {
+      console.error("Ruby accounts error:", err);
+      res.status(500).json({ message: "Failed to load ruby accounts" });
+    }
+  });
+
+  app.post("/api/ruby/action-plans", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const schema = z.object({
+        customerName: z.string().min(1),
+        customerNumber: z.string().min(1),
+        territoryId: z.string().nullable().optional(),
+        csmName: z.string().optional(),
+        actionPlan: z.string().optional(),
+        status: z.enum(["not_started", "in_progress", "on_track", "at_risk", "completed"]).optional(),
+      });
+      const data = schema.parse(req.body);
+      const plan = await storage.upsertRubyActionPlan({
+        tenantId,
+        customerName: data.customerName,
+        customerNumber: data.customerNumber,
+        territoryId: data.territoryId ?? null,
+        csmName: data.csmName || "",
+        actionPlan: data.actionPlan || "",
+        status: data.status || "not_started",
+      });
+      res.json(plan);
+    } catch (err: any) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      res.status(500).json({ message: "Failed to save action plan" });
+    }
+  });
+
+  app.patch("/api/ruby/action-plans/:id", requireAuth, async (req, res) => {
+    try {
+      const plans = await storage.getRubyActionPlans(req.session.tenantId!);
+      const planId = parseInt(req.params.id);
+      if (!plans.find(p => p.id === planId)) {
+        return res.status(404).json({ message: "Action plan not found" });
+      }
+      const updated = await storage.updateRubyActionPlan(planId, req.body);
+      if (!updated) return res.status(404).json({ message: "Action plan not found" });
+      res.json(updated);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update action plan" });
+    }
+  });
+
   // ---- TEMPLATE DOWNLOAD ENDPOINT ----
 
   const templateData: Record<string, { headers: string[]; rows: string[][] }> = {
@@ -1274,6 +1373,16 @@ export async function registerRoutes(
         snapshotDate: oneWeekAgo,
         data: snapshot2Data,
       });
+
+      // Seed ruby action plans for high-value accounts
+      const rubyPlans = [
+        { customerName: "Acme Corp", customerNumber: "CUST-001", csmName: "Sarah Jenkins", actionPlan: "Schedule QBR with VP Engineering. Present ROI analysis and expansion options for 2026.", status: "in_progress" as const },
+        { customerName: "Stark Industries", customerNumber: "CUST-009", csmName: "Harvey Specter", actionPlan: "Coordinate with solutions team on custom integration requirements. Target close by end of Q2.", status: "on_track" as const },
+        { customerName: "Wayne Enterprises", customerNumber: "CUST-010", csmName: "Louis Litt", actionPlan: "Renewal at risk - competitor evaluation underway. Executive sponsor meeting needed.", status: "at_risk" as const },
+      ];
+      for (const rp of rubyPlans) {
+        await storage.upsertRubyActionPlan({ tenantId, ...rp, territoryId: null });
+      }
 
       res.json({ message: "Seeded successfully", opportunities: createdOpps.length });
     } catch (err) {

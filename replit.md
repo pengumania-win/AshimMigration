@@ -18,6 +18,7 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `/app/forecast` - Forecast rollup by territory with quota, closed won, committed/probable/upside pipeline breakdown, math forecast, manual call entry
 - `/app/bridge` - Forecast Bridge: compare any two time periods with waterfall chart and deal-level change tracking
 - `/app/pipeline` - Pipeline inspection with filters and search
+- `/app/ruby` - Ruby Account Management: high-value accounts above configurable $ARR threshold with inline action plans and status tracking
 - `/app/deal/:id` - Deal detail with activities, notes, history, risk analysis
 - `/app/alerts` - Alerts & signals with read/unread management
 - `/app/admin` - Admin Center with Permissions, Personas, Data Upload, General Settings, Salesforce tabs
@@ -51,10 +52,13 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `PATCH/DELETE /api/admin/personas/:id` - Update/delete persona (admin only)
 - `GET /api/admin/uploads` - Upload history (admin only)
 - `POST /api/admin/upload` - Bulk data upload with CSV/JSON (admin only)
+- `GET /api/ruby/accounts` - Ruby accounts (aggregated by threshold)
+- `POST /api/ruby/action-plans` - Upsert action plan for account
+- `PATCH /api/ruby/action-plans/:id` - Update action plan
 - `POST /api/seed` - Seed demo data
 
 ## Database Tables
-users, tenants, opportunities, forecast_entries, forecast_territories, forecast_snapshots, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas, personas, data_uploads
+users, tenants, opportunities, forecast_entries, forecast_territories, forecast_snapshots, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas, personas, data_uploads, ruby_action_plans
 
 ## User Preferences
 - Registration requires distinct first name and last name fields
@@ -76,3 +80,4 @@ users, tenants, opportunities, forecast_entries, forecast_territories, forecast_
 - 2026-02-15: Forecast page rebuilt with territory rollup showing quota, closed won, committed, probable, upside, total pipeline, math forecast
 - 2026-02-15: Dev mode auth bypass (DEV_SKIP_AUTH env var) for rapid iteration
 - 2026-02-15: Forecast Bridge page - compare two forecast snapshots with waterfall chart and deal-level change tracking
+- 2026-02-15: Ruby Account Management - high-value accounts with inline action plans, configurable $ARR threshold in admin

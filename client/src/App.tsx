@@ -21,6 +21,7 @@ import RiskRules from "@/pages/RiskRules";
 import Quotas from "@/pages/Quotas";
 import Onboarding from "@/pages/Onboarding";
 import ForecastBridge from "@/pages/ForecastBridge";
+import RubyAccounts from "@/pages/RubyAccounts";
 import AppShell from "@/components/layout/AppShell";
 
 function Router() {
@@ -49,6 +50,7 @@ function Router() {
                 <Route path="/app/deal/:id" component={DealDetail} />
                 <Route path="/app/alerts" component={Alerts} />
                 <Route path="/app/bridge" component={ForecastBridge} />
+                <Route path="/app/ruby" component={RubyAccounts} />
                 <Route path="/app/admin" component={Admin} />
                 <Route path="/app/admin/risk-rules" component={RiskRules} />
                 <Route path="/app/admin/quotas" component={Quotas} />
