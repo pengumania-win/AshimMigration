@@ -65,6 +65,7 @@ import {
   User,
   Loader2,
   X,
+  Download,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -928,6 +929,145 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     }
   };
 
+  const csvTemplates: Record<string, { headers: string[]; rows: string[][] }> = {
+    opportunities: {
+      headers: ["opportunityId", "name", "customerName", "customerNumber", "status", "iArr", "forecastTag", "ownerName", "territoryId", "closeDate", "riskScore"],
+      rows: [
+        ["OPP-100", "Acme Corp - Enterprise Expansion", "Acme Corp", "CUST-100", "open", "50000", "committed", "Sarah Jenkins", "rep-1", "2026-06-30", "25"],
+        ["OPP-101", "Globex - Platform Renewal", "Globex Inc", "CUST-101", "open", "75000", "probable", "Mike Torres", "rep-2", "2026-07-15", "40"],
+        ["OPP-102", "Initech - Cloud Migration", "Initech", "CUST-102", "closed", "120000", "committed", "Sarah Jenkins", "rep-1", "2026-03-01", "0"],
+      ],
+    },
+    territories: {
+      headers: ["territoryId", "name", "ownerName", "parentTerritoryId"],
+      rows: [
+        ["region-na", "North America", "VP North America", ""],
+        ["team-enterprise", "Enterprise Team", "Director Enterprise", "region-na"],
+        ["rep-1", "Sarah Jenkins Territory", "Sarah Jenkins", "team-enterprise"],
+        ["rep-2", "Mike Torres Territory", "Mike Torres", "team-enterprise"],
+      ],
+    },
+    quotas: {
+      headers: ["userName", "territoryId", "userRole", "q1", "q2", "q3", "q4"],
+      rows: [
+        ["Sarah Jenkins", "rep-1", "Rep", "250000", "250000", "300000", "300000"],
+        ["Mike Torres", "rep-2", "Rep", "200000", "225000", "250000", "275000"],
+      ],
+    },
+    kpi_snapshots: {
+      headers: ["quota", "closedWon", "commit", "bestCase", "pipeline", "gap", "prediction", "week"],
+      rows: [
+        ["2500000", "500000", "600000", "900000", "3000000", "1400000", "1370000", "Week 6"],
+        ["2500000", "650000", "750000", "1050000", "2800000", "1100000", "1500000", "Week 7"],
+      ],
+    },
+  };
+
+  const templateDescriptions: Record<string, { label: string; fields: { name: string; desc: string; required: boolean }[] }> = {
+    opportunities: {
+      label: "Opportunities / Deals",
+      fields: [
+        { name: "opportunityId", desc: "Unique ID (e.g. OPP-100)", required: true },
+        { name: "name", desc: "Deal name", required: true },
+        { name: "customerName", desc: "Account / company name", required: true },
+        { name: "customerNumber", desc: "Customer reference number", required: true },
+        { name: "status", desc: "open or closed", required: true },
+        { name: "iArr", desc: "Dollar amount (number)", required: true },
+        { name: "forecastTag", desc: "committed, probable, or upside", required: true },
+        { name: "ownerName", desc: "Sales rep name", required: false },
+        { name: "territoryId", desc: "Territory ID this deal belongs to", required: false },
+        { name: "closeDate", desc: "Expected close date (YYYY-MM-DD)", required: false },
+        { name: "riskScore", desc: "Risk score 0-100", required: false },
+      ],
+    },
+    territories: {
+      label: "Forecast Territories",
+      fields: [
+        { name: "territoryId", desc: "Unique territory ID", required: true },
+        { name: "name", desc: "Territory display name", required: true },
+        { name: "ownerName", desc: "Territory owner name", required: false },
+        { name: "parentTerritoryId", desc: "Parent territory ID (empty for top-level)", required: false },
+      ],
+    },
+    quotas: {
+      label: "Quotas",
+      fields: [
+        { name: "userName", desc: "Rep or manager name", required: true },
+        { name: "territoryId", desc: "Territory ID", required: true },
+        { name: "userRole", desc: "Role (Rep, Manager, VP, etc.)", required: false },
+        { name: "q1", desc: "Q1 quota amount", required: true },
+        { name: "q2", desc: "Q2 quota amount", required: true },
+        { name: "q3", desc: "Q3 quota amount", required: true },
+        { name: "q4", desc: "Q4 quota amount", required: true },
+      ],
+    },
+    kpi_snapshots: {
+      label: "KPI Snapshots",
+      fields: [
+        { name: "quota", desc: "Total quota", required: true },
+        { name: "closedWon", desc: "Closed won amount", required: true },
+        { name: "commit", desc: "Committed pipeline", required: true },
+        { name: "bestCase", desc: "Best case (probable) pipeline", required: true },
+        { name: "pipeline", desc: "Total pipeline", required: true },
+        { name: "gap", desc: "Gap to quota", required: false },
+        { name: "prediction", desc: "AI prediction amount", required: false },
+        { name: "week", desc: "Week label (e.g. Week 6)", required: true },
+      ],
+    },
+  };
+
+  const downloadTemplate = (type: string, format: "csv" | "json") => {
+    const template = csvTemplates[type];
+    if (!template) return;
+
+    let content: string;
+    let mimeType: string;
+    let extension: string;
+
+    if (format === "csv") {
+      const lines = [template.headers.join(",")];
+      template.rows.forEach((row) => {
+        lines.push(row.map((cell) => {
+          if (cell.includes(",") || cell.includes('"') || cell.includes("\n")) {
+            return `"${cell.replace(/"/g, '""')}"`;
+          }
+          return cell;
+        }).join(","));
+      });
+      content = lines.join("\n");
+      mimeType = "text/csv";
+      extension = "csv";
+    } else {
+      const jsonData = template.rows.map((row) => {
+        const obj: Record<string, string | number | null> = {};
+        template.headers.forEach((header, i) => {
+          const val = row[i];
+          if (val === "") {
+            obj[header] = null;
+          } else if (!isNaN(Number(val)) && val !== "") {
+            obj[header] = Number(val);
+          } else {
+            obj[header] = val;
+          }
+        });
+        return obj;
+      });
+      content = JSON.stringify(jsonData, null, 2);
+      mimeType = "application/json";
+      extension = "json";
+    }
+
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${type}_template.${extension}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   const sampleData: Record<string, string> = {
     opportunities: `[
   {
@@ -1017,6 +1157,63 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
                   className="cursor-pointer"
                 />
               </div>
+            </div>
+          </div>
+
+          <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-semibold">Download Template</h4>
+                <p className="text-xs text-muted-foreground">
+                  Get a pre-formatted template with sample rows for {templateDescriptions[dataType]?.label || dataType}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="button-download-csv-template"
+                  onClick={() => downloadTemplate(dataType, "csv")}
+                >
+                  <Download className="h-4 w-4 mr-1.5" />
+                  CSV Template
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-testid="button-download-json-template"
+                  onClick={() => downloadTemplate(dataType, "json")}
+                >
+                  <Download className="h-4 w-4 mr-1.5" />
+                  JSON Template
+                </Button>
+              </div>
+            </div>
+            <div className="rounded border bg-background">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="text-xs w-[160px]">Field</TableHead>
+                    <TableHead className="text-xs">Description</TableHead>
+                    <TableHead className="text-xs w-[80px] text-center">Required</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {templateDescriptions[dataType]?.fields.map((field) => (
+                    <TableRow key={field.name}>
+                      <TableCell className="text-xs font-mono py-1.5">{field.name}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground py-1.5">{field.desc}</TableCell>
+                      <TableCell className="text-xs text-center py-1.5">
+                        {field.required ? (
+                          <Badge variant="default" className="text-[10px] px-1.5 py-0">Yes</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">No</Badge>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
             </div>
           </div>
 
