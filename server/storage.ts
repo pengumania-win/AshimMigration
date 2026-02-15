@@ -17,9 +17,10 @@ import {
   type Persona, type InsertPersona,
   type DataUpload, type InsertDataUpload,
   type ForecastSnapshot, type InsertForecastSnapshot,
+  type RubyActionPlan, type InsertRubyActionPlan,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
-  personas, dataUploads, forecastSnapshots,
+  personas, dataUploads, rubyActionPlans, forecastSnapshots,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -71,6 +72,11 @@ export interface IStorage {
   getDataUploads(tenantId: number): Promise<DataUpload[]>;
   createDataUpload(upload: InsertDataUpload): Promise<DataUpload>;
   updateDataUpload(id: number, data: Partial<DataUpload>): Promise<DataUpload | undefined>;
+  getRubyActionPlans(tenantId: number): Promise<RubyActionPlan[]>;
+  getRubyActionPlanByAccount(tenantId: number, customerNumber: string): Promise<RubyActionPlan | undefined>;
+  upsertRubyActionPlan(plan: InsertRubyActionPlan): Promise<RubyActionPlan>;
+  updateRubyActionPlan(id: number, data: Partial<RubyActionPlan>): Promise<RubyActionPlan | undefined>;
+  deleteRubyActionPlansByTenant(tenantId: number): Promise<number>;
   getForecastSnapshots(tenantId: number): Promise<ForecastSnapshot[]>;
   createForecastSnapshot(snapshot: InsertForecastSnapshot): Promise<ForecastSnapshot>;
   getForecastSnapshot(id: number): Promise<ForecastSnapshot | undefined>;
@@ -301,6 +307,43 @@ export class DatabaseStorage implements IStorage {
   async updateDataUpload(id: number, data: Partial<DataUpload>): Promise<DataUpload | undefined> {
     const [updated] = await db.update(dataUploads).set(data).where(eq(dataUploads.id, id)).returning();
     return updated;
+  }
+
+  async getRubyActionPlans(tenantId: number): Promise<RubyActionPlan[]> {
+    return db.select().from(rubyActionPlans).where(eq(rubyActionPlans.tenantId, tenantId));
+  }
+
+  async getRubyActionPlanByAccount(tenantId: number, customerNumber: string): Promise<RubyActionPlan | undefined> {
+    const [plan] = await db.select().from(rubyActionPlans).where(
+      and(eq(rubyActionPlans.tenantId, tenantId), eq(rubyActionPlans.customerNumber, customerNumber))
+    );
+    return plan;
+  }
+
+  async upsertRubyActionPlan(plan: InsertRubyActionPlan): Promise<RubyActionPlan> {
+    const existing = await this.getRubyActionPlanByAccount(plan.tenantId, plan.customerNumber);
+    if (existing) {
+      const [updated] = await db.update(rubyActionPlans)
+        .set({ ...plan, updatedAt: new Date() })
+        .where(eq(rubyActionPlans.id, existing.id))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(rubyActionPlans).values(plan).returning();
+    return created;
+  }
+
+  async updateRubyActionPlan(id: number, data: Partial<RubyActionPlan>): Promise<RubyActionPlan | undefined> {
+    const [updated] = await db.update(rubyActionPlans)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(rubyActionPlans.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteRubyActionPlansByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(rubyActionPlans).where(eq(rubyActionPlans.tenantId, tenantId)).returning();
+    return result.length;
   }
 
   async getForecastSnapshots(tenantId: number): Promise<ForecastSnapshot[]> {
