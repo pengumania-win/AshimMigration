@@ -197,22 +197,24 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const opps = await storage.getOpportunities(tenantId);
 
-      const closedWon = opps.filter(o => o.stage === "Closed Won").reduce((s, o) => s + o.amount, 0);
-      const commit = opps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + o.amount, 0);
-      const bestCase = opps.filter(o => o.forecastCategory === "Best Case").reduce((s, o) => s + o.amount, 0);
-      const pipeline = opps.filter(o => !["Closed Won", "Closed Lost"].includes(o.stage)).reduce((s, o) => s + o.amount, 0);
+      const closedWon = opps.filter(o => o.status === "closed").reduce((s, o) => s + o.iArr, 0);
+      const commit = opps.filter(o => o.status === "open" && o.forecastTag === "committed").reduce((s, o) => s + o.iArr, 0);
+      const probable = opps.filter(o => o.status === "open" && o.forecastTag === "probable").reduce((s, o) => s + o.iArr, 0);
+      const upside = opps.filter(o => o.status === "open" && o.forecastTag === "upside").reduce((s, o) => s + o.iArr, 0);
+      const pipeline = opps.filter(o => o.status === "open").reduce((s, o) => s + o.iArr, 0);
 
       const quotas = await storage.getQuotas(tenantId);
       const totalQuota = quotas.reduce((s, q) => s + q.q1, 0) || 2500000;
 
-      const gap = Math.max(0, totalQuota - (closedWon + commit));
-      const prediction = Math.round(closedWon + commit * 0.85 + bestCase * 0.4);
+      const prediction = closedWon + commit + probable;
+      const gap = Math.max(0, totalQuota - prediction);
 
       res.json({
         quota: totalQuota,
         closedWon,
         commit,
-        bestCase,
+        probable,
+        upside,
         pipeline,
         gap,
         prediction,
@@ -238,7 +240,7 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const opps = await storage.getOpportunities(tenantId);
       const atRisk = opps
-        .filter(o => o.riskScore > 60 && !["Closed Won", "Closed Lost"].includes(o.stage))
+        .filter(o => o.riskScore > 60 && o.status === "open")
         .sort((a, b) => b.riskScore - a.riskScore)
         .slice(0, 5);
       res.json(atRisk);
@@ -329,7 +331,45 @@ export async function registerRoutes(
     try {
       const tenantId = req.session.tenantId!;
       const territories = await storage.getForecastTerritories(tenantId);
-      res.json(territories);
+      const opps = await storage.getOpportunities(tenantId);
+      const allQuotas = await storage.getQuotas(tenantId);
+
+      function getDescendantIds(tid: string): string[] {
+        const children = territories.filter(t => t.parentTerritoryId === tid);
+        const ids: string[] = [tid];
+        for (const c of children) {
+          ids.push(...getDescendantIds(c.territoryId));
+        }
+        return ids;
+      }
+
+      const enriched = territories.map(t => {
+        const descendantIds = getDescendantIds(t.territoryId);
+        const tOpps = opps.filter(o => o.territoryId && descendantIds.includes(o.territoryId));
+        const closedWon = tOpps.filter(o => o.status === "closed").reduce((s, o) => s + o.iArr, 0);
+        const committed = tOpps.filter(o => o.status === "open" && o.forecastTag === "committed").reduce((s, o) => s + o.iArr, 0);
+        const probable = tOpps.filter(o => o.status === "open" && o.forecastTag === "probable").reduce((s, o) => s + o.iArr, 0);
+        const upside = tOpps.filter(o => o.status === "open" && o.forecastTag === "upside").reduce((s, o) => s + o.iArr, 0);
+        const totalPipeline = committed + probable + upside;
+        const mathForecast = closedWon + committed + probable;
+
+        const descendantQuotas = allQuotas.filter(q => q.territoryId && descendantIds.includes(q.territoryId));
+        const quotaAmount = descendantQuotas.reduce((s, q) => s + q.q1, 0);
+
+        return {
+          ...t,
+          quota: quotaAmount,
+          closedWon,
+          committed,
+          probable,
+          upside,
+          totalPipeline,
+          mathForecast,
+          coverage: quotaAmount > 0 ? Math.round((totalPipeline / quotaAmount) * 10) / 10 : 0,
+        };
+      });
+
+      res.json(enriched);
     } catch (err) {
       res.status(500).json({ message: "Failed to load territories" });
     }
@@ -581,14 +621,16 @@ export async function registerRoutes(
           for (const row of data) {
             await storage.createOpportunity({
               tenantId,
+              opportunityId: row.opportunityId || row.opportunity_id || `OPP-${String(recordCount + 1).padStart(3, "0")}`,
               name: row.name || "Unnamed Deal",
-              amount: parseFloat(row.amount) || 0,
-              stage: row.stage || "Discovery",
-              closeDate: row.closeDate || row.close_date || new Date().toISOString().split("T")[0],
+              customerName: row.customerName || row.customer_name || "Unknown",
+              customerNumber: row.customerNumber || row.customer_number || "CUST-000",
+              status: row.status || "open",
+              iArr: parseFloat(row.iArr || row.i_arr) || 0,
+              forecastTag: row.forecastTag || row.forecast_tag || "upside",
               ownerName: row.ownerName || row.owner_name || "Unknown",
-              accountName: row.accountName || row.account_name || "Unknown",
-              probability: parseInt(row.probability) || 0,
-              forecastCategory: row.forecastCategory || row.forecast_category || "Pipeline",
+              territoryId: row.territoryId || row.territory_id || null,
+              closeDate: row.closeDate || row.close_date || new Date().toISOString().split("T")[0],
               riskScore: parseInt(row.riskScore || row.risk_score) || 0,
               riskFactors: row.riskFactors || row.risk_factors || [],
               lastActivityDate: row.lastActivityDate || row.last_activity_date || null,
@@ -605,13 +647,8 @@ export async function registerRoutes(
               tenantId,
               territoryId: row.territoryId || row.territory_id || `territory-${recordCount}`,
               name: row.name || "Unnamed Territory",
-              role: row.role || "Rep",
+              ownerName: row.ownerName || row.owner_name || "",
               parentTerritoryId: row.parentTerritoryId || row.parent_territory_id || null,
-              quota: parseFloat(row.quota) || 0,
-              commit: parseFloat(row.commit) || 0,
-              bestCase: parseFloat(row.bestCase || row.best_case) || 0,
-              pipeline: parseFloat(row.pipeline) || 0,
-              coverage: parseFloat(row.coverage) || 0,
             });
             recordCount++;
           }
@@ -623,6 +660,7 @@ export async function registerRoutes(
             await storage.createQuota({
               tenantId,
               userName: row.userName || row.user_name || "Unknown",
+              territoryId: row.territoryId || row.territory_id || null,
               userRole: row.userRole || row.user_role || "Rep",
               q1: parseFloat(row.q1) || 0,
               q2: parseFloat(row.q2) || 0,
@@ -685,29 +723,58 @@ export async function registerRoutes(
   app.post("/api/seed", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
-      const userId = req.session.userId!;
-
-      const owners = ["Sarah Jenkins", "Mike Ross", "Jessica Pearson", "Harvey Specter", "Louis Litt"];
-      const accounts = ["Acme Corp", "Globex", "Soylent Corp", "Initech", "Umbrella Corp", "Massive Dynamic", "Hooli", "Vehement Capital"];
-      const stages = ["Discovery", "Qualification", "Proposal", "Negotiation", "Closed Won", "Closed Lost"];
 
       const existingOpps = await storage.getOpportunities(tenantId);
       if (existingOpps.length > 0) {
         return res.json({ message: "Data already seeded", count: existingOpps.length });
       }
 
+      const customers = [
+        { name: "Acme Corp", number: "CUST-001" },
+        { name: "Globex", number: "CUST-002" },
+        { name: "Soylent Corp", number: "CUST-003" },
+        { name: "Initech", number: "CUST-004" },
+        { name: "Umbrella Corp", number: "CUST-005" },
+        { name: "Massive Dynamic", number: "CUST-006" },
+        { name: "Hooli", number: "CUST-007" },
+        { name: "Vehement Capital", number: "CUST-008" },
+        { name: "Stark Industries", number: "CUST-009" },
+        { name: "Wayne Enterprises", number: "CUST-010" },
+      ];
+
+      const repTerritories = ["rep-1", "rep-2", "rep-3", "rep-4", "rep-5"];
+      const repOwners: Record<string, string> = {
+        "rep-1": "Sarah Jenkins",
+        "rep-2": "Mike Ross",
+        "rep-3": "Jessica Pearson",
+        "rep-4": "Harvey Specter",
+        "rep-5": "Louis Litt",
+      };
+
       const createdOpps = [];
       for (let i = 0; i < 50; i++) {
-        const amount = Math.floor(Math.random() * 50000) + 5000;
-        const stageIndex = Math.floor(Math.random() * stages.length);
-        const stage = stages[stageIndex];
+        const iArr = Math.floor(Math.random() * 105000) + 15000;
         const riskScore = Math.floor(Math.random() * 100);
+        const territoryId = repTerritories[i % 5];
+        const ownerName = repOwners[territoryId];
+        const customer = customers[i % customers.length];
 
-        let forecastCategory = "Pipeline";
-        if (stage === "Closed Won") forecastCategory = "Closed";
-        else if (stage === "Closed Lost") forecastCategory = "Omitted";
-        else if (stage === "Negotiation") forecastCategory = "Commit";
-        else if (stage === "Proposal") forecastCategory = "Best Case";
+        const rand = Math.random();
+        let status: string;
+        let forecastTag: string;
+        if (rand < 0.30) {
+          status = "closed";
+          forecastTag = ["committed", "probable", "upside"][Math.floor(Math.random() * 3)];
+        } else if (rand < 0.55) {
+          status = "open";
+          forecastTag = "committed";
+        } else if (rand < 0.80) {
+          status = "open";
+          forecastTag = "probable";
+        } else {
+          status = "open";
+          forecastTag = "upside";
+        }
 
         const riskFactors: string[] = [];
         if (riskScore > 50) riskFactors.push("No activity > 14 days");
@@ -723,14 +790,16 @@ export async function registerRoutes(
 
         const opp = await storage.createOpportunity({
           tenantId,
-          name: `${accounts[i % accounts.length]} - 2026 Expansion`,
-          amount,
-          stage,
+          opportunityId: `OPP-${String(i + 1).padStart(3, "0")}`,
+          name: `${customer.name} - 2026 Expansion`,
+          customerName: customer.name,
+          customerNumber: customer.number,
+          status,
+          iArr,
+          forecastTag,
+          ownerName,
+          territoryId,
           closeDate: closeDate.toISOString().split("T")[0],
-          ownerName: owners[Math.floor(Math.random() * owners.length)],
-          accountName: accounts[i % accounts.length],
-          probability: (stageIndex + 1) * 15,
-          forecastCategory,
           riskScore,
           riskFactors,
           lastActivityDate: lastActivityDate.toISOString().split("T")[0],
@@ -739,7 +808,6 @@ export async function registerRoutes(
         createdOpps.push(opp);
       }
 
-      // Create activities and history for first few deals
       for (let i = 0; i < Math.min(5, createdOpps.length); i++) {
         const opp = createdOpps[i];
         const actTypes = ["email", "meeting", "call"];
@@ -758,9 +826,9 @@ export async function registerRoutes(
         }
 
         const historyItems = [
-          { field: "Stage", oldValue: "Qualification", newValue: "Proposal", daysAgo: 5 },
+          { field: "Status", oldValue: "open", newValue: opp.status, daysAgo: 5 },
           { field: "Close Date", oldValue: "2026-03-15", newValue: "2026-04-01", daysAgo: 8 },
-          { field: "Amount", oldValue: "$45,000", newValue: `$${opp.amount.toLocaleString()}`, daysAgo: 10 },
+          { field: "iARR", oldValue: "$45,000", newValue: `$${opp.iArr.toLocaleString()}`, daysAgo: 10 },
         ];
         for (const h of historyItems) {
           const d = new Date();
@@ -784,26 +852,21 @@ export async function registerRoutes(
         });
       }
 
-      // Create forecast territories
       const territories = [
-        { territoryId: "region-na", name: "North America", role: "Region", parentTerritoryId: null, quota: 1500000, commit: 420000, bestCase: 800000, pipeline: 2100000, coverage: 3.2 },
-        { territoryId: "team-east", name: "East Coast Team", role: "Team", parentTerritoryId: "region-na", quota: 800000, commit: 250000, bestCase: 450000, pipeline: 1100000, coverage: 2.8 },
-        { territoryId: "rep-1", name: "Sarah Jenkins", role: "Rep", parentTerritoryId: "team-east", quota: 250000, commit: 90000, bestCase: 150000, pipeline: 400000, coverage: 3.5 },
-        { territoryId: "rep-2", name: "Mike Ross", role: "Rep", parentTerritoryId: "team-east", quota: 250000, commit: 60000, bestCase: 120000, pipeline: 300000, coverage: 2.1 },
-        { territoryId: "rep-3", name: "Jessica Pearson", role: "Rep", parentTerritoryId: "team-east", quota: 300000, commit: 100000, bestCase: 180000, pipeline: 400000, coverage: 3.1 },
-        { territoryId: "team-west", name: "West Coast Team", role: "Team", parentTerritoryId: "region-na", quota: 700000, commit: 170000, bestCase: 350000, pipeline: 1000000, coverage: 3.8 },
-        { territoryId: "rep-4", name: "Harvey Specter", role: "Rep", parentTerritoryId: "team-west", quota: 350000, commit: 120000, bestCase: 200000, pipeline: 600000, coverage: 4.0 },
-        { territoryId: "rep-5", name: "Louis Litt", role: "Rep", parentTerritoryId: "team-west", quota: 350000, commit: 50000, bestCase: 150000, pipeline: 400000, coverage: 3.6 },
-        { territoryId: "region-emea", name: "EMEA", role: "Region", parentTerritoryId: null, quota: 1000000, commit: 200000, bestCase: 400000, pipeline: 1300000, coverage: 3.5 },
-        { territoryId: "team-uk", name: "UK & Ireland", role: "Team", parentTerritoryId: "region-emea", quota: 500000, commit: 120000, bestCase: 250000, pipeline: 700000, coverage: 3.9 },
-        { territoryId: "team-dach", name: "DACH", role: "Team", parentTerritoryId: "region-emea", quota: 500000, commit: 80000, bestCase: 150000, pipeline: 600000, coverage: 3.0 },
+        { territoryId: "region-na", name: "North America", ownerName: "VP Sales NA", parentTerritoryId: null },
+        { territoryId: "team-east", name: "East Coast", ownerName: "Dir East", parentTerritoryId: "region-na" },
+        { territoryId: "rep-1", name: "Sarah Jenkins", ownerName: "Sarah Jenkins", parentTerritoryId: "team-east" },
+        { territoryId: "rep-2", name: "Mike Ross", ownerName: "Mike Ross", parentTerritoryId: "team-east" },
+        { territoryId: "rep-3", name: "Jessica Pearson", ownerName: "Jessica Pearson", parentTerritoryId: "team-east" },
+        { territoryId: "team-west", name: "West Coast", ownerName: "Dir West", parentTerritoryId: "region-na" },
+        { territoryId: "rep-4", name: "Harvey Specter", ownerName: "Harvey Specter", parentTerritoryId: "team-west" },
+        { territoryId: "rep-5", name: "Louis Litt", ownerName: "Louis Litt", parentTerritoryId: "team-west" },
       ];
 
       for (const t of territories) {
         await storage.createForecastTerritory({ tenantId, ...t });
       }
 
-      // Create KPI snapshots for trend chart
       const weeks = ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5"];
       const trendData = [
         { commit: 400000, bestCase: 800000, closedWon: 100000 },
@@ -822,19 +885,18 @@ export async function registerRoutes(
           bestCase: d.bestCase,
           pipeline: 3400000,
           gap: Math.max(0, 2500000 - (d.closedWon + d.commit)),
-          prediction: Math.round(d.closedWon + d.commit * 0.85 + d.bestCase * 0.4),
+          prediction: d.closedWon + d.commit + Math.round(d.bestCase * 0.5),
           week: weeks[i],
         });
       }
 
-      // Create alerts
       const riskyOpps = createdOpps.filter(o => o.riskScore > 50).slice(0, 8);
       for (let i = 0; i < riskyOpps.length; i++) {
         const opp = riskyOpps[i];
         const alertTypes = [
           { type: "stalled", severity: "high", title: "Deal Stalled", desc: `No activity for 14 days on ${opp.name}` },
           { type: "pushed", severity: "medium", title: "Close Date Pushed", desc: `${opp.name} pushed from March to April` },
-          { type: "risk_score", severity: "high", title: "Risk Score Spike", desc: `Risk score increased by 20 points for ${opp.accountName}` },
+          { type: "risk_score", severity: "high", title: "Risk Score Spike", desc: `Risk score increased by 20 points for ${opp.customerName}` },
         ];
         const at = alertTypes[i % 3];
         const d = new Date();
@@ -851,13 +913,12 @@ export async function registerRoutes(
         });
       }
 
-      // Create quotas
       const quotaData = [
-        { userName: "Sarah Jenkins", userRole: "Rep", q1: 250000, q2: 250000, q3: 250000, q4: 250000 },
-        { userName: "Mike Ross", userRole: "Rep", q1: 250000, q2: 250000, q3: 250000, q4: 250000 },
-        { userName: "Jessica Pearson", userRole: "Rep", q1: 300000, q2: 300000, q3: 350000, q4: 350000 },
-        { userName: "Harvey Specter", userRole: "Rep", q1: 350000, q2: 350000, q3: 400000, q4: 400000 },
-        { userName: "Louis Litt", userRole: "Rep", q1: 350000, q2: 350000, q3: 350000, q4: 350000 },
+        { userName: "Sarah Jenkins", territoryId: "rep-1", userRole: "Rep", q1: 250000, q2: 250000, q3: 250000, q4: 250000 },
+        { userName: "Mike Ross", territoryId: "rep-2", userRole: "Rep", q1: 250000, q2: 250000, q3: 250000, q4: 250000 },
+        { userName: "Jessica Pearson", territoryId: "rep-3", userRole: "Rep", q1: 300000, q2: 300000, q3: 350000, q4: 350000 },
+        { userName: "Harvey Specter", territoryId: "rep-4", userRole: "Rep", q1: 350000, q2: 350000, q3: 400000, q4: 400000 },
+        { userName: "Louis Litt", territoryId: "rep-5", userRole: "Rep", q1: 350000, q2: 350000, q3: 350000, q4: 350000 },
       ];
       for (const q of quotaData) {
         await storage.createQuota({ tenantId, ...q });
