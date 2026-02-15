@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { 
   Card, 
   CardContent, 
@@ -38,12 +38,97 @@ import {
   DollarSign, 
   Target, 
   Briefcase,
-  Zap
+  Zap,
+  GripHorizontal
 } from "lucide-react";
 import { kpiData, forecastTrend, mockDeals } from "@/lib/mockData";
 import { Link } from "wouter";
 
+// DnD Imports
+import {
+  DndContext, 
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragOverlay,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  rectSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+
+// --- Draggable Card Component ---
+function SortableCard({ id, children, className }: { id: string, children: React.ReactNode, className?: string }) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging
+  } = useSortable({ id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 1000 : 1,
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className={className}>
+      <div className="relative h-full">
+        {/* Drag Handle */}
+        <div 
+           {...attributes} 
+           {...listeners} 
+           className="absolute top-2 right-2 p-1 text-muted-foreground/30 hover:text-foreground cursor-grab active:cursor-grabbing z-10"
+        >
+           <GripHorizontal className="h-4 w-4" />
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
+  // Mock Data for KPI cards to make them sortable
+  const initialKpiCards = [
+    { id: 'forecast', title: 'Forecast (Closed + Commit)', icon: DollarSign, value: kpiData.closedWon + kpiData.commit, trend: 12, trendLabel: 'from last week', progress: ((kpiData.closedWon + kpiData.commit) / kpiData.quota) * 100, color: 'primary' },
+    { id: 'closed', title: 'Closed Won', icon: Briefcase, value: kpiData.closedWon, trend: 4, trendLabel: 'from last week', subtext: `${Math.round((kpiData.closedWon / kpiData.quota) * 100)}% of Quota`, color: 'emerald-500' },
+    { id: 'gap', title: 'Gap to Quota', icon: Target, value: kpiData.gap, subtext: `Needs ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(kpiData.gap / 45)} / day to hit`, footer: `Coverage: ${(kpiData.pipeline / kpiData.gap).toFixed(1)}x`, color: 'amber-500' },
+    { id: 'prediction', title: 'AI Prediction', icon: Zap, value: kpiData.prediction, subtext: 'Based on historical win rates', footer: 'End of Quarter Landing', color: 'indigo-500', bgClass: 'bg-indigo-50/50 dark:bg-indigo-950/10' },
+  ];
+
+  const [kpiCards, setKpiCards] = useState(initialKpiCards);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  function handleDragEnd(event: any) {
+    const { active, over } = event;
+
+    if (active.id !== over.id) {
+      setKpiCards((items) => {
+        const oldIndex = items.findIndex((item) => item.id === active.id);
+        const newIndex = items.findIndex((item) => item.id === over.id);
+
+        return arrayMove(items, oldIndex, newIndex);
+      });
+    }
+  }
+
   const atRiskDeals = mockDeals
     .filter(d => d.riskScore > 60 && d.stage !== "Closed Won" && d.stage !== "Closed Lost")
     .sort((a, b) => b.riskScore - a.riskScore)
@@ -74,78 +159,55 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card className="border-l-4 border-l-primary shadow-sm hover:shadow-md transition-shadow">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Forecast (Closed + Commit)</CardTitle>
-            <DollarSign className="h-4 w-4 text-primary" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(kpiData.closedWon + kpiData.commit)}</div>
-            <div className="text-xs text-muted-foreground mt-1 flex items-center">
-              <span className="text-emerald-600 flex items-center font-medium">
-                <ArrowUpRight className="mr-1 h-3 w-3" />
-                +12%
-              </span>
-              <span className="ml-1">from last week</span>
-            </div>
-            <Progress value={((kpiData.closedWon + kpiData.commit) / kpiData.quota) * 100} className="h-1 mt-3" />
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-emerald-500 shadow-sm hover:shadow-md transition-shadow">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Closed Won</CardTitle>
-            <Briefcase className="h-4 w-4 text-emerald-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(kpiData.closedWon)}</div>
-             <div className="text-xs text-muted-foreground mt-1 flex items-center">
-              <span className="text-emerald-600 flex items-center font-medium">
-                <ArrowUpRight className="mr-1 h-3 w-3" />
-                +4%
-              </span>
-              <span className="ml-1">from last week</span>
-            </div>
-             <div className="mt-3 text-xs font-medium text-muted-foreground">
-              {Math.round((kpiData.closedWon / kpiData.quota) * 100)}% of Quota
-             </div>
-          </CardContent>
-        </Card>
-
-        <Card className="border-l-4 border-l-amber-500 shadow-sm hover:shadow-md transition-shadow">
-           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Gap to Quota</CardTitle>
-            <Target className="h-4 w-4 text-amber-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatCurrency(kpiData.gap)}</div>
-            <div className="text-xs text-muted-foreground mt-1 flex items-center">
-               Needs {formatCurrency(kpiData.gap / 45)} / day to hit
-            </div>
-             <div className="mt-3 text-xs font-medium text-amber-600">
-               Coverage: {(kpiData.pipeline / kpiData.gap).toFixed(1)}x
-             </div>
-          </CardContent>
-        </Card>
-
-         <Card className="border-l-4 border-l-indigo-500 shadow-sm hover:shadow-md transition-shadow bg-indigo-50/50 dark:bg-indigo-950/10">
-           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-indigo-700 dark:text-indigo-300">AI Prediction</CardTitle>
-            <Zap className="h-4 w-4 text-indigo-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-indigo-900 dark:text-indigo-100">{formatCurrency(kpiData.prediction)}</div>
-            <div className="text-xs text-indigo-600/80 dark:text-indigo-300 mt-1 flex items-center">
-               Based on historical win rates
-            </div>
-             <div className="mt-3 text-xs font-medium text-indigo-700 dark:text-indigo-300">
-               End of Quarter Landing
-             </div>
-          </CardContent>
-        </Card>
-      </div>
+      {/* KPI Cards - Sortable Area */}
+      <DndContext 
+        sensors={sensors} 
+        collisionDetection={closestCenter} 
+        onDragEnd={handleDragEnd}
+      >
+        <SortableContext 
+          items={kpiCards}
+          strategy={rectSortingStrategy}
+        >
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {kpiCards.map((card) => (
+              <SortableCard key={card.id} id={card.id}>
+                <Card className={`h-full border-l-4 border-l-${card.color} shadow-sm hover:shadow-md transition-shadow ${card.bgClass || ''}`}>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className={`text-sm font-medium ${card.bgClass ? 'text-indigo-700 dark:text-indigo-300' : 'text-muted-foreground'}`}>{card.title}</CardTitle>
+                    <card.icon className={`h-4 w-4 text-${card.color}`} />
+                  </CardHeader>
+                  <CardContent>
+                    <div className={`text-2xl font-bold ${card.bgClass ? 'text-indigo-900 dark:text-indigo-100' : ''}`}>{formatCurrency(card.value)}</div>
+                    {card.trend && (
+                      <div className="text-xs text-muted-foreground mt-1 flex items-center">
+                        <span className="text-emerald-600 flex items-center font-medium">
+                          <ArrowUpRight className="mr-1 h-3 w-3" />
+                          +{card.trend}%
+                        </span>
+                        <span className="ml-1">{card.trendLabel}</span>
+                      </div>
+                    )}
+                    {card.progress && (
+                       <Progress value={card.progress} className="h-1 mt-3" />
+                    )}
+                    {card.subtext && (
+                       <div className={`text-xs mt-1 flex items-center ${card.bgClass ? 'text-indigo-600/80 dark:text-indigo-300' : 'text-muted-foreground'}`}>
+                         {card.subtext}
+                       </div>
+                    )}
+                    {card.footer && (
+                      <div className={`mt-3 text-xs font-medium ${card.color === 'amber-500' ? 'text-amber-600' : card.bgClass ? 'text-indigo-700 dark:text-indigo-300' : 'text-muted-foreground'}`}>
+                         {card.footer}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </SortableCard>
+            ))}
+          </div>
+        </SortableContext>
+      </DndContext>
 
       {/* Main Chart Section */}
       <div className="grid gap-4 md:grid-cols-7">
