@@ -15,7 +15,7 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `/auth/signup` - Register (first name, last name, email, password)
 - `/app/onboarding` - Post-registration onboarding flow
 - `/app/dashboard` - Executive overview with draggable KPI cards, forecast trend chart, at-risk deals
-- `/app/forecast` - Forecast rollup with hierarchical territories, manual forecast entry, variance calculation
+- `/app/forecast` - Forecast rollup by territory with quota, closed won, committed/probable/upside pipeline breakdown, math forecast, manual call entry
 - `/app/pipeline` - Pipeline inspection with filters and search
 - `/app/deal/:id` - Deal detail with activities, notes, history, risk analysis
 - `/app/alerts` - Alerts & signals with read/unread management
@@ -57,7 +57,10 @@ users, tenants, opportunities, forecast_entries, forecast_territories, alerts, a
 - Registration requires distinct first name and last name fields
 - Password fields have show/hide toggle (eye icon)
 - Dashboard KPI cards are draggable (dnd-kit)
-- Forecast page needs manual forecast entry displaying variance against calculated commit
+- Forecast page shows territory hierarchy with quota, closed won, committed/probable/upside pipeline, mathematical forecast (closed won + committed + probable), manual "My Call" entry with variance
+- Opportunities are the lowest level entity: each has opportunityId, name, customerName, customerNumber, status (open/closed), iArr (dollars), forecastTag (committed/probable/upside)
+- All open opportunities = pipeline, closed = closed won
+- Mathematical forecast = closed won + committed + probable
 - Design: Inter for UI, Outfit for headings, deep indigo/slate professional palette
 
 ## Recent Changes
@@ -66,3 +69,6 @@ users, tenants, opportunities, forecast_entries, forecast_territories, alerts, a
 - 2026-02-15: Manual forecast entry with variance calculation against mathematical commit
 - 2026-02-15: Draggable dashboard KPI cards with dnd-kit
 - 2026-02-15: Admin Center with Permissions (role-based user management), Personas (archetype definitions), Data Upload (CSV/JSON bulk import)
+- 2026-02-15: Restructured data model around opportunities with opportunityId, customerName/Number, status (open/closed), iArr, forecastTag (committed/probable/upside)
+- 2026-02-15: Forecast page rebuilt with territory rollup showing quota, closed won, committed, probable, upside, total pipeline, math forecast
+- 2026-02-15: Dev mode auth bypass (DEV_SKIP_AUTH env var) for rapid iteration

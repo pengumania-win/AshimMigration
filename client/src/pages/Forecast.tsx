@@ -9,9 +9,7 @@ import {
   TableHeader, 
   TableRow 
 } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
 import { 
   ChevronRight, 
@@ -20,7 +18,8 @@ import {
   Download,
   Save,
   RotateCcw,
-  Loader2
+  Loader2,
+  User
 } from "lucide-react";
 
 const formatCurrency = (val: number) => {
@@ -57,14 +56,18 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
   const [isOpen, setIsOpen] = useState(level < 1);
   const hasChildren = item.children && item.children.length > 0;
   const paddingLeft = `${level * 1.5}rem`;
+  const isLeaf = !hasChildren;
 
-  const manualValue = manualForecasts[item.territoryId] ?? item.commit;
-  const variance = manualValue - item.commit;
+  const manualValue = manualForecasts[item.territoryId] ?? item.mathForecast;
+  const variance = manualValue - item.mathForecast;
 
   return (
     <>
-      <TableRow className={`group ${level === 0 ? "bg-muted/10 font-semibold" : ""}`}>
-        <TableCell className="w-[300px]">
+      <TableRow 
+        className={`group ${level === 0 ? "bg-muted/10 font-semibold border-t-2 border-border" : ""}`}
+        data-testid={`row-territory-${item.territoryId}`}
+      >
+        <TableCell className="w-[220px]">
           <div style={{ paddingLeft }} className="flex items-center gap-2">
             {hasChildren ? (
               <Button 
@@ -72,6 +75,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                 size="icon" 
                 className="h-6 w-6 p-0" 
                 onClick={() => setIsOpen(!isOpen)}
+                data-testid={`button-expand-${item.territoryId}`}
               >
                 {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               </Button>
@@ -79,59 +83,78 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
               <div className="w-6" />
             )}
             <div className="flex items-center gap-2">
-              {item.role === "Rep" ? (
-                 <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
-                    {item.name.split(' ').map((n: string) => n[0]).join('')}
-                 </div>
+              {isLeaf ? (
+                <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
+                  {item.ownerName.split(' ').map((n: string) => n[0]).join('')}
+                </div>
               ) : (
-                 <Users className="h-4 w-4 text-muted-foreground" />
+                <Users className="h-4 w-4 text-muted-foreground" />
               )}
               <span className={level === 0 ? "text-base" : "text-sm"}>{item.name}</span>
             </div>
           </div>
         </TableCell>
-        <TableCell className="text-right">{formatCurrency(item.quota)}</TableCell>
-        <TableCell className="text-right text-muted-foreground">{formatCurrency(item.commit)}</TableCell>
-        
+
+        <TableCell className="text-right text-sm text-muted-foreground" data-testid={`text-owner-${item.territoryId}`}>
+          {item.ownerName}
+        </TableCell>
+
+        <TableCell className="text-right font-medium" data-testid={`text-quota-${item.territoryId}`}>
+          {formatCurrency(item.quota)}
+        </TableCell>
+
+        <TableCell className="text-right font-medium text-emerald-600" data-testid={`text-closedwon-${item.territoryId}`}>
+          {formatCurrency(item.closedWon)}
+        </TableCell>
+
+        <TableCell className="text-right" data-testid={`text-committed-${item.territoryId}`}>
+          {formatCurrency(item.committed)}
+        </TableCell>
+
+        <TableCell className="text-right" data-testid={`text-probable-${item.territoryId}`}>
+          {formatCurrency(item.probable)}
+        </TableCell>
+
+        <TableCell className="text-right" data-testid={`text-upside-${item.territoryId}`}>
+          {formatCurrency(item.upside)}
+        </TableCell>
+
+        <TableCell className="text-right font-semibold" data-testid={`text-pipeline-${item.territoryId}`}>
+          {formatCurrency(item.totalPipeline)}
+        </TableCell>
+
+        <TableCell className="text-right font-bold text-primary" data-testid={`text-forecast-${item.territoryId}`}>
+          {formatCurrency(item.mathForecast)}
+        </TableCell>
+
         <TableCell className="text-right p-2">
-           <Input 
-             className="h-8 w-28 ml-auto text-right font-medium"
-             data-testid={`input-forecast-${item.territoryId}`}
-             value={manualValue}
-             onChange={(e) => {
-                const val = parseFloat(e.target.value.replace(/[^0-9.-]+/g,""));
-                if (!isNaN(val)) {
-                  onManualForecastChange(item.territoryId, val);
-                }
-             }}
-             onBlur={() => onBlurSave(item.territoryId)}
-           />
+          <Input 
+            className="h-8 w-28 ml-auto text-right font-medium"
+            data-testid={`input-forecast-${item.territoryId}`}
+            value={manualValue}
+            onChange={(e) => {
+              const val = parseFloat(e.target.value.replace(/[^0-9.-]+/g,""));
+              if (!isNaN(val)) {
+                onManualForecastChange(item.territoryId, val);
+              }
+            }}
+            onBlur={() => onBlurSave(item.territoryId)}
+          />
         </TableCell>
 
-        <TableCell className={`text-right font-medium ${variance >= 0 ? "text-emerald-600" : "text-destructive"}`}>
-           {variance > 0 ? "+" : ""}{formatCurrency(variance)}
-        </TableCell>
-
-        <TableCell className="text-right">{formatCurrency(item.bestCase)}</TableCell>
-        <TableCell className="text-right text-muted-foreground">{formatCurrency(item.pipeline)}</TableCell>
-        <TableCell className="text-right">
-          <Badge variant={item.coverage >= 3.0 ? "outline" : "destructive"} className={item.coverage >= 3.0 ? "text-emerald-600 border-emerald-200 bg-emerald-50 dark:bg-emerald-900/20" : ""}>
-            {item.coverage.toFixed(1)}x
-          </Badge>
-        </TableCell>
-        <TableCell className="text-right w-[100px]">
-          <Progress value={(manualValue / item.quota) * 100} className="h-2" />
+        <TableCell className={`text-right font-medium ${variance >= 0 ? "text-emerald-600" : "text-destructive"}`} data-testid={`text-variance-${item.territoryId}`}>
+          {variance > 0 ? "+" : ""}{formatCurrency(variance)}
         </TableCell>
       </TableRow>
       
       {hasChildren && isOpen && item.children.map((child: any) => (
         <ForecastRow 
-           key={child.territoryId} 
-           item={child} 
-           level={level + 1} 
-           manualForecasts={manualForecasts}
-           onManualForecastChange={onManualForecastChange}
-           onBlurSave={onBlurSave}
+          key={child.territoryId} 
+          item={child} 
+          level={level + 1} 
+          manualForecasts={manualForecasts}
+          onManualForecastChange={onManualForecastChange}
+          onBlurSave={onBlurSave}
         />
       ))}
     </>
@@ -218,42 +241,44 @@ export default function Forecast() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground">Forecast Rollup</h1>
-          <p className="text-muted-foreground">Weekly commit view by territory</p>
+          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground" data-testid="text-forecast-title">Forecast Rollup</h1>
+          <p className="text-muted-foreground">Territory view with pipeline breakdown &middot; Math Forecast = Closed Won + Committed + Probable</p>
         </div>
         <div className="flex items-center gap-2">
-           <Button variant="outline" onClick={handleReset} data-testid="button-reset">
-             <RotateCcw className="mr-2 h-4 w-4" />
-             Reset
-           </Button>
-           <Button variant="outline" data-testid="button-export">
-             <Download className="mr-2 h-4 w-4" />
-             Export
-           </Button>
-           <Button onClick={handleSubmitAll} disabled={saveForecast.isPending} data-testid="button-submit-forecast">
-             {saveForecast.isPending ? (
-               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-             ) : (
-               <Save className="mr-2 h-4 w-4" />
-             )}
-             Submit Forecast
-           </Button>
+          <Button variant="outline" onClick={handleReset} data-testid="button-reset">
+            <RotateCcw className="mr-2 h-4 w-4" />
+            Reset
+          </Button>
+          <Button variant="outline" data-testid="button-export">
+            <Download className="mr-2 h-4 w-4" />
+            Export
+          </Button>
+          <Button onClick={handleSubmitAll} disabled={saveForecast.isPending} data-testid="button-submit-forecast">
+            {saveForecast.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="mr-2 h-4 w-4" />
+            )}
+            Submit Forecast
+          </Button>
         </div>
       </div>
 
-      <div className="rounded-md border border-border bg-card shadow-sm overflow-hidden">
+      <div className="rounded-md border border-border bg-card shadow-sm overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50 text-xs uppercase tracking-wider">
-              <TableHead className="w-[300px]">Territory / Owner</TableHead>
+              <TableHead className="w-[220px]">Territory</TableHead>
+              <TableHead className="text-right">Owner</TableHead>
               <TableHead className="text-right">Quota</TableHead>
-              <TableHead className="text-right">Calc. Commit</TableHead>
-              <TableHead className="text-right font-bold text-primary w-[140px]">My Call</TableHead>
+              <TableHead className="text-right text-emerald-700">Closed Won</TableHead>
+              <TableHead className="text-right">Committed</TableHead>
+              <TableHead className="text-right">Probable</TableHead>
+              <TableHead className="text-right">Upside</TableHead>
+              <TableHead className="text-right font-semibold">Total Pipeline</TableHead>
+              <TableHead className="text-right font-bold text-primary">Math Forecast</TableHead>
+              <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>
               <TableHead className="text-right">Variance</TableHead>
-              <TableHead className="text-right">Best Case</TableHead>
-              <TableHead className="text-right">Pipeline</TableHead>
-              <TableHead className="text-right">Coverage</TableHead>
-              <TableHead className="text-right">% to Goal</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

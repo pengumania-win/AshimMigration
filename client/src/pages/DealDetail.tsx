@@ -4,17 +4,14 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { 
   Card, 
   CardContent, 
-  CardDescription, 
   CardHeader, 
   CardTitle 
 } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { 
   Calendar, 
   User, 
@@ -25,8 +22,8 @@ import {
   CheckSquare, 
   MessageSquare, 
   ArrowLeft,
-  Briefcase,
-  MoreHorizontal
+  MoreHorizontal,
+  Tag
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
@@ -86,40 +83,65 @@ export default function DealDetail() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex items-center gap-4">
         <Link href="/app/pipeline">
-          <Button variant="ghost" size="icon">
+          <Button variant="ghost" size="icon" data-testid="button-back">
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
         <div className="flex-1">
           <div className="flex items-center gap-2 text-muted-foreground text-sm">
             <Building2 className="h-3 w-3" />
-            {deal.accountName}
+            {deal.customerName}
+            <span className="text-xs">({deal.customerNumber})</span>
           </div>
-          <h1 className="text-2xl font-bold font-heading tracking-tight">{deal.name}</h1>
+          <h1 className="text-2xl font-bold font-heading tracking-tight" data-testid="text-deal-name">{deal.name}</h1>
+          <span className="text-xs font-mono text-muted-foreground" data-testid="text-deal-oppid">{deal.opportunityId}</span>
         </div>
         <div className="flex items-center gap-2">
-           <Button variant="outline">Log Activity</Button>
-           <Button>Edit Deal</Button>
+           <Button variant="outline" data-testid="button-log-activity">Log Activity</Button>
+           <Button data-testid="button-edit-deal">Edit Deal</Button>
            <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
         </div>
       </div>
 
-      {/* Top Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <Card className="shadow-sm">
           <CardHeader className="p-4 pb-2 space-y-0">
-            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Amount</CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground uppercase">iARR</CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-            <div className="text-xl font-bold">{formatCurrency(deal.amount)}</div>
+            <div className="text-xl font-bold" data-testid="text-deal-iarr">{formatCurrency(deal.iArr)}</div>
           </CardContent>
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="p-4 pb-2 space-y-0">
-             <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Stage</CardTitle>
+             <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Status</CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-             <div className="text-xl font-bold">{deal.stage}</div>
+             <Badge 
+               variant={deal.status === "closed" ? "default" : "outline"}
+               className={deal.status === "closed" ? "bg-emerald-100 text-emerald-800" : ""}
+               data-testid="badge-deal-status"
+             >
+               {deal.status === "closed" ? "Closed Won" : "Open"}
+             </Badge>
+          </CardContent>
+        </Card>
+        <Card className="shadow-sm">
+          <CardHeader className="p-4 pb-2 space-y-0">
+             <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Forecast Tag</CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 pt-0">
+             <Badge 
+               variant="outline"
+               className={
+                 deal.forecastTag === "committed" ? "bg-blue-50 text-blue-700 border-blue-200" :
+                 deal.forecastTag === "probable" ? "bg-amber-50 text-amber-700 border-amber-200" :
+                 "bg-slate-50 text-slate-600 border-slate-200"
+               }
+               data-testid="badge-deal-tag"
+             >
+               {deal.forecastTag}
+             </Badge>
           </CardContent>
         </Card>
         <Card className="shadow-sm">
@@ -127,15 +149,9 @@ export default function DealDetail() {
              <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Close Date</CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
-             <div className="text-xl font-bold">{format(new Date(deal.closeDate), "MMM d")}</div>
-          </CardContent>
-        </Card>
-        <Card className="shadow-sm">
-          <CardHeader className="p-4 pb-2 space-y-0">
-             <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Forecast</CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-             <div className="text-xl font-bold">{deal.forecastCategory}</div>
+             <div className="text-xl font-bold" data-testid="text-deal-close-date">
+               {deal.closeDate ? format(new Date(deal.closeDate), "MMM d") : "—"}
+             </div>
           </CardContent>
         </Card>
         <Card className="shadow-sm border-l-4 border-l-primary">
@@ -143,17 +159,15 @@ export default function DealDetail() {
              <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Risk Score</CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0 flex items-center gap-2">
-             <div className={`text-xl font-bold ${deal.riskScore > 60 ? "text-destructive" : ""}`}>{deal.riskScore}</div>
+             <div className={`text-xl font-bold ${deal.riskScore > 60 ? "text-destructive" : ""}`} data-testid="text-deal-risk">{deal.riskScore}</div>
              {deal.riskScore > 60 && <AlertTriangle className="h-4 w-4 text-destructive" />}
           </CardContent>
         </Card>
       </div>
 
       <div className="grid md:grid-cols-3 gap-6">
-        {/* Main Column */}
         <div className="md:col-span-2 space-y-6">
           
-          {/* Risk Factors */}
           {deal.riskScore > 30 && (
             <Card className="border-destructive/20 bg-destructive/5 shadow-sm">
               <CardHeader>
@@ -177,7 +191,6 @@ export default function DealDetail() {
             </Card>
           )}
 
-          {/* Activity Timeline */}
           <Card className="shadow-sm">
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
@@ -194,14 +207,13 @@ export default function DealDetail() {
                          <h4 className="font-semibold text-sm">{activity.subject}</h4>
                          <span className="text-xs text-muted-foreground">{format(new Date(activity.activityDate), "MMM d")}</span>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1 capitalize">{activity.type} • {activity.userName}</p>
+                      <p className="text-xs text-muted-foreground mt-1 capitalize">{activity.type} &bull; {activity.userName}</p>
                    </div>
                 ))}
               </div>
             </CardContent>
           </Card>
 
-          {/* Change History */}
           <Card className="shadow-sm">
              <CardHeader>
                <CardTitle>Deal Changes</CardTitle>
@@ -214,7 +226,7 @@ export default function DealDetail() {
                         <span className="font-medium text-foreground">{change.field} Changed</span>
                         <div className="flex items-center gap-2 text-muted-foreground text-xs">
                           <span className="line-through">{change.oldValue}</span>
-                          <span>→</span>
+                          <span>&rarr;</span>
                           <span className="text-foreground font-medium">{change.newValue}</span>
                         </div>
                       </div>
@@ -229,9 +241,7 @@ export default function DealDetail() {
           </Card>
         </div>
 
-        {/* Sidebar Column */}
         <div className="space-y-6">
-           {/* Next Steps */}
            <Card className="shadow-sm">
              <CardHeader>
                <CardTitle className="flex items-center gap-2">
@@ -261,7 +271,6 @@ export default function DealDetail() {
              </CardContent>
            </Card>
 
-           {/* Notes */}
            <Card className="shadow-sm h-fit">
              <CardHeader>
                <CardTitle className="flex items-center gap-2">
@@ -275,12 +284,14 @@ export default function DealDetail() {
                  value={note}
                  onChange={(e) => setNote(e.target.value)}
                  className="resize-none"
+                 data-testid="input-deal-note"
                />
                <Button 
                  className="w-full" 
                  size="sm" 
                  disabled={!note || saveNoteMutation.isPending}
                  onClick={() => saveNoteMutation.mutate(note)}
+                 data-testid="button-save-note"
                >
                  Save Note
                </Button>
@@ -289,14 +300,13 @@ export default function DealDetail() {
                  {notes.map((n: any) => (
                    <div key={n.id} className="bg-muted/30 p-3 rounded-lg text-sm space-y-2">
                       <p>{n.content}</p>
-                      <div className="text-xs text-muted-foreground">{n.authorName} • {format(new Date(n.createdAt), "MMM d, yyyy")}</div>
+                      <div className="text-xs text-muted-foreground">{n.authorName} &bull; {format(new Date(n.createdAt), "MMM d, yyyy")}</div>
                    </div>
                  ))}
                </div>
              </CardContent>
            </Card>
 
-           {/* Owner Card */}
            <Card className="shadow-sm">
              <CardHeader className="pb-2">
                <CardTitle className="text-sm uppercase text-muted-foreground">Owner</CardTitle>

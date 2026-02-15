@@ -931,14 +931,16 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
   const sampleData: Record<string, string> = {
     opportunities: `[
   {
-    "name": "Acme Corp - Enterprise",
-    "amount": 50000,
-    "stage": "Negotiation",
-    "closeDate": "2026-06-30",
+    "opportunityId": "OPP-100",
+    "name": "Acme Corp - Enterprise Expansion",
+    "customerName": "Acme Corp",
+    "customerNumber": "CUST-100",
+    "status": "open",
+    "iArr": 50000,
+    "forecastTag": "committed",
     "ownerName": "Sarah Jenkins",
-    "accountName": "Acme Corp",
-    "probability": 60,
-    "forecastCategory": "Commit",
+    "territoryId": "rep-1",
+    "closeDate": "2026-06-30",
     "riskScore": 25
   }
 ]`,
@@ -946,18 +948,14 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
   {
     "territoryId": "region-apac",
     "name": "APAC",
-    "role": "Region",
-    "parentTerritoryId": null,
-    "quota": 800000,
-    "commit": 150000,
-    "bestCase": 350000,
-    "pipeline": 900000,
-    "coverage": 3.1
+    "ownerName": "VP APAC",
+    "parentTerritoryId": null
   }
 ]`,
     quotas: `[
   {
     "userName": "Sarah Jenkins",
+    "territoryId": "rep-1",
     "userRole": "Rep",
     "q1": 250000,
     "q2": 250000,

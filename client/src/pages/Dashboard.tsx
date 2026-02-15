@@ -117,7 +117,7 @@ export default function Dashboard() {
   const forecastTrend = (trendData || []).map((item: any) => ({
     name: item.week,
     commit: item.commit,
-    bestCase: item.bestCase,
+    probable: item.bestCase,
     closed: item.closedWon,
     quota: item.quota,
   }));
@@ -301,8 +301,8 @@ export default function Dashboard() {
                   />
                   <Legend />
                   <Bar dataKey="closed" stackId="a" name="Closed Won" fill="hsl(var(--chart-2))" radius={[0, 0, 4, 4]} />
-                  <Bar dataKey="commit" stackId="a" name="Commit" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                  <Area type="monotone" dataKey="bestCase" name="Best Case" stroke="hsl(var(--chart-4))" fill="none" strokeDasharray="5 5" />
+                  <Bar dataKey="commit" stackId="a" name="Committed" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                  <Area type="monotone" dataKey="probable" name="Probable" stroke="hsl(var(--chart-4))" fill="none" strokeDasharray="5 5" />
                   <Line type="monotone" dataKey="quota" name="Quota" stroke="hsl(var(--destructive))" strokeWidth={2} dot={false} />
                 </ComposedChart>
               </ResponsiveContainer>
@@ -342,13 +342,13 @@ export default function Dashboard() {
                         <TableCell className="font-medium">
                           <Link href={`/app/deal/${deal.id}`}>
                              <div className="flex flex-col">
-                               <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{deal.accountName}</span>
+                               <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{deal.customerName}</span>
                                <span className="text-xs text-muted-foreground truncate max-w-[120px]">{deal.name}</span>
                              </div>
                           </Link>
                         </TableCell>
                         <TableCell className="text-right font-mono text-xs">
-                          {formatCurrency(deal.amount)}
+                          {formatCurrency(deal.iArr)}
                         </TableCell>
                         <TableCell className="text-right">
                            <Badge variant={deal.riskScore > 80 ? "destructive" : "secondary"} className="font-mono">
