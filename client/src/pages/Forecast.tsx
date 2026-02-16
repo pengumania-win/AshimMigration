@@ -87,11 +87,8 @@ const CommaInput = ({ value, onChange, className, ...rest }: { value: number; on
 };
 
 const formatCurrency = (val: number) => {
-  return new Intl.NumberFormat('en-US', { 
-    style: 'currency', 
-    currency: 'USD',
-    maximumFractionDigits: 0 
-  }).format(val);
+  if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
+  return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 };
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

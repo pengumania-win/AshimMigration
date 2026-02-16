@@ -118,7 +118,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
           <div style={{ width: 8, height: 8, borderRadius: "50%", background: entry.color }} />
           <span style={{ color: "rgba(255,255,255,0.7)", fontSize: "12px" }}>{entry.name}</span>
           <span style={{ color: "#fff", fontSize: "12px", fontWeight: 600, marginLeft: "auto" }}>
-            {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(entry.value)}
+            {entry.value < 0 ? `($${Math.abs(entry.value).toLocaleString("en-US", { maximumFractionDigits: 0 })})` : `$${entry.value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`}
           </span>
         </div>
       ))}
@@ -190,7 +190,7 @@ export default function Dashboard() {
   const initialKpiCards = [
     { id: 'forecast', title: 'Forecast (Closed + Commit)', icon: DollarSign, value: closedWon + commit, trend: 12, trendLabel: 'from last week', progress: ((closedWon + commit) / quota) * 100, color: 'primary' },
     { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, trend: 4, trendLabel: 'from last week', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, color: 'emerald-500' },
-    { id: 'gap', title: 'Gap to Quota', icon: Target, value: gap, subtext: `Needs ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(gap / 45)} / day to hit`, footer: `Coverage: ${pipeline && gap ? (pipeline / gap).toFixed(1) : '0.0'}x`, color: 'amber-500' },
+    { id: 'gap', title: 'Gap to Quota', icon: Target, value: gap, subtext: `Needs ${((gap / 45) < 0 ? `($${Math.abs(gap / 45).toLocaleString("en-US", { maximumFractionDigits: 0 })})` : `$${(gap / 45).toLocaleString("en-US", { maximumFractionDigits: 0 })}`)} / day to hit`, footer: `Coverage: ${pipeline && gap ? (pipeline / gap).toFixed(1) : '0.0'}x`, color: 'amber-500' },
     { id: 'prediction', title: 'AI Prediction', icon: Zap, value: prediction, subtext: 'Based on historical win rates', footer: 'End of Quarter Landing', color: 'indigo-500', bgClass: 'bg-indigo-50/50 dark:bg-indigo-950/10' },
   ];
 
@@ -200,7 +200,7 @@ export default function Dashboard() {
     setKpiCards([
       { id: 'forecast', title: 'Forecast (Closed + Commit)', icon: DollarSign, value: closedWon + commit, trend: 12, trendLabel: 'from last week', progress: ((closedWon + commit) / quota) * 100, color: 'primary' },
       { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, trend: 4, trendLabel: 'from last week', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, color: 'emerald-500' },
-      { id: 'gap', title: 'Gap to Quota', icon: Target, value: gap, subtext: `Needs ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(gap / 45)} / day to hit`, footer: `Coverage: ${pipeline && gap ? (pipeline / gap).toFixed(1) : '0.0'}x`, color: 'amber-500' },
+      { id: 'gap', title: 'Gap to Quota', icon: Target, value: gap, subtext: `Needs ${((gap / 45) < 0 ? `($${Math.abs(gap / 45).toLocaleString("en-US", { maximumFractionDigits: 0 })})` : `$${(gap / 45).toLocaleString("en-US", { maximumFractionDigits: 0 })}`)} / day to hit`, footer: `Coverage: ${pipeline && gap ? (pipeline / gap).toFixed(1) : '0.0'}x`, color: 'amber-500' },
       { id: 'prediction', title: 'AI Prediction', icon: Zap, value: prediction, subtext: 'Based on historical win rates', footer: 'End of Quarter Landing', color: 'indigo-500', bgClass: 'bg-indigo-50/50 dark:bg-indigo-950/10' },
     ]);
   }, [closedWon, commit, quota, gap, pipeline, prediction]);
@@ -226,11 +226,8 @@ export default function Dashboard() {
   }
 
   const formatCurrency = (val: number) => {
-    return new Intl.NumberFormat('en-US', { 
-      style: 'currency', 
-      currency: 'USD',
-      maximumFractionDigits: 0 
-    }).format(val);
+    if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
+    return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
   };
 
   const isLoading = kpiLoading || trendLoading || riskLoading;

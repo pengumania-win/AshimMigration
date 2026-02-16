@@ -108,13 +108,18 @@ function saveBridgeVisibleFilters(filters: string[]) {
   localStorage.setItem(BRIDGE_STORAGE_KEY, JSON.stringify(filters));
 }
 
-const formatCurrency = (val: number) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
+const formatCurrency = (val: number) => {
+  if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
+  return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+};
 
 const formatCompact = (val: number) => {
-  if (Math.abs(val) >= 1000000) return `$${(val / 1000000).toFixed(1)}M`;
-  if (Math.abs(val) >= 1000) return `$${(val / 1000).toFixed(0)}K`;
-  return `$${val.toFixed(0)}`;
+  const abs = Math.abs(val);
+  let formatted: string;
+  if (abs >= 1000000) formatted = `$${(abs / 1000000).toFixed(1)}M`;
+  else if (abs >= 1000) formatted = `$${(abs / 1000).toFixed(0)}K`;
+  else formatted = `$${abs.toFixed(0)}`;
+  return val < 0 ? `(${formatted})` : formatted;
 };
 
 const formatCompactSigned = (val: number) => (val >= 0 ? "+" : "") + formatCompact(val);

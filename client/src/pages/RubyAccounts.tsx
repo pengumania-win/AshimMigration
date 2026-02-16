@@ -141,7 +141,8 @@ const STATUS_OPTIONS = [
 ];
 
 function formatCurrency(val: number) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
+  if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
+  return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 }
 
 type RubySortField = "ultimateParentName" | "totalArr" | "pipelineSum" | "territory" | "csm" | "status";

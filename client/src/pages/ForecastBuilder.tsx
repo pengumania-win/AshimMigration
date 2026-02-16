@@ -85,14 +85,17 @@ function generateFiscalQuarters(fiscalYearStart: string, count: number = 8) {
 }
 
 const fmtComma = (n: number) =>
-  n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
-const fmtDollar = (n: number) => `$${fmtComma(n)}`;
+const fmtDollar = (n: number) => n < 0 ? `($${fmtComma(n)})` : `$${fmtComma(n)}`;
 
 const fmtShort = (n: number) => {
-  if (Math.abs(n) >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (Math.abs(n) >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
-  return `$${n.toFixed(0)}`;
+  const abs = Math.abs(n);
+  let formatted: string;
+  if (abs >= 1_000_000) formatted = `$${(abs / 1_000_000).toFixed(1)}M`;
+  else if (abs >= 1_000) formatted = `$${(abs / 1_000).toFixed(0)}K`;
+  else formatted = `$${abs.toFixed(0)}`;
+  return n < 0 ? `(${formatted})` : formatted;
 };
 
 interface AccountRow {

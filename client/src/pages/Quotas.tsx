@@ -148,7 +148,7 @@ export default function Quotas() {
                     />
                   </TableCell>
                   <TableCell className="text-right font-mono font-medium">
-                    {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(q1 + q2 + q3 + q4)}
+                    {(q1 + q2 + q3 + q4) < 0 ? `($${Math.abs(q1 + q2 + q3 + q4).toLocaleString("en-US", { maximumFractionDigits: 0 })})` : `$${(q1 + q2 + q3 + q4).toLocaleString("en-US", { maximumFractionDigits: 0 })}`}
                   </TableCell>
                 </TableRow>
               );

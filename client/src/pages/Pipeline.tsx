@@ -23,11 +23,8 @@ import { Search } from "lucide-react";
 
 const formatCurrency = (val: number | null | undefined) => {
   if (val == null) return "—";
-  return new Intl.NumberFormat('en-US', { 
-    style: 'currency', 
-    currency: 'USD',
-    maximumFractionDigits: 0 
-  }).format(val);
+  if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
+  return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 };
 
 const formatDate = (val: string | null | undefined) => {

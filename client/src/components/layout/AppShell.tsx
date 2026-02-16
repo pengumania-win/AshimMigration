@@ -208,9 +208,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
 function formatDollar(n: number) {
   const abs = Math.abs(n);
-  if (abs >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (abs >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
-  return `$${n.toFixed(0)}`;
+  let formatted: string;
+  if (abs >= 1_000_000) formatted = `$${(abs / 1_000_000).toFixed(1)}M`;
+  else if (abs >= 1_000) formatted = `$${(abs / 1_000).toFixed(0)}K`;
+  else formatted = `$${abs.toFixed(0)}`;
+  return n < 0 ? `(${formatted})` : formatted;
 }
 
 function ClosedDealTicker() {
