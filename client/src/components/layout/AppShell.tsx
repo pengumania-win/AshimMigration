@@ -198,6 +198,39 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </div>
       </main>
+
+      <div className="shrink-0 h-8 bg-foreground text-background overflow-hidden relative z-50 flex items-center" data-testid="ticker-bar">
+        <div className="absolute left-0 top-0 bottom-0 w-16 bg-gradient-to-r from-foreground to-transparent z-10" />
+        <div className="absolute right-0 top-0 bottom-0 w-16 bg-gradient-to-l from-foreground to-transparent z-10" />
+        <div className="ticker-animate flex whitespace-nowrap">
+          {[...Array(2)].map((_, i) => (
+            <span key={i} className="flex items-center gap-6 px-3 text-[13px] font-semibold tracking-wide">
+              <span className="flex items-center gap-2">
+                <span className="inline-block size-1.5 rounded-full bg-red-500 animate-pulse" />
+                LIVE
+              </span>
+              <span>Thank you</span>
+              <span className="text-background/40">|</span>
+              <span>Merci</span>
+              <span className="text-background/40">|</span>
+              <span>Gracias</span>
+              <span className="text-background/40">|</span>
+              <span>Thank you</span>
+              <span className="text-background/40">|</span>
+              <span>Merci</span>
+              <span className="text-background/40">|</span>
+              <span>Gracias</span>
+              <span className="text-background/40">|</span>
+              <span>Thank you</span>
+              <span className="text-background/40">|</span>
+              <span>Merci</span>
+              <span className="text-background/40">|</span>
+              <span>Gracias</span>
+              <span className="text-background/40 mr-6">|</span>
+            </span>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
