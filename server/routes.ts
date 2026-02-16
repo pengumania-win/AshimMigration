@@ -63,16 +63,23 @@ function normalizeHeader(h: string): string {
     .toLowerCase();
 }
 
+function alphanumOnly(h: string): string {
+  return h.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
 const NORMALIZED_HEADER_MAP: Record<string, string> = {};
+const ALPHANUM_HEADER_MAP: Record<string, string> = {};
 for (const [key, value] of Object.entries(UPLOAD_HEADER_MAP)) {
   NORMALIZED_HEADER_MAP[normalizeHeader(key)] = value;
+  ALPHANUM_HEADER_MAP[alphanumOnly(key)] = value;
 }
 
 function mapUploadHeaders(row: Record<string, any>): Record<string, any> {
   const mapped: Record<string, any> = {};
   for (const [key, value] of Object.entries(row)) {
     const normalized = normalizeHeader(key);
-    const mappedKey = UPLOAD_HEADER_MAP[key] || NORMALIZED_HEADER_MAP[normalized] || key;
+    const alphanum = alphanumOnly(key);
+    const mappedKey = UPLOAD_HEADER_MAP[key] || NORMALIZED_HEADER_MAP[normalized] || ALPHANUM_HEADER_MAP[alphanum] || key;
     mapped[mappedKey] = value;
   }
   return mapped;
@@ -827,16 +834,27 @@ export async function registerRoutes(
           }
           if (data.length > 0) {
             const sampleRaw = data[0];
+            const rawHeaders = Object.keys(sampleRaw);
+            console.log("[upload] === RAW EXCEL HEADERS ===");
+            rawHeaders.forEach((h, i) => {
+              const charCodes = [...h].map(c => c.charCodeAt(0));
+              const norm = normalizeHeader(h);
+              const alpha = alphanumOnly(h);
+              const match = UPLOAD_HEADER_MAP[h] || NORMALIZED_HEADER_MAP[norm] || ALPHANUM_HEADER_MAP[alpha] || "UNMAPPED";
+              console.log(`[upload] Header[${i}]: "${h}" → mapped: "${match}" | chars: [${charCodes.join(",")}] | norm: "${norm}" | alpha: "${alpha}"`);
+            });
             const sampleMapped = mapUploadHeaders(sampleRaw);
-            const unmappedKeys = Object.keys(sampleRaw).filter(k => {
+            console.log("[upload] Sample mapped keys:", Object.keys(sampleMapped));
+            console.log("[upload] Sample iArr value:", sampleMapped.iArr, "raw type:", typeof sampleMapped.iArr);
+            console.log("[upload] Sample billedArr value:", sampleMapped.billedArr, "raw type:", typeof sampleMapped.billedArr);
+            const unmappedKeys = rawHeaders.filter(k => {
               const norm = normalizeHeader(k);
-              return !UPLOAD_HEADER_MAP[k] && !NORMALIZED_HEADER_MAP[norm];
+              const alpha = alphanumOnly(k);
+              return !UPLOAD_HEADER_MAP[k] && !NORMALIZED_HEADER_MAP[norm] && !ALPHANUM_HEADER_MAP[alpha];
             });
             if (unmappedKeys.length > 0) {
-              console.log("[upload] Unmapped Excel headers:", unmappedKeys);
+              console.log("[upload] UNMAPPED headers:", unmappedKeys);
             }
-            console.log("[upload] Sample mapped keys:", Object.keys(sampleMapped));
-            console.log("[upload] Sample iArr value:", sampleMapped.iArr, "type:", typeof sampleMapped.iArr);
           }
           for (const rawRow of data) {
             const row = mapUploadHeaders(rawRow);
