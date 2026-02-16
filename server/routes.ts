@@ -15,6 +15,39 @@ const isChurn = (stage: string) => stage === "Closed Lost" || stage === "Closed 
 const isClosed = (stage: string) => isClosedWon(stage) || isChurn(stage);
 const isOpen = (stage: string) => !isClosed(stage);
 
+type BillingSegmentIarrMap = Map<string, number>;
+
+function buildBillingSegmentIarrMap(segments: any[], quarterRange?: { start: Date; end: Date } | null): BillingSegmentIarrMap {
+  const map: BillingSegmentIarrMap = new Map();
+  for (const seg of segments) {
+    if (seg.billedIarr == null) continue;
+    if (quarterRange) {
+      const dateStr = seg.closeDate || seg.startDate;
+      if (!dateStr) continue;
+      let d: Date | null = null;
+      const numVal = parseFloat(dateStr);
+      if (!isNaN(numVal) && numVal > 30000 && numVal < 70000) {
+        d = new Date(Date.UTC(1899, 11, 30 + numVal));
+      } else {
+        d = new Date(dateStr);
+      }
+      if (!d || isNaN(d.getTime()) || d < quarterRange.start || d > quarterRange.end) continue;
+    }
+    const key = seg.opportunityId;
+    map.set(key, (map.get(key) || 0) + seg.billedIarr);
+  }
+  return map;
+}
+
+function getAmountWithBillingSegments(o: any, bsMap: BillingSegmentIarrMap | null): number {
+  if (bsMap && bsMap.size > 0 && bsMap.has(o.opportunityId)) {
+    return bsMap.get(o.opportunityId)!;
+  }
+  if (o.iArr != null && o.iArr !== 0) return o.iArr;
+  if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
+  return 0;
+}
+
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
   jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
@@ -91,6 +124,69 @@ const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Billing Cycle": "billingCycle",
   "Forecast Amount (converted) Currency": "forecastAmountCurrency",
   "Forecast Amount (converted)": "forecastAmount",
+  "Account ID": "accountId",
+  "Account Annual Revenue": "accountAnnualRevenue",
+  "Account Classification": "accountClassification",
+  "Account Country": "accountCountry",
+  "Account Owner Id": "accountOwnerId",
+  "Account Sub Vertical": "accountSubVertical",
+  "Account Top Account": "accountTopAccount",
+  "Account Top Account GTM": "accountTopAccountGtm",
+  "Account Vertical": "accountVertical",
+  "Account Region": "accountRegion",
+  "Account Geo": "accountGeo",
+  "Ultimate Parent Classification": "ultimateParentClassification",
+  "Billing Country": "billingCountry",
+  "Billing State": "billingState",
+  "Business Partner Level": "businessPartnerLevel",
+  "CSD": "csd",
+  "CSM": "csm",
+  "Focus Partner": "focusPartner",
+  "GAM": "gam",
+  "GAM Lookup": "gamLookup",
+  "Global BPO Account": "globalBpoAccount",
+  "Parent Account ID": "parentAccountId",
+  "Record Type Id": "recordTypeId",
+  "ACV (converted)": "acv",
+  "Booked iARR (converted)": "bookedIarr",
+  "Billed iARR Upside Potential (converted)": "billedIarrUpsidePotential",
+  "Active ARR - Potential Churn (converted)": "activeArrPotentialChurn",
+  "Active ARR to Renew (converted)": "activeArrToRenew",
+  "Subscription TCV (converted)": "subscriptionTcv",
+  "Subscription TCV - Upside Potential (converted)": "subscriptionTcvUpsidePotential",
+  "Total Professional Service (converted)": "totalProfessionalService",
+  "Total List Price Professional Service (converted)": "totalListPriceProfessionalService",
+  "Worst Case Risk Amount (converted)": "worstCaseRiskAmount",
+  "Segment Reporting Quarter Fcst Churn": "segmentReportingQuarterFcstChurn",
+  "Owner Id": "ownerId",
+  "Owner Name": "ownerName",
+  "Probability": "probability",
+  "Competition": "competition",
+  "Record Type Name": "recordTypeName",
+  "Campaign Id": "campaignId",
+  "Close Won Pending Date": "closeWonPendingDate",
+  "Converted Currency": "convertedCurrency",
+  "Contract Duration": "contractDuration",
+  "Primary Quote": "primaryQuote",
+  "Amended Contract": "amendedContract",
+  "Territory ID": "territoryId",
+  "Territory Domain": "territoryDomain",
+  "Territory: Sub Region": "territorySubRegion",
+  "Sold to Partner": "soldToPartner",
+  "Sold to Partner Type": "soldToPartnerType",
+  "Tier 2 Partner": "tier2Partner",
+  "Deal Registration Partner": "dealRegistrationPartner",
+  "Deal Registration Partner Type": "dealRegistrationPartnerType",
+  "Influence Partner": "influencePartner",
+  "Influence Partner Type": "influencePartnerType",
+  "Customer Type": "customerType",
+  "Lead Source": "leadSource",
+  "Pipeline Source": "pipelineSource",
+  "Product Type": "productType",
+  "Renewals Contribution": "renewalsContribution",
+  "Value Drivers": "valueDrivers",
+  "Value Drivers (Other)": "valueDriversOther",
+  "Lost Reason": "lostReason",
 };
 
 function normalizeHeader(h: string): string {
@@ -312,11 +408,9 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const opps = await storage.getOpportunities(tenantId);
 
-      const getAmount = (o: any) => {
-        if (o.iArr != null && o.iArr !== 0) return o.iArr;
-        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        return 0;
-      };
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
       const closedWon = opps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + getAmount(o), 0);
       const commit = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
       const probable = opps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + getAmount(o), 0);
@@ -518,6 +612,11 @@ export async function registerRoutes(
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, fiscalStart) : null;
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
+
       function getDescendantIds(tid: string): string[] {
         const children = territories.filter(t => t.parentTerritoryId === tid);
         const ids: string[] = [tid];
@@ -526,12 +625,6 @@ export async function registerRoutes(
         }
         return ids;
       }
-
-      const getAmount = (o: any) => {
-        if (o.iArr != null && o.iArr !== 0) return o.iArr;
-        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        return 0;
-      };
 
       const territoriesMatchOpps = territories.length > 0 && opps.some(o => {
         return territories.some(t =>
@@ -647,11 +740,10 @@ export async function registerRoutes(
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
-      const getAmount = (o: any) => {
-        if (o.iArr != null && o.iArr !== 0) return o.iArr;
-        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        return 0;
-      };
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, tenant?.fiscalYearStart || "jan") : null;
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
 
       // Build 4-level hierarchy: Geo → Area → Region → Account
       // geoMap[geo][area][region][accountKey] = opp[]
@@ -761,11 +853,10 @@ export async function registerRoutes(
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
-      const getAmount = (o: any) => {
-        if (o.iArr != null && o.iArr !== 0) return o.iArr;
-        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        return 0;
-      };
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, tenant?.fiscalYearStart || "jan") : null;
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
 
       const filtered = opps.filter(o => {
         const parentId = o.ultimateParentIdLong || o.accountIdLong;
@@ -811,11 +902,10 @@ export async function registerRoutes(
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
-      const getAmount = (o: any) => {
-        if (o.iArr != null && o.iArr !== 0) return o.iArr;
-        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        return 0;
-      };
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, fiscalStart) : null;
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
 
       const accountMap = new Map<string, { name: string; geo: string; area: string; region: string; opps: any[] }>();
 
@@ -967,11 +1057,10 @@ export async function registerRoutes(
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
-      const getAmount = (o: any) => {
-        if (o.iArr != null && o.iArr !== 0) return o.iArr;
-        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        return 0;
-      };
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, fiscalStart) : null;
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
 
       let filtered: any[];
       if (territoryId.startsWith("geo-") || territoryId.startsWith("area-") || territoryId.startsWith("region-")) {
@@ -1251,7 +1340,7 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
       const schema = z.object({
-        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots"]),
+        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots", "billing_segments", "opportunity_splits", "opportunity_line_items", "services_budgets"]),
         fileName: z.string().min(1),
         data: z.array(z.record(z.any())),
         replaceExisting: z.boolean().optional(),
@@ -1335,6 +1424,70 @@ export async function registerRoutes(
               riskFactors: row.riskFactors || row.risk_factors || [],
               lastActivityDate: row.lastActivityDate || row.last_activity_date || null,
               nextStep: row.nextStep || row.next_step || null,
+              accountId: row.accountId || row.account_id || null,
+              accountAnnualRevenue: parseFloat(row.accountAnnualRevenue || row.account_annual_revenue) || null,
+              accountClassification: row.accountClassification || row.account_classification || null,
+              accountCountry: row.accountCountry || row.account_country || null,
+              accountOwnerId: row.accountOwnerId || row.account_owner_id || null,
+              accountSubVertical: row.accountSubVertical || row.account_sub_vertical || null,
+              accountTopAccount: row.accountTopAccount === true || row.accountTopAccount === "true" || null,
+              accountTopAccountGtm: row.accountTopAccountGtm === true || row.accountTopAccountGtm === "true" || null,
+              accountVertical: row.accountVertical || row.account_vertical || null,
+              accountRegion: row.accountRegion || row.account_region || null,
+              accountGeo: row.accountGeo || row.account_geo || null,
+              ultimateParentClassification: row.ultimateParentClassification || row.ultimate_parent_classification || null,
+              billingCountry: row.billingCountry || row.billing_country || null,
+              billingState: row.billingState || row.billing_state || null,
+              businessPartnerLevel: row.businessPartnerLevel || row.business_partner_level || null,
+              csd: row.csd || null,
+              csm: row.csm || null,
+              focusPartner: row.focusPartner === true || row.focusPartner === "true" || null,
+              gam: row.gam || null,
+              gamLookup: row.gamLookup || row.gam_lookup || null,
+              globalBpoAccount: row.globalBpoAccount === true || row.globalBpoAccount === "true" || null,
+              parentAccountId: row.parentAccountId || row.parent_account_id || null,
+              recordTypeId: row.recordTypeId || row.record_type_id || null,
+              acv: parseFloat(row.acv) || null,
+              bookedIarr: parseFloat(row.bookedIarr || row.booked_iarr) || null,
+              billedIarrUpsidePotential: parseFloat(row.billedIarrUpsidePotential || row.billed_iarr_upside_potential) || null,
+              activeArrPotentialChurn: parseFloat(row.activeArrPotentialChurn || row.active_arr_potential_churn) || null,
+              activeArrToRenew: parseFloat(row.activeArrToRenew || row.active_arr_to_renew) || null,
+              subscriptionTcv: parseFloat(row.subscriptionTcv || row.subscription_tcv) || null,
+              subscriptionTcvUpsidePotential: parseFloat(row.subscriptionTcvUpsidePotential || row.subscription_tcv_upside_potential) || null,
+              totalProfessionalService: parseFloat(row.totalProfessionalService || row.total_professional_service) || null,
+              totalListPriceProfessionalService: parseFloat(row.totalListPriceProfessionalService || row.total_list_price_professional_service) || null,
+              worstCaseRiskAmount: parseFloat(row.worstCaseRiskAmount || row.worst_case_risk_amount) || null,
+              segmentReportingQuarterIarrConverted: parseFloat(row.segmentReportingQuarterIarrConverted || row.segment_reporting_quarter_iarr_converted) || null,
+              segmentReportingQuarterFcstChurn: parseFloat(row.segmentReportingQuarterFcstChurn || row.segment_reporting_quarter_fcst_churn) || null,
+              ownerId: row.ownerId || row.owner_id || null,
+              ownerName: row.ownerName || row.owner_name || null,
+              probability: parseFloat(row.probability) || null,
+              competition: row.competition || null,
+              recordTypeName: row.recordTypeName || row.record_type_name || null,
+              campaignId: row.campaignId || row.campaign_id || null,
+              closeWonPendingDate: row.closeWonPendingDate || row.close_won_pending_date || null,
+              convertedCurrency: row.convertedCurrency || row.converted_currency || null,
+              contractDuration: parseInt(row.contractDuration || row.contract_duration) || null,
+              primaryQuote: row.primaryQuote || row.primary_quote || null,
+              amendedContract: row.amendedContract || row.amended_contract || null,
+              territoryId: row.territoryId || row.territory_id || null,
+              territoryDomain: row.territoryDomain || row.territory_domain || null,
+              territorySubRegion: row.territorySubRegion || row.territory_sub_region || null,
+              soldToPartner: row.soldToPartner || row.sold_to_partner || null,
+              soldToPartnerType: row.soldToPartnerType || row.sold_to_partner_type || null,
+              tier2Partner: row.tier2Partner || row.tier_2_partner || null,
+              dealRegistrationPartner: row.dealRegistrationPartner || row.deal_registration_partner || null,
+              dealRegistrationPartnerType: row.dealRegistrationPartnerType || row.deal_registration_partner_type || null,
+              influencePartner: row.influencePartner || row.influence_partner || null,
+              influencePartnerType: row.influencePartnerType || row.influence_partner_type || null,
+              customerType: row.customerType || row.customer_type || null,
+              leadSource: row.leadSource || row.lead_source || null,
+              pipelineSource: row.pipelineSource || row.pipeline_source || null,
+              productType: row.productType || row.product_type || null,
+              renewalsContribution: row.renewalsContribution || row.renewals_contribution || null,
+              valueDrivers: row.valueDrivers || row.value_drivers || null,
+              valueDriversOther: row.valueDriversOther || row.value_drivers_other || null,
+              lostReason: row.lostReason || row.lost_reason || null,
             });
             recordCount++;
           }
@@ -1384,6 +1537,107 @@ export async function registerRoutes(
               gap: parseFloat(row.gap) || 0,
               prediction: parseFloat(row.prediction) || 0,
               week: row.week || `Week ${recordCount + 1}`,
+            });
+            recordCount++;
+          }
+        } else if (dataType === "billing_segments") {
+          if (replaceExisting) {
+            await storage.deleteBillingSegmentsByTenant(tenantId);
+          }
+          for (const rawRow of data) {
+            const row = mapUploadHeaders(rawRow);
+            await storage.upsertBillingSegment({
+              tenantId,
+              billingSegmentName: row.billingSegmentName || row.billing_segment_name || null,
+              opportunityId: row.opportunityId || row.opportunity_id || "",
+              accountIdLong: row.accountIdLong || row.account_id_long || null,
+              accountName: row.accountName || row.account_name || null,
+              ultimateParentIdLong: row.ultimateParentIdLong || row.ultimate_parent_id_long || null,
+              ultimateParentName: row.ultimateParentName || row.ultimate_parent_name || null,
+              billedIarr: parseFloat(row.billedIarr || row.billed_iarr) || null,
+              billedArr: parseFloat(row.billedArr || row.billed_arr) || null,
+              bookedIarr: parseFloat(row.bookedIarr || row.booked_iarr) || null,
+              amount: parseFloat(row.amount) || null,
+              closeDate: row.closeDate || row.close_date || null,
+              forecastCategoryName: row.forecastCategoryName || row.forecast_category_name || null,
+              stageName: row.stageName || row.stage_name || null,
+              ownerName: row.ownerName || row.owner_name || null,
+              ownerId: row.ownerId || row.owner_id || null,
+              territoryArea: row.territoryArea || row.territory_area || null,
+              territoryGeo: row.territoryGeo || row.territory_geo || null,
+              territoryRegion: row.territoryRegion || row.territory_region || null,
+              type: row.type || null,
+              dealType: row.dealType || row.deal_type || null,
+              dealSubType: row.dealSubType || row.deal_sub_type || null,
+              acv: parseFloat(row.acv) || null,
+              bookedArr: parseFloat(row.bookedArr || row.booked_arr) || null,
+              tcv: parseFloat(row.tcv) || null,
+              arrToRenew: parseFloat(row.arrToRenew || row.arr_to_renew) || null,
+              startDate: row.startDate || row.start_date || null,
+              endDate: row.endDate || row.end_date || null,
+              totalAmount: parseFloat(row.totalAmount || row.total_amount) || null,
+              billingCycle: row.billingCycle || row.billing_cycle || null,
+              duration: parseInt(row.duration) || null,
+              probability: parseFloat(row.probability) || null,
+              customerType: row.customerType || row.customer_type || null,
+              productType: row.productType || row.product_type || null,
+            });
+            recordCount++;
+          }
+        } else if (dataType === "opportunity_splits") {
+          if (replaceExisting) {
+            await storage.deleteOpportunitySplitsByTenant(tenantId);
+          }
+          for (const rawRow of data) {
+            const row = mapUploadHeaders(rawRow);
+            await storage.upsertOpportunitySplit({
+              tenantId,
+              opportunityId: row.opportunityId || row.opportunity_id || "",
+              role: row.role || null,
+              splitAmount: parseFloat(row.splitAmount || row.split_amount) || null,
+              userId: row.userId || row.user_id || null,
+              userRegion: row.userRegion || row.user_region || null,
+            });
+            recordCount++;
+          }
+        } else if (dataType === "opportunity_line_items") {
+          if (replaceExisting) {
+            await storage.deleteOpportunityLineItemsByTenant(tenantId);
+          }
+          for (const rawRow of data) {
+            const row = mapUploadHeaders(rawRow);
+            await storage.upsertOpportunityLineItem({
+              tenantId,
+              opportunityId: row.opportunityId || row.opportunity_id || "",
+              productId: row.productId || row.product_id || null,
+              productName: row.productName || row.product_name || null,
+              productFamily: row.productFamily || row.product_family || null,
+              businessLine: row.businessLine || row.business_line || null,
+              category: row.category || null,
+              product: row.product || null,
+              businessType: row.businessType || row.business_type || null,
+              unitPrice: parseFloat(row.unitPrice || row.unit_price) || null,
+              totalPrice: parseFloat(row.totalPrice || row.total_price) || null,
+              discount: parseFloat(row.discount) || null,
+            });
+            recordCount++;
+          }
+        } else if (dataType === "services_budgets") {
+          if (replaceExisting) {
+            await storage.deleteServicesBudgetsByTenant(tenantId);
+          }
+          for (const rawRow of data) {
+            const row = mapUploadHeaders(rawRow);
+            await storage.upsertServicesBudget({
+              tenantId,
+              opportunityId: row.opportunityId || row.opportunity_id || null,
+              contractDate: row.contractDate || row.contract_date || null,
+              listPrice: parseFloat(row.listPrice || row.list_price) || null,
+              budgetAmount: parseFloat(row.budgetAmount || row.budget_amount) || null,
+              totalBudgetAmount: parseFloat(row.totalBudgetAmount || row.total_budget_amount) || null,
+              renewalsContribution: row.renewalsContribution || row.renewals_contribution || null,
+              practice: row.practice || null,
+              budgetStatus: row.budgetStatus || row.budget_status || null,
             });
             recordCount++;
           }
@@ -2455,10 +2709,10 @@ Guidelines:
         opps = opps.filter(o => regions.includes(o.territoryRegion || "Unassigned"));
       }
 
-      const getAmount = (o: any) => {
-        if (o.iArr != null && o.iArr !== 0) return o.iArr;
-        return 0;
-      };
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, tenant?.fiscalYearStart || "jan") : null;
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
 
       const adjustments = quarterParam
         ? await storage.getBuilderAdjustments(tenantId, quarterParam)
@@ -2946,6 +3200,331 @@ Return your response as JSON with this structure:
     } catch (err) {
       console.error("NLP summarization error:", err);
       res.status(500).json({ message: "Failed to generate summary" });
+    }
+  });
+
+  // ===== CLARI API INGEST ENDPOINTS =====
+
+  app.post("/api/clari/ingest/opportunities", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const schema = z.object({
+        records: z.array(z.record(z.any())),
+        replaceExisting: z.boolean().optional(),
+      });
+      const { records, replaceExisting } = schema.parse(req.body);
+
+      if (replaceExisting) {
+        await storage.deleteOpportunitiesByTenant(tenantId);
+      }
+
+      let count = 0;
+      for (const row of records) {
+        const mapped = mapUploadHeaders(row);
+        await storage.upsertOpportunity({
+          tenantId,
+          opportunityId: mapped.opportunityId || mapped.opportunity_id || `OPP-${String(count + 1).padStart(3, "0")}`,
+          name: mapped.name || "Unnamed Deal",
+          accountIdLong: mapped.accountIdLong || mapped.account_id_long || "ACCT-000",
+          accountName: mapped.accountName || mapped.account_name || "Unknown",
+          ultimateParentIdLong: mapped.ultimateParentIdLong || null,
+          ultimateParentName: mapped.ultimateParentName || null,
+          territoryUltimateGeo: mapped.territoryUltimateGeo || null,
+          territoryArea: mapped.territoryArea || null,
+          territoryRegion: mapped.territoryRegion || null,
+          stage: mapped.stage || "Pipeline",
+          forecastCategory: mapped.forecastCategory || mapped.forecast_category || "Pipeline",
+          type: mapped.type || null,
+          dealType: mapped.dealType || null,
+          dealSubType: mapped.dealSubType || null,
+          iArr: parseFloat(mapped.iArr || mapped.i_arr) || 0,
+          iArrCurrency: mapped.iArrCurrency || "USD",
+          billedArr: parseFloat(mapped.billedArr) || null,
+          billedArrCurrency: mapped.billedArrCurrency || null,
+          totalAmount: parseFloat(mapped.totalAmount) || null,
+          totalAmountCurrency: mapped.totalAmountCurrency || null,
+          tcv: parseFloat(mapped.tcv) || null,
+          tcvCurrency: mapped.tcvCurrency || null,
+          period1BillingAmount: parseFloat(mapped.period1BillingAmount) || null,
+          period1BillingCurrency: mapped.period1BillingCurrency || null,
+          bookedArr: parseFloat(mapped.bookedArr) || null,
+          bookedArrCurrency: mapped.bookedArrCurrency || null,
+          arrToRenew: parseFloat(mapped.arrToRenew) || null,
+          arrToRenewCurrency: mapped.arrToRenewCurrency || null,
+          forecastAmount: parseFloat(mapped.forecastAmount) || null,
+          forecastAmountCurrency: mapped.forecastAmountCurrency || null,
+          closeDate: mapped.closeDate || null,
+          renewalExpiryDate: mapped.renewalExpiryDate || null,
+          duration: parseInt(mapped.duration) || null,
+          contractStartDate: mapped.contractStartDate || null,
+          contractEndDate: mapped.contractEndDate || null,
+          reportingDate: mapped.reportingDate || null,
+          billingCycle: mapped.billingCycle || null,
+          riskScore: parseInt(mapped.riskScore) || 0,
+          riskFactors: mapped.riskFactors || [],
+          lastActivityDate: mapped.lastActivityDate || null,
+          nextStep: mapped.nextStep || null,
+          accountId: mapped.accountId || null,
+          accountAnnualRevenue: parseFloat(mapped.accountAnnualRevenue) || null,
+          accountClassification: mapped.accountClassification || null,
+          accountCountry: mapped.accountCountry || null,
+          accountOwnerId: mapped.accountOwnerId || null,
+          accountSubVertical: mapped.accountSubVertical || null,
+          accountTopAccount: mapped.accountTopAccount === true || mapped.accountTopAccount === "true" || null,
+          accountTopAccountGtm: mapped.accountTopAccountGtm === true || mapped.accountTopAccountGtm === "true" || null,
+          accountVertical: mapped.accountVertical || null,
+          accountRegion: mapped.accountRegion || null,
+          accountGeo: mapped.accountGeo || null,
+          ultimateParentClassification: mapped.ultimateParentClassification || null,
+          billingCountry: mapped.billingCountry || null,
+          billingState: mapped.billingState || null,
+          businessPartnerLevel: mapped.businessPartnerLevel || null,
+          csd: mapped.csd || null,
+          csm: mapped.csm || null,
+          focusPartner: mapped.focusPartner === true || mapped.focusPartner === "true" || null,
+          gam: mapped.gam || null,
+          gamLookup: mapped.gamLookup || null,
+          globalBpoAccount: mapped.globalBpoAccount === true || mapped.globalBpoAccount === "true" || null,
+          parentAccountId: mapped.parentAccountId || null,
+          recordTypeId: mapped.recordTypeId || null,
+          acv: parseFloat(mapped.acv) || null,
+          bookedIarr: parseFloat(mapped.bookedIarr) || null,
+          billedIarrUpsidePotential: parseFloat(mapped.billedIarrUpsidePotential) || null,
+          activeArrPotentialChurn: parseFloat(mapped.activeArrPotentialChurn) || null,
+          activeArrToRenew: parseFloat(mapped.activeArrToRenew) || null,
+          subscriptionTcv: parseFloat(mapped.subscriptionTcv) || null,
+          subscriptionTcvUpsidePotential: parseFloat(mapped.subscriptionTcvUpsidePotential) || null,
+          totalProfessionalService: parseFloat(mapped.totalProfessionalService) || null,
+          totalListPriceProfessionalService: parseFloat(mapped.totalListPriceProfessionalService) || null,
+          worstCaseRiskAmount: parseFloat(mapped.worstCaseRiskAmount) || null,
+          segmentReportingQuarterIarrConverted: parseFloat(mapped.segmentReportingQuarterIarrConverted) || null,
+          segmentReportingQuarterFcstChurn: parseFloat(mapped.segmentReportingQuarterFcstChurn) || null,
+          ownerId: mapped.ownerId || null,
+          ownerName: mapped.ownerName || null,
+          probability: parseFloat(mapped.probability) || null,
+          competition: mapped.competition || null,
+          recordTypeName: mapped.recordTypeName || null,
+          campaignId: mapped.campaignId || null,
+          closeWonPendingDate: mapped.closeWonPendingDate || null,
+          convertedCurrency: mapped.convertedCurrency || null,
+          contractDuration: parseInt(mapped.contractDuration) || null,
+          primaryQuote: mapped.primaryQuote || null,
+          amendedContract: mapped.amendedContract || null,
+          territoryId: mapped.territoryId || null,
+          territoryDomain: mapped.territoryDomain || null,
+          territorySubRegion: mapped.territorySubRegion || null,
+          soldToPartner: mapped.soldToPartner || null,
+          soldToPartnerType: mapped.soldToPartnerType || null,
+          tier2Partner: mapped.tier2Partner || null,
+          dealRegistrationPartner: mapped.dealRegistrationPartner || null,
+          dealRegistrationPartnerType: mapped.dealRegistrationPartnerType || null,
+          influencePartner: mapped.influencePartner || null,
+          influencePartnerType: mapped.influencePartnerType || null,
+          customerType: mapped.customerType || null,
+          leadSource: mapped.leadSource || null,
+          pipelineSource: mapped.pipelineSource || null,
+          productType: mapped.productType || null,
+          renewalsContribution: mapped.renewalsContribution || null,
+          valueDrivers: mapped.valueDrivers || null,
+          valueDriversOther: mapped.valueDriversOther || null,
+          lostReason: mapped.lostReason || null,
+        });
+        count++;
+      }
+
+      res.json({ message: `Ingested ${count} opportunities`, count });
+    } catch (err) {
+      console.error("Clari ingest opportunities error:", err);
+      res.status(500).json({ message: "Failed to ingest opportunities" });
+    }
+  });
+
+  app.post("/api/clari/ingest/billing-segments", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const schema = z.object({
+        records: z.array(z.record(z.any())),
+        replaceExisting: z.boolean().optional(),
+      });
+      const { records, replaceExisting } = schema.parse(req.body);
+
+      if (replaceExisting) {
+        await storage.deleteBillingSegmentsByTenant(tenantId);
+      }
+
+      let count = 0;
+      for (const row of records) {
+        const mapped = mapUploadHeaders(row);
+        await storage.upsertBillingSegment({
+          tenantId,
+          billingSegmentName: mapped.billingSegmentName || null,
+          opportunityId: mapped.opportunityId || "",
+          accountIdLong: mapped.accountIdLong || null,
+          accountName: mapped.accountName || null,
+          ultimateParentIdLong: mapped.ultimateParentIdLong || null,
+          ultimateParentName: mapped.ultimateParentName || null,
+          billedIarr: parseFloat(mapped.billedIarr) || null,
+          billedArr: parseFloat(mapped.billedArr) || null,
+          bookedIarr: parseFloat(mapped.bookedIarr) || null,
+          amount: parseFloat(mapped.amount) || null,
+          closeDate: mapped.closeDate || null,
+          forecastCategoryName: mapped.forecastCategoryName || null,
+          stageName: mapped.stageName || null,
+          ownerName: mapped.ownerName || null,
+          ownerId: mapped.ownerId || null,
+          territoryArea: mapped.territoryArea || null,
+          territoryGeo: mapped.territoryGeo || null,
+          territoryRegion: mapped.territoryRegion || null,
+          type: mapped.type || null,
+          dealType: mapped.dealType || null,
+          dealSubType: mapped.dealSubType || null,
+          acv: parseFloat(mapped.acv) || null,
+          bookedArr: parseFloat(mapped.bookedArr) || null,
+          tcv: parseFloat(mapped.tcv) || null,
+          arrToRenew: parseFloat(mapped.arrToRenew) || null,
+          startDate: mapped.startDate || null,
+          endDate: mapped.endDate || null,
+          totalAmount: parseFloat(mapped.totalAmount) || null,
+          billingCycle: mapped.billingCycle || null,
+          duration: parseInt(mapped.duration) || null,
+          probability: parseFloat(mapped.probability) || null,
+          customerType: mapped.customerType || null,
+          productType: mapped.productType || null,
+        });
+        count++;
+      }
+
+      res.json({ message: `Ingested ${count} billing segments`, count });
+    } catch (err) {
+      console.error("Clari ingest billing segments error:", err);
+      res.status(500).json({ message: "Failed to ingest billing segments" });
+    }
+  });
+
+  app.post("/api/clari/ingest/splits", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const schema = z.object({
+        records: z.array(z.record(z.any())),
+        replaceExisting: z.boolean().optional(),
+      });
+      const { records, replaceExisting } = schema.parse(req.body);
+
+      if (replaceExisting) {
+        await storage.deleteOpportunitySplitsByTenant(tenantId);
+      }
+
+      let count = 0;
+      for (const row of records) {
+        await storage.upsertOpportunitySplit({
+          tenantId,
+          opportunityId: row.opportunityId || row.opportunity_id || "",
+          role: row.role || null,
+          splitAmount: parseFloat(row.splitAmount || row.split_amount) || null,
+          userId: row.userId || row.user_id || null,
+          userRegion: row.userRegion || row.user_region || null,
+        });
+        count++;
+      }
+
+      res.json({ message: `Ingested ${count} opportunity splits`, count });
+    } catch (err) {
+      console.error("Clari ingest splits error:", err);
+      res.status(500).json({ message: "Failed to ingest opportunity splits" });
+    }
+  });
+
+  app.post("/api/clari/ingest/line-items", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const schema = z.object({
+        records: z.array(z.record(z.any())),
+        replaceExisting: z.boolean().optional(),
+      });
+      const { records, replaceExisting } = schema.parse(req.body);
+
+      if (replaceExisting) {
+        await storage.deleteOpportunityLineItemsByTenant(tenantId);
+      }
+
+      let count = 0;
+      for (const row of records) {
+        await storage.upsertOpportunityLineItem({
+          tenantId,
+          opportunityId: row.opportunityId || row.opportunity_id || "",
+          productId: row.productId || row.product_id || null,
+          productName: row.productName || row.product_name || null,
+          productFamily: row.productFamily || row.product_family || null,
+          businessLine: row.businessLine || row.business_line || null,
+          category: row.category || null,
+          product: row.product || null,
+          businessType: row.businessType || row.business_type || null,
+          unitPrice: parseFloat(row.unitPrice || row.unit_price) || null,
+          totalPrice: parseFloat(row.totalPrice || row.total_price) || null,
+          discount: parseFloat(row.discount) || null,
+        });
+        count++;
+      }
+
+      res.json({ message: `Ingested ${count} line items`, count });
+    } catch (err) {
+      console.error("Clari ingest line items error:", err);
+      res.status(500).json({ message: "Failed to ingest line items" });
+    }
+  });
+
+  app.post("/api/clari/ingest/services-budgets", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const schema = z.object({
+        records: z.array(z.record(z.any())),
+        replaceExisting: z.boolean().optional(),
+      });
+      const { records, replaceExisting } = schema.parse(req.body);
+
+      if (replaceExisting) {
+        await storage.deleteServicesBudgetsByTenant(tenantId);
+      }
+
+      let count = 0;
+      for (const row of records) {
+        await storage.upsertServicesBudget({
+          tenantId,
+          opportunityId: row.opportunityId || row.opportunity_id || null,
+          contractDate: row.contractDate || row.contract_date || null,
+          listPrice: parseFloat(row.listPrice || row.list_price) || null,
+          budgetAmount: parseFloat(row.budgetAmount || row.budget_amount) || null,
+          totalBudgetAmount: parseFloat(row.totalBudgetAmount || row.total_budget_amount) || null,
+          renewalsContribution: row.renewalsContribution || row.renewals_contribution || null,
+          practice: row.practice || null,
+          budgetStatus: row.budgetStatus || row.budget_status || null,
+        });
+        count++;
+      }
+
+      res.json({ message: `Ingested ${count} services budgets`, count });
+    } catch (err) {
+      console.error("Clari ingest services budgets error:", err);
+      res.status(500).json({ message: "Failed to ingest services budgets" });
+    }
+  });
+
+  app.get("/api/clari/status", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const [opps, segments, budgets] = await Promise.all([
+        storage.getOpportunities(tenantId),
+        storage.getBillingSegments(tenantId),
+        storage.getServicesBudgets(tenantId),
+      ]);
+      res.json({
+        opportunities: opps.length,
+        billingSegments: segments.length,
+        servicesBudgets: budgets.length,
+      });
+    } catch (err) {
+      console.error("Clari status error:", err);
+      res.status(500).json({ message: "Failed to get Clari status" });
     }
   });
 

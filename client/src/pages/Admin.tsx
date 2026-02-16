@@ -1058,6 +1058,10 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     territories: "Forecast Territories",
     quotas: "Quotas",
     kpi_snapshots: "KPI Snapshots",
+    billing_segments: "Billing Segments",
+    opportunity_splits: "Opportunity Splits",
+    opportunity_line_items: "Opportunity Line Items",
+    services_budgets: "Services Budgets",
   };
 
   const stageLabel = uploadStage === "parsing" ? "Reading file..." : uploadStage === "uploading" ? "Sending data to server..." : uploadStage === "processing" ? "Server is processing records..." : uploadStage === "done" ? "Upload complete!" : uploadStage === "error" ? "Upload failed" : "";
@@ -1087,6 +1091,10 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
                 <SelectItem value="territories">Forecast Territories</SelectItem>
                 <SelectItem value="quotas">Quotas</SelectItem>
                 <SelectItem value="kpi_snapshots">KPI Snapshots</SelectItem>
+                <SelectItem value="billing_segments">Billing Segments</SelectItem>
+                <SelectItem value="opportunity_splits">Opportunity Splits</SelectItem>
+                <SelectItem value="opportunity_line_items">Opportunity Line Items</SelectItem>
+                <SelectItem value="services_budgets">Services Budgets</SelectItem>
               </SelectContent>
             </Select>
           </div>

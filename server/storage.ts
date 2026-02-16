@@ -21,10 +21,15 @@ import {
   type ForecastBuilderAdjustment, type InsertForecastBuilderAdjustment,
   type ForecastBuilderSettings, type InsertForecastBuilderSettings,
   type AccountFunctionalAssignment, type InsertAccountFunctionalAssignment,
+  type BillingSegment, type InsertBillingSegment,
+  type OpportunitySplit, type InsertOpportunitySplit,
+  type OpportunityLineItem, type InsertOpportunityLineItem,
+  type ServicesBudget, type InsertServicesBudget,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
   forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
+  billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -96,6 +101,23 @@ export interface IStorage {
   getAccountFunctionalAssignmentsByPerson(tenantId: number, personEmail: string): Promise<AccountFunctionalAssignment[]>;
   upsertAccountFunctionalAssignment(assignment: InsertAccountFunctionalAssignment): Promise<AccountFunctionalAssignment>;
   deleteAccountFunctionalAssignment(id: number, tenantId: number): Promise<boolean>;
+
+  getBillingSegments(tenantId: number): Promise<BillingSegment[]>;
+  getBillingSegmentsByOpportunity(tenantId: number, opportunityId: string): Promise<BillingSegment[]>;
+  upsertBillingSegment(segment: InsertBillingSegment): Promise<BillingSegment>;
+  deleteBillingSegmentsByTenant(tenantId: number): Promise<number>;
+
+  getOpportunitySplits(tenantId: number, opportunityId: string): Promise<OpportunitySplit[]>;
+  upsertOpportunitySplit(split: InsertOpportunitySplit): Promise<OpportunitySplit>;
+  deleteOpportunitySplitsByTenant(tenantId: number): Promise<number>;
+
+  getOpportunityLineItems(tenantId: number, opportunityId: string): Promise<OpportunityLineItem[]>;
+  upsertOpportunityLineItem(item: InsertOpportunityLineItem): Promise<OpportunityLineItem>;
+  deleteOpportunityLineItemsByTenant(tenantId: number): Promise<number>;
+
+  getServicesBudgets(tenantId: number): Promise<ServicesBudget[]>;
+  upsertServicesBudget(budget: InsertServicesBudget): Promise<ServicesBudget>;
+  deleteServicesBudgetsByTenant(tenantId: number): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -201,6 +223,70 @@ export class DatabaseStorage implements IStorage {
           riskFactors: opp.riskFactors,
           lastActivityDate: opp.lastActivityDate,
           nextStep: opp.nextStep,
+          accountId: opp.accountId,
+          accountAnnualRevenue: opp.accountAnnualRevenue,
+          accountClassification: opp.accountClassification,
+          accountCountry: opp.accountCountry,
+          accountOwnerId: opp.accountOwnerId,
+          accountSubVertical: opp.accountSubVertical,
+          accountTopAccount: opp.accountTopAccount,
+          accountTopAccountGtm: opp.accountTopAccountGtm,
+          accountVertical: opp.accountVertical,
+          accountRegion: opp.accountRegion,
+          accountGeo: opp.accountGeo,
+          ultimateParentClassification: opp.ultimateParentClassification,
+          billingCountry: opp.billingCountry,
+          billingState: opp.billingState,
+          businessPartnerLevel: opp.businessPartnerLevel,
+          csd: opp.csd,
+          csm: opp.csm,
+          focusPartner: opp.focusPartner,
+          gam: opp.gam,
+          gamLookup: opp.gamLookup,
+          globalBpoAccount: opp.globalBpoAccount,
+          parentAccountId: opp.parentAccountId,
+          recordTypeId: opp.recordTypeId,
+          acv: opp.acv,
+          bookedIarr: opp.bookedIarr,
+          billedIarrUpsidePotential: opp.billedIarrUpsidePotential,
+          activeArrPotentialChurn: opp.activeArrPotentialChurn,
+          activeArrToRenew: opp.activeArrToRenew,
+          subscriptionTcv: opp.subscriptionTcv,
+          subscriptionTcvUpsidePotential: opp.subscriptionTcvUpsidePotential,
+          totalProfessionalService: opp.totalProfessionalService,
+          totalListPriceProfessionalService: opp.totalListPriceProfessionalService,
+          worstCaseRiskAmount: opp.worstCaseRiskAmount,
+          segmentReportingQuarterIarrConverted: opp.segmentReportingQuarterIarrConverted,
+          segmentReportingQuarterFcstChurn: opp.segmentReportingQuarterFcstChurn,
+          ownerId: opp.ownerId,
+          ownerName: opp.ownerName,
+          probability: opp.probability,
+          competition: opp.competition,
+          recordTypeName: opp.recordTypeName,
+          campaignId: opp.campaignId,
+          closeWonPendingDate: opp.closeWonPendingDate,
+          convertedCurrency: opp.convertedCurrency,
+          contractDuration: opp.contractDuration,
+          primaryQuote: opp.primaryQuote,
+          amendedContract: opp.amendedContract,
+          territoryId: opp.territoryId,
+          territoryDomain: opp.territoryDomain,
+          territorySubRegion: opp.territorySubRegion,
+          soldToPartner: opp.soldToPartner,
+          soldToPartnerType: opp.soldToPartnerType,
+          tier2Partner: opp.tier2Partner,
+          dealRegistrationPartner: opp.dealRegistrationPartner,
+          dealRegistrationPartnerType: opp.dealRegistrationPartnerType,
+          influencePartner: opp.influencePartner,
+          influencePartnerType: opp.influencePartnerType,
+          customerType: opp.customerType,
+          leadSource: opp.leadSource,
+          pipelineSource: opp.pipelineSource,
+          productType: opp.productType,
+          renewalsContribution: opp.renewalsContribution,
+          valueDrivers: opp.valueDrivers,
+          valueDriversOther: opp.valueDriversOther,
+          lostReason: opp.lostReason,
         },
       })
       .returning();
@@ -538,6 +624,66 @@ export class DatabaseStorage implements IStorage {
         eq(accountFunctionalAssignments.tenantId, tenantId),
       ));
     return true;
+  }
+
+  async getBillingSegments(tenantId: number): Promise<BillingSegment[]> {
+    return db.select().from(billingSegments).where(eq(billingSegments.tenantId, tenantId));
+  }
+
+  async getBillingSegmentsByOpportunity(tenantId: number, opportunityId: string): Promise<BillingSegment[]> {
+    return db.select().from(billingSegments).where(and(eq(billingSegments.tenantId, tenantId), eq(billingSegments.opportunityId, opportunityId)));
+  }
+
+  async upsertBillingSegment(segment: InsertBillingSegment): Promise<BillingSegment> {
+    const [created] = await db.insert(billingSegments).values(segment).returning();
+    return created;
+  }
+
+  async deleteBillingSegmentsByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(billingSegments).where(eq(billingSegments.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
+  async getOpportunitySplits(tenantId: number, opportunityId: string): Promise<OpportunitySplit[]> {
+    return db.select().from(opportunitySplits).where(and(eq(opportunitySplits.tenantId, tenantId), eq(opportunitySplits.opportunityId, opportunityId)));
+  }
+
+  async upsertOpportunitySplit(split: InsertOpportunitySplit): Promise<OpportunitySplit> {
+    const [created] = await db.insert(opportunitySplits).values(split).returning();
+    return created;
+  }
+
+  async deleteOpportunitySplitsByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(opportunitySplits).where(eq(opportunitySplits.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
+  async getOpportunityLineItems(tenantId: number, opportunityId: string): Promise<OpportunityLineItem[]> {
+    return db.select().from(opportunityLineItems).where(and(eq(opportunityLineItems.tenantId, tenantId), eq(opportunityLineItems.opportunityId, opportunityId)));
+  }
+
+  async upsertOpportunityLineItem(item: InsertOpportunityLineItem): Promise<OpportunityLineItem> {
+    const [created] = await db.insert(opportunityLineItems).values(item).returning();
+    return created;
+  }
+
+  async deleteOpportunityLineItemsByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(opportunityLineItems).where(eq(opportunityLineItems.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
+  async getServicesBudgets(tenantId: number): Promise<ServicesBudget[]> {
+    return db.select().from(servicesBudgets).where(eq(servicesBudgets.tenantId, tenantId));
+  }
+
+  async upsertServicesBudget(budget: InsertServicesBudget): Promise<ServicesBudget> {
+    const [created] = await db.insert(servicesBudgets).values(budget).returning();
+    return created;
+  }
+
+  async deleteServicesBudgetsByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(servicesBudgets).where(eq(servicesBudgets.tenantId, tenantId)).returning();
+    return result.length;
   }
 }
 

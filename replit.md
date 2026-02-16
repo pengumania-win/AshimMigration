@@ -61,9 +61,15 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `POST /api/forecast-builder/adjustment` - Save risk flag/handicap for an account
 - `GET /api/forecast-builder/adjustments` - Get all adjustments for a quarter
 - `POST /api/seed` - Seed demo data
+- `POST /api/clari/ingest/opportunities` - Bulk ingest opportunities from Clari
+- `POST /api/clari/ingest/billing-segments` - Bulk ingest billing segments from Clari
+- `POST /api/clari/ingest/splits` - Bulk ingest opportunity splits from Clari
+- `POST /api/clari/ingest/line-items` - Bulk ingest opportunity line items from Clari
+- `POST /api/clari/ingest/services-budgets` - Bulk ingest services budgets from Clari
+- `GET /api/clari/status` - Returns counts of ingested Clari data
 
 ## Database Tables
-users, tenants, opportunities, forecast_entries, forecast_territories, forecast_snapshots, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas, personas, data_uploads, ruby_action_plans, forecast_builder_adjustments, forecast_builder_settings
+users, tenants, opportunities, forecast_entries, forecast_territories, forecast_snapshots, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas, personas, data_uploads, ruby_action_plans, forecast_builder_adjustments, forecast_builder_settings, account_functional_assignments, billing_segments, opportunity_splits, opportunity_line_items, services_budgets
 
 ## User Preferences
 - Registration requires distinct first name and last name fields
@@ -108,3 +114,5 @@ users, tenants, opportunities, forecast_entries, forecast_territories, forecast_
 - 2026-02-16: NLP summarization endpoint `/api/account-assignments/summarize` using OpenAI gpt-5.1 for cross-account theme analysis, priority identification, and gap detection
 - 2026-02-16: Account Dashboard/Workspace page at `/app/account/:accountKey` - shows account KPIs (closed won, committed, probable, upside, pipeline, math forecast), action plan management, opportunity list, and functional owner cards (CS, TAM, Product, Services, Marketing, Exec1, Exec2). 2-way sync with Account Management tab via shared API endpoints and TanStack Query invalidation. Clickable account names in Account Management navigate to dashboard
 - 2026-02-16: Flow section editable handicap in Forecast Builder - per-account conversion rate or open pipeline override. Click handicap cell on flow account to toggle between Conv % and Pipeline $ modes. Backend stores flowConversionOverride and flowPipelineOverride in forecast_builder_adjustments. Overrides recalculate per-account forecast and roll up to flow total
+- 2026-02-16: Clari API integration - expanded opportunities table with 65+ new columns (account-level, financial, metadata, territory, partner, classification fields). Created 4 new tables: billing_segments (89 cols), opportunity_splits (7 cols), opportunity_line_items (13 cols), services_budgets (10 cols). 6 new Clari ingest API endpoints for bulk data import. Upload header mapping expanded with 66 new Clari/Salesforce field mappings. Admin upload UI supports all new data types
+- 2026-02-16: Forecast aggregation now uses billing_segment billed_iarr as primary iARR source when billing segment data exists, with automatic fallback to opportunity-level iArr for backward compatibility. Applied across all 7 forecast endpoints (dashboard KPIs, forecast territories, territory opportunities, account view, account opportunities, finance model view, forecast builder)
