@@ -905,8 +905,23 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey }: FinanceCategoryRow
             )}
           </div>
         </TableCell>
-        <TableCell className={`text-right font-medium ${node.totalIarr >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-          {formatCurrency(node.totalIarr)}
+        <TableCell className="text-right text-sm">
+          {formatCurrency(node.closed ?? 0)}
+        </TableCell>
+        <TableCell className="text-right text-sm">
+          {formatCurrency(node.commit ?? 0)}
+        </TableCell>
+        <TableCell className="text-right text-sm">
+          {formatCurrency(node.probable ?? 0)}
+        </TableCell>
+        <TableCell className={`text-right font-semibold text-sm ${(node.totalForecast ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+          {formatCurrency(node.totalForecast ?? 0)}
+        </TableCell>
+        <TableCell className="text-right text-sm text-muted-foreground">
+          —
+        </TableCell>
+        <TableCell className="text-right text-sm text-muted-foreground">
+          —
         </TableCell>
       </TableRow>
       {expanded && hasChildren && node.children.map((child: any) => (
@@ -1061,7 +1076,7 @@ export default function Forecast() {
     return `/api/forecast/finance-model-view?${params.toString()}`;
   }, [activeQuarter, filterQueryString, dealThreshold, dscThreshold]);
 
-  const { data: financeModelData, isLoading: financeModelLoading } = useQuery<Record<string, { totalIarr: number; accountCount: number; nodes: any[] }>>({
+  const { data: financeModelData, isLoading: financeModelLoading } = useQuery<Record<string, { totalForecast: number; accountCount: number; nodes: any[] }>>({
     queryKey: [financeModelUrl],
     enabled: !!activeQuarter && viewMode === "account" && financeSubView === "finance",
   });
@@ -1343,7 +1358,7 @@ export default function Forecast() {
                         {catData?.accountCount ?? 0} accounts
                       </Badge>
                       <span className={`font-bold text-sm ${cat.color}`}>
-                        {formatCurrency(catData?.totalIarr ?? 0)}
+                        {formatCurrency(catData?.totalForecast ?? 0)}
                       </span>
                     </div>
                   </div>
@@ -1357,7 +1372,12 @@ export default function Forecast() {
                         <TableHeader>
                           <TableRow className="bg-muted/30 text-xs">
                             <TableHead className="text-left">Name</TableHead>
-                            <TableHead className="text-right w-[120px]">iARR</TableHead>
+                            <TableHead className="text-right w-[100px]">Closed</TableHead>
+                            <TableHead className="text-right w-[100px]">Commit</TableHead>
+                            <TableHead className="text-right w-[100px]">Probable</TableHead>
+                            <TableHead className="text-right w-[110px] font-semibold">Total Forecast</TableHead>
+                            <TableHead className="text-right w-[90px]">Linearity %</TableHead>
+                            <TableHead className="text-right w-[110px]">Finance Forecast</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>

@@ -833,7 +833,7 @@ export async function registerRoutes(
         accountMap.get(accountKey)!.opps.push({ ...o, _amount: getAmount(o) });
       }
 
-      const categories: Record<string, { accounts: Map<string, { name: string; geo: string; area: string; region: string; totalIarr: number; oppCount: number }> }> = {
+      const categories: Record<string, { accounts: Map<string, { name: string; geo: string; area: string; region: string; closed: number; commit: number; probable: number; totalForecast: number; oppCount: number }> }> = {
         large_deals: { accounts: new Map() },
         flow_deals: { accounts: new Map() },
         large_dsc: { accounts: new Map() },
@@ -841,19 +841,22 @@ export async function registerRoutes(
       };
 
       for (const [accountKey, acctData] of accountMap.entries()) {
-        const closedIarr = acctData.opps
+        const closed = acctData.opps
           .filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed")
           .reduce((s, o) => s + o._amount, 0);
-        const openCommitProbable = acctData.opps
-          .filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit" || o.forecastCategory === "Best Case" || o.forecastCategory === "Probable"))
+        const commit = acctData.opps
+          .filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit"))
           .reduce((s, o) => s + o._amount, 0);
-        const totalIarr = closedIarr + openCommitProbable;
+        const probable = acctData.opps
+          .filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable"))
+          .reduce((s, o) => s + o._amount, 0);
+        const totalForecast = closed + commit + probable;
 
         let category: string;
-        if (totalIarr >= 0) {
-          category = totalIarr >= dealThreshold ? "large_deals" : "flow_deals";
+        if (totalForecast >= 0) {
+          category = totalForecast >= dealThreshold ? "large_deals" : "flow_deals";
         } else {
-          category = Math.abs(totalIarr) >= dscThreshold ? "large_dsc" : "small_dsc";
+          category = Math.abs(totalForecast) >= dscThreshold ? "large_dsc" : "small_dsc";
         }
 
         categories[category].accounts.set(accountKey, {
@@ -861,7 +864,10 @@ export async function registerRoutes(
           geo: acctData.geo,
           area: acctData.area,
           region: acctData.region,
-          totalIarr,
+          closed,
+          commit,
+          probable,
+          totalForecast,
           oppCount: acctData.opps.length,
         });
       }
@@ -882,48 +888,51 @@ export async function registerRoutes(
 
         for (const [geo, geoAreas] of geoMap.entries()) {
           const geoId = `fm-${catKey}-geo-${geo}`;
-          let geoTotal = 0;
+          let geoClosed = 0, geoCommit = 0, geoProbable = 0;
 
           for (const [area, areaRegions] of geoAreas.entries()) {
             const areaId = `fm-${catKey}-area-${geo}-${area}`;
-            let areaTotal = 0;
+            let areaClosed = 0, areaCommit = 0, areaProbable = 0;
 
             for (const [region, regionAccounts] of areaRegions.entries()) {
               const regionId = `fm-${catKey}-region-${geo}-${area}-${region}`;
-              let regionTotal = 0;
+              let regionClosed = 0, regionCommit = 0, regionProbable = 0;
 
               for (const [accountKey, acct] of regionAccounts.entries()) {
-                regionTotal += acct.totalIarr;
+                regionClosed += acct.closed; regionCommit += acct.commit; regionProbable += acct.probable;
                 nodes.push({
                   territoryId: `fm-${catKey}-account-${accountKey}`,
                   name: acct.name,
                   parentTerritoryId: regionId,
                   accountIdLong: accountKey,
-                  totalIarr: acct.totalIarr,
+                  closed: acct.closed,
+                  commit: acct.commit,
+                  probable: acct.probable,
+                  totalForecast: acct.totalForecast,
                   oppCount: acct.oppCount,
                 });
               }
 
-              nodes.push({ territoryId: regionId, name: region, parentTerritoryId: areaId, totalIarr: regionTotal });
-              areaTotal += regionTotal;
+              nodes.push({ territoryId: regionId, name: region, parentTerritoryId: areaId, closed: regionClosed, commit: regionCommit, probable: regionProbable, totalForecast: regionClosed + regionCommit + regionProbable });
+              areaClosed += regionClosed; areaCommit += regionCommit; areaProbable += regionProbable;
             }
 
-            nodes.push({ territoryId: areaId, name: area, parentTerritoryId: geoId, totalIarr: areaTotal });
-            geoTotal += areaTotal;
+            nodes.push({ territoryId: areaId, name: area, parentTerritoryId: geoId, closed: areaClosed, commit: areaCommit, probable: areaProbable, totalForecast: areaClosed + areaCommit + areaProbable });
+            geoClosed += areaClosed; geoCommit += areaCommit; geoProbable += areaProbable;
           }
 
-          nodes.push({ territoryId: geoId, name: geo, parentTerritoryId: null, totalIarr: geoTotal });
+          nodes.push({ territoryId: geoId, name: geo, parentTerritoryId: null, closed: geoClosed, commit: geoCommit, probable: geoProbable, totalForecast: geoClosed + geoCommit + geoProbable });
         }
 
         return nodes;
       };
 
-      const result: Record<string, { totalIarr: number; accountCount: number; nodes: any[] }> = {};
+      const result: Record<string, { totalForecast: number; accountCount: number; nodes: any[] }> = {};
       for (const [catKey, catData] of Object.entries(categories)) {
-        let totalIarr = 0;
-        for (const acct of catData.accounts.values()) totalIarr += acct.totalIarr;
+        let totalForecast = 0;
+        for (const acct of catData.accounts.values()) totalForecast += acct.totalForecast;
         result[catKey] = {
-          totalIarr,
+          totalForecast,
           accountCount: catData.accounts.size,
           nodes: buildHierarchy(catKey, catData.accounts),
         };
