@@ -1372,6 +1372,7 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const tenant = await storage.getTenant(tenantId);
       const threshold = tenant?.rubyAccountThreshold ?? 100000;
+      const topazThreshold = tenant?.topazAccountThreshold ?? 100000;
       const opps = await storage.getOpportunities(tenantId);
       const actionPlans = await storage.getRubyActionPlans(tenantId);
 
@@ -1421,7 +1422,7 @@ export async function registerRoutes(
         .filter(a => a.totalArr >= threshold)
         .sort((a, b) => b.totalArr - a.totalArr);
 
-      const mapAccount = (a: typeof qualifiedAccounts[0], tier: "ruby" | "emerald") => {
+      const mapAccount = (a: typeof qualifiedAccounts[0], tier: "ruby" | "emerald" | "topaz") => {
         const plan = planMap.get(a.ultimateParentIdLong);
         return {
           ultimateParentName: a.ultimateParentName,
@@ -1437,15 +1438,29 @@ export async function registerRoutes(
         };
       };
 
-      const rubyAccounts = qualifiedAccounts
-        .filter(a => a.pipelineSum < 0)
+      const allAccounts = Array.from(accountMap.values());
+
+      const rubyAccounts = allAccounts
+        .filter(a => a.totalArr >= threshold && a.pipelineSum < 0 && Math.abs(a.pipelineSum) >= 0.03 * a.totalArr)
+        .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => mapAccount(a, "ruby"));
 
-      const emeraldAccounts = qualifiedAccounts
-        .filter(a => a.pipelineSum > 0)
+      const emeraldAccounts = allAccounts
+        .filter(a => a.totalArr >= threshold && a.pipelineSum > 0 && Math.abs(a.pipelineSum) >= 0.03 * a.totalArr)
+        .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => mapAccount(a, "emerald"));
 
-      res.json({ threshold, accounts: rubyAccounts, emeraldAccounts });
+      const rubyEmeraldIds = new Set([
+        ...rubyAccounts.map(a => a.ultimateParentIdLong),
+        ...emeraldAccounts.map(a => a.ultimateParentIdLong),
+      ]);
+
+      const topazAccounts = allAccounts
+        .filter(a => a.totalArr >= topazThreshold && !rubyEmeraldIds.has(a.ultimateParentIdLong) && (a.pipelineSum === 0 || Math.abs(a.pipelineSum) < 0.03 * a.totalArr))
+        .sort((a, b) => b.totalArr - a.totalArr)
+        .map(a => mapAccount(a, "topaz"));
+
+      res.json({ threshold, topazThreshold, accounts: rubyAccounts, emeraldAccounts, topazAccounts });
     } catch (err) {
       console.error("Ruby accounts error:", err);
       res.status(500).json({ message: "Failed to load ruby accounts" });

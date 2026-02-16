@@ -117,6 +117,7 @@ export default function Admin() {
   const [riskMedium, setRiskMedium] = useState<string | undefined>(undefined);
   const [riskHigh, setRiskHigh] = useState<string | undefined>(undefined);
   const [rubyThreshold, setRubyThreshold] = useState<string | undefined>(undefined);
+  const [topazThreshold, setTopazThreshold] = useState<string | undefined>(undefined);
   const saveMutation = useMutation({
     mutationFn: async () => {
       const body: Record<string, any> = {};
@@ -126,6 +127,7 @@ export default function Admin() {
       if (riskMedium !== undefined) body.riskThresholdMedium = Number(riskMedium);
       if (riskHigh !== undefined) body.riskThresholdHigh = Number(riskHigh);
       if (rubyThreshold !== undefined) body.rubyAccountThreshold = Number(rubyThreshold);
+      if (topazThreshold !== undefined) body.topazAccountThreshold = Number(topazThreshold);
       await apiRequest("PATCH", "/api/tenant", body);
     },
     onSuccess: () => {
@@ -298,6 +300,24 @@ export default function Admin() {
                       key={tenant?.rubyAccountThreshold}
                       className="w-36"
                       onChange={(e) => setRubyThreshold(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Topaz Account Threshold</Label>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Minimum $ARR to qualify. Pipeline is $0 or less than 3% of $ARR = Topaz (stagnant)</Label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">$</span>
+                    <Input
+                      type="number"
+                      data-testid="input-topaz-threshold"
+                      defaultValue={tenant?.topazAccountThreshold ?? 100000}
+                      key={tenant?.topazAccountThreshold}
+                      className="w-36"
+                      onChange={(e) => setTopazThreshold(e.target.value)}
                     />
                   </div>
                 </div>

@@ -59,7 +59,7 @@ interface AccountEntry {
   actionPlanId: number | null;
   actionPlan: string;
   status: string;
-  tier: "ruby" | "emerald";
+  tier: "ruby" | "emerald" | "topaz";
 }
 
 const STATUS_OPTIONS = [
@@ -156,7 +156,7 @@ export default function RubyAccounts() {
   const [editingRow, setEditingRow] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Record<string, { csm: string; actionPlan: string; status: string }>>({});
   const [savingRow, setSavingRow] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"ruby" | "emerald">("ruby");
+  const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz">("ruby");
   const [selectedQuarter, setSelectedQuarter] = useState<string>("");
 
   const { data: tenant } = useQuery<any>({
@@ -180,7 +180,7 @@ export default function RubyAccounts() {
     ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end }]
     : ["/api/ruby/accounts"];
 
-  const { data, isLoading } = useQuery<{ threshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[] }>({
+  const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[] }>({
     queryKey,
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -244,8 +244,10 @@ export default function RubyAccounts() {
 
   const rubyAccounts = data?.accounts ?? [];
   const emeraldAccounts = data?.emeraldAccounts ?? [];
+  const topazAccounts = data?.topazAccounts ?? [];
   const threshold = data?.threshold ?? 100000;
-  const displayAccounts = activeTab === "ruby" ? rubyAccounts : emeraldAccounts;
+  const topazThreshold = data?.topazThreshold ?? 100000;
+  const displayAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : topazAccounts;
 
   const totalRubyArr = rubyAccounts.reduce((s, a) => s + a.totalArr, 0);
   const totalEmeraldArr = emeraldAccounts.reduce((s, a) => s + a.totalArr, 0);
@@ -269,10 +271,10 @@ export default function RubyAccounts() {
         <div>
           <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground flex items-center gap-2" data-testid="text-ruby-title">
             <Gem className="h-8 w-8 text-rose-500" />
-            Ruby & Emerald Accounts
+            Ruby, Emerald & Topaz Accounts
           </h1>
           <p className="text-muted-foreground">
-            Ruby: $ARR above {formatCurrency(threshold)} &middot; Emerald: positive $ARR below threshold
+            Ruby: negative pipeline &middot; Emerald: positive pipeline &middot; Topaz: stagnant pipeline (&lt;3% of $ARR)
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -295,7 +297,7 @@ export default function RubyAccounts() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
@@ -326,7 +328,20 @@ export default function RubyAccounts() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-amber-100">
-                <DollarSign className="h-5 w-5 text-amber-600" />
+                <CircleDot className="h-5 w-5 text-amber-600" />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Topaz Accounts</p>
+                <p className="text-2xl font-bold" data-testid="text-topaz-count">{topazAccounts.length}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-slate-100">
+                <DollarSign className="h-5 w-5 text-slate-600" />
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Ruby Total $ARR</p>
@@ -369,11 +384,20 @@ export default function RubyAccounts() {
           <Diamond className="h-4 w-4" />
           Emerald ({emeraldAccounts.length})
         </Button>
+        <Button
+          variant={activeTab === "topaz" ? "default" : "outline"}
+          onClick={() => setActiveTab("topaz")}
+          className="gap-2"
+          data-testid="button-tab-topaz"
+        >
+          <CircleDot className="h-4 w-4" />
+          Topaz ({topazAccounts.length})
+        </Button>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>{activeTab === "ruby" ? "Ruby" : "Emerald"} Account Action Plans</CardTitle>
+          <CardTitle>{activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : "Topaz"} Account Action Plans</CardTitle>
           <CardDescription>Click any row to edit the CSM, action plan, or status inline</CardDescription>
         </CardHeader>
         <CardContent>
@@ -384,11 +408,13 @@ export default function RubyAccounts() {
           ) : displayAccounts.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Gem className="h-12 w-12 mx-auto mb-4 opacity-30" />
-              <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : "Emerald"} Accounts</p>
+              <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : "Topaz"} Accounts</p>
               <p className="text-sm">
                 {activeTab === "ruby"
                   ? `No accounts with $ARR >= ${formatCurrency(threshold)} and negative pipeline found.`
-                  : `No accounts with $ARR >= ${formatCurrency(threshold)} and positive pipeline found.`}
+                  : activeTab === "emerald"
+                  ? `No accounts with $ARR >= ${formatCurrency(threshold)} and positive pipeline found.`
+                  : `No accounts with $ARR >= ${formatCurrency(topazThreshold)} and pipeline < 3% of $ARR found.`}
               </p>
             </div>
           ) : (

@@ -18,7 +18,7 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `/app/forecast` - Forecast rollup by territory with quota, closed won, committed/probable/upside pipeline breakdown, math forecast, manual call entry
 - `/app/bridge` - Forecast Bridge: compare any two time periods with waterfall chart and deal-level change tracking
 - `/app/pipeline` - Pipeline inspection with filters and search
-- `/app/ruby` - Ruby Account Management: high-value accounts above configurable $ARR threshold with inline action plans and status tracking
+- `/app/ruby` - Ruby/Emerald/Topaz Account Management: Ruby (negative pipeline), Emerald (positive pipeline), Topaz (stagnant <3% pipeline) with inline action plans and status tracking
 - `/app/deal/:id` - Deal detail with activities, notes, history, risk analysis
 - `/app/alerts` - Alerts & signals with read/unread management
 - `/app/admin` - Admin Center with Permissions, Personas, Data Upload, General Settings, Salesforce tabs
@@ -89,4 +89,4 @@ users, tenants, opportunities, forecast_entries, forecast_territories, forecast_
 - 2026-02-16: Forecast snapshot deletion restricted to admin-only (backend requireAdmin middleware + UI conditional)
 - 2026-02-16: Forecast "Collapse All" button - collapses all expanded territory drill-downs with one click
 - 2026-02-16: My Call formatting - displayed with commas/no decimals, click-to-edit. Child call roll-up summary row shown below parent territories
-- 2026-02-16: Ruby/Emerald accounts - classification based on single ARR threshold from admin: Ruby = account ARR >= threshold AND negative iARR pipeline, Emerald = account ARR >= threshold AND positive iARR pipeline. Accounts below ARR threshold excluded. Pipeline sum shown next to each account. Quarter filter added. Hover tooltip shows account number with copy button (hidden from main UI)
+- 2026-02-16: Ruby/Emerald/Topaz accounts - Ruby = ARR >= threshold AND negative pipeline, Emerald = ARR >= threshold AND positive pipeline, Topaz = ARR >= topaz threshold AND (pipeline == 0 OR |pipeline| < 3% of ARR). Separate admin thresholds for Ruby/Emerald and Topaz. Pipeline sum shown next to each account. Quarter filter added. Hover tooltip shows account number with copy button
