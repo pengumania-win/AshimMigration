@@ -45,6 +45,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
+import AIChatPanel from "@/components/AIChatPanel";
 
 import {
   DndContext, 
@@ -186,7 +187,8 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="flex gap-4 animate-in fade-in slide-in-from-bottom-4 duration-500" style={{ height: "calc(100vh - 120px)" }}>
+      <div className="flex-1 space-y-6 overflow-y-auto pr-2" style={{ flex: "3" }}>
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground">Executive Overview</h1>
@@ -393,6 +395,10 @@ export default function Dashboard() {
              </CardContent>
            </Card>
          ))}
+      </div>
+      </div>
+      <div className="hidden lg:block" style={{ flex: "1", minWidth: "280px", maxWidth: "380px" }}>
+        <AIChatPanel />
       </div>
     </div>
   );

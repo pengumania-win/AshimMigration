@@ -6,6 +6,7 @@ import { promisify } from "util";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { z } from "zod";
+import OpenAI from "openai";
 
 const scryptAsync = promisify(scrypt);
 
@@ -1848,6 +1849,124 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Seed error:", err);
       res.status(500).json({ message: "Seed failed" });
+    }
+  });
+
+  // ---- AI DATA EXPLORER ----
+
+  const aiClient = new OpenAI({
+    apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+    baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+  });
+
+  app.post("/api/ai/chat", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { message, history } = req.body;
+      if (!message) return res.status(400).json({ message: "message is required" });
+
+      const opps = await storage.getOpportunities(tenantId);
+
+      const openOpps = opps.filter(o => isOpen(o.stage));
+      const closedWonOpps = opps.filter(o => isClosedWon(o.stage));
+      const churnOpps = opps.filter(o => isChurn(o.stage));
+
+      const totalPipeline = openOpps.reduce((s, o) => s + (o.iArr ?? 0), 0);
+      const totalClosedWon = closedWonOpps.reduce((s, o) => s + (o.iArr ?? 0), 0);
+      const totalChurn = churnOpps.reduce((s, o) => s + (o.iArr ?? 0), 0);
+      const committed = openOpps.filter(o => o.forecastCategory === "Committed").reduce((s, o) => s + (o.iArr ?? 0), 0);
+      const probable = openOpps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + (o.iArr ?? 0), 0);
+      const upside = openOpps.filter(o => o.forecastCategory === "Upside").reduce((s, o) => s + (o.iArr ?? 0), 0);
+
+      const geoBreakdown: Record<string, number> = {};
+      openOpps.forEach(o => {
+        const geo = o.territoryUltimateGeo || "Unassigned";
+        geoBreakdown[geo] = (geoBreakdown[geo] || 0) + (o.iArr ?? 0);
+      });
+
+      const stageBreakdown: Record<string, number> = {};
+      opps.forEach(o => {
+        stageBreakdown[o.stage] = (stageBreakdown[o.stage] || 0) + 1;
+      });
+
+      const topDeals = [...openOpps].sort((a, b) => (b.iArr ?? 0) - (a.iArr ?? 0)).slice(0, 20);
+      const topDealsText = topDeals.map(d => `- ${d.name} (${d.accountName}): $${(d.iArr ?? 0).toLocaleString()} | ${d.forecastCategory} | ${d.stage} | ${d.territoryUltimateGeo || 'N/A'} > ${d.territoryArea || 'N/A'} > ${d.territoryRegion || 'N/A'}`).join("\n");
+
+      const dataContext = `
+REVENUE DATA SUMMARY (Segment Reporting Quarter iARR converted):
+- Total Opportunities: ${opps.length}
+- Open Pipeline: ${openOpps.length} deals, $${totalPipeline.toLocaleString()}
+- Closed Won: ${closedWonOpps.length} deals, $${totalClosedWon.toLocaleString()}
+- Churn/Lost: ${churnOpps.length} deals, $${totalChurn.toLocaleString()}
+
+FORECAST CATEGORIES (Open Pipeline):
+- Committed: $${committed.toLocaleString()}
+- Probable: $${probable.toLocaleString()}
+- Upside: $${upside.toLocaleString()}
+- Math Forecast (Closed Won + Committed + Probable): $${(totalClosedWon + committed + probable).toLocaleString()}
+
+PIPELINE BY GEOGRAPHY:
+${Object.entries(geoBreakdown).map(([geo, amt]) => `- ${geo}: $${amt.toLocaleString()}`).join("\n")}
+
+STAGE DISTRIBUTION:
+${Object.entries(stageBreakdown).map(([stage, count]) => `- ${stage}: ${count} deals`).join("\n")}
+
+TOP 20 DEALS (by iARR):
+${topDealsText}
+`;
+
+      const systemPrompt = `You are RevPulse AI, an intelligent revenue analytics assistant. You help sales leaders and revenue operations teams understand their pipeline, forecast, and deal data.
+
+You have access to the following real-time data from the user's CRM:
+${dataContext}
+
+Guidelines:
+- Answer questions about pipeline, forecast, deals, accounts, territories, and revenue metrics
+- Use actual numbers from the data provided - never make up data
+- Format currency values clearly (e.g., $1,234,567)
+- Keep responses concise and actionable
+- When asked about specific deals or accounts, search the data provided
+- If you can't answer something from the available data, say so clearly
+- Use Segment Reporting Quarter iARR (converted) for all financial calculations, not Billed ARR`;
+
+      const messages: any[] = [
+        { role: "system", content: systemPrompt },
+      ];
+
+      if (history && Array.isArray(history)) {
+        for (const h of history.slice(-10)) {
+          messages.push({ role: h.role, content: h.content });
+        }
+      }
+      messages.push({ role: "user", content: message });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await aiClient.chat.completions.create({
+        model: "gpt-5.2",
+        messages,
+        stream: true,
+        max_completion_tokens: 2048,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content || "";
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err) {
+      console.error("AI chat error:", err);
+      if (res.headersSent) {
+        res.write(`data: ${JSON.stringify({ error: "AI request failed" })}\n\n`);
+        res.end();
+      } else {
+        res.status(500).json({ message: "AI chat failed" });
+      }
     }
   });
 
