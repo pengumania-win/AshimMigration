@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useRoute, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import {
@@ -263,10 +263,14 @@ function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
 }
 
 export default function AccountDashboard() {
-  const [, params] = useRoute("/app/account/:accountKey");
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const queryClient = useQueryClient();
-  const accountKey = decodeURIComponent((params as any)?.accountKey || "");
+  const accountKey = useMemo(() => {
+    const prefix = "/app/account/";
+    const idx = location.indexOf(prefix);
+    if (idx === -1) return "";
+    return decodeURIComponent(location.slice(idx + prefix.length));
+  }, [location]);
 
   const { data, isLoading } = useQuery<AccountDashboardData>({
     queryKey: ["/api/account-dashboard", accountKey],

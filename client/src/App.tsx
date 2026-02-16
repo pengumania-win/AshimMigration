@@ -54,7 +54,7 @@ function Router() {
                 <Route path="/app/bridge" component={ForecastBridge} />
                 <Route path="/app/builder" component={ForecastBuilder} />
                 <Route path="/app/ruby" component={RubyAccounts} />
-                <Route path="/app/account/:accountKey" component={AccountDashboard} />
+                <Route path="/app/account/*">{() => <AccountDashboard />}</Route>
                 <Route path="/app/my-actions" component={MyActions} />
                 <Route path="/app/admin" component={Admin} />
                 <Route path="/app/admin/risk-rules" component={RiskRules} />
