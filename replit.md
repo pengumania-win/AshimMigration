@@ -89,4 +89,4 @@ users, tenants, opportunities, forecast_entries, forecast_territories, forecast_
 - 2026-02-16: Forecast snapshot deletion restricted to admin-only (backend requireAdmin middleware + UI conditional)
 - 2026-02-16: Forecast "Collapse All" button - collapses all expanded territory drill-downs with one click
 - 2026-02-16: My Call formatting - displayed with commas/no decimals, click-to-edit. Child call roll-up summary row shown below parent territories
-- 2026-02-16: Ruby/Emerald accounts - accounts with positive iARR above threshold = Ruby, below = Emerald. Negative iARR excluded. Pipeline sum shown next to each account. Quarter filter added. Hover tooltip shows account number with copy button (hidden from main UI)
+- 2026-02-16: Ruby/Emerald accounts - classification based on iARR pipeline (sum of iArr on open deals): Ruby = pipeline >= threshold, Emerald = pipeline > 0 and < threshold. Negative/zero pipeline excluded. Pipeline sum shown next to each account. Quarter filter added. Hover tooltip shows account number with copy button (hidden from main UI)

@@ -1418,11 +1418,11 @@ export async function registerRoutes(
       }
 
       const allAccounts = Array.from(accountMap.values())
-        .filter(a => a.totalArr > 0)
-        .sort((a, b) => b.totalArr - a.totalArr);
+        .filter(a => a.pipelineSum > 0)
+        .sort((a, b) => b.pipelineSum - a.pipelineSum);
 
       const rubyAccounts = allAccounts
-        .filter(a => a.totalArr >= threshold)
+        .filter(a => a.pipelineSum >= threshold)
         .map(a => {
           const plan = planMap.get(a.ultimateParentIdLong);
           return {
@@ -1440,7 +1440,7 @@ export async function registerRoutes(
         });
 
       const emeraldAccounts = allAccounts
-        .filter(a => a.totalArr > 0 && a.totalArr < threshold)
+        .filter(a => a.pipelineSum > 0 && a.pipelineSum < threshold)
         .map(a => {
           const plan = planMap.get(a.ultimateParentIdLong);
           return {
