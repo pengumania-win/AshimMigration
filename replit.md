@@ -85,3 +85,4 @@ users, tenants, opportunities, forecast_entries, forecast_territories, forecast_
 - 2026-02-16: Forecast page sortable columns: all column headers clickable for ascending/descending sort with visual indicators, applies at territory and opportunity levels
 - 2026-02-16: New API endpoint GET /api/forecast/territories/:territoryId/opportunities for territory-level opportunity data
 - 2026-02-16: Quarter selector on Forecast tab - generates fiscal quarters from tenant fiscal_year_start, filters opportunities by close_date range, handles Excel serial dates
+- 2026-02-16: Customizable filter bar on Forecast page - 12 filterable columns (territory geo/area/region, stage, forecast category, type, deal types, account/parent names, billing cycle, currency), multi-select dropdowns with search, filter customizer panel, localStorage persistence for visible filter preferences, filters applied to territory aggregation and drill-down
