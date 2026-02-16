@@ -130,10 +130,13 @@ export interface IStorage {
   deleteHistoricalCloseDataByTenant(tenantId: number): Promise<number>;
   getHistoricalQuarterCurve(tenantId: number): Promise<HistoricalQuarterCurve[]>;
   replaceHistoricalQuarterCurve(tenantId: number, curves: InsertHistoricalQuarterCurve[]): Promise<number>;
-  createOpportunitySnapshot(tenantId: number, snapshotName: string): Promise<OpportunitySnapshot>;
+  createOpportunitySnapshot(tenantId: number, snapshotName: string, uploadId?: number): Promise<OpportunitySnapshot>;
   getOpportunitySnapshots(tenantId: number): Promise<OpportunitySnapshot[]>;
   getOpportunitySnapshot(id: number, tenantId: number): Promise<OpportunitySnapshot | undefined>;
   deleteOpportunitySnapshot(id: number, tenantId: number): Promise<void>;
+  activateUpload(uploadId: number, tenantId: number): Promise<void>;
+  deactivateUploadsByType(tenantId: number, dataType: string): Promise<void>;
+  getUploadById(id: number, tenantId: number): Promise<DataUpload | undefined>;
   getAccountArrData(tenantId: number): Promise<AccountArrData[]>;
   bulkInsertAccountArrData(records: InsertAccountArrData[]): Promise<number>;
   deleteAccountArrDataByTenant(tenantId: number): Promise<number>;
@@ -925,13 +928,14 @@ export class DatabaseStorage implements IStorage {
     return result.length;
   }
 
-  async createOpportunitySnapshot(tenantId: number, snapshotName: string): Promise<OpportunitySnapshot> {
+  async createOpportunitySnapshot(tenantId: number, snapshotName: string, uploadId?: number): Promise<OpportunitySnapshot> {
     const currentOpps = await db.select().from(opportunities).where(eq(opportunities.tenantId, tenantId));
     const [snapshot] = await db.insert(opportunitySnapshots).values({
       tenantId,
       snapshotName,
       recordCount: currentOpps.length,
       data: currentOpps,
+      uploadId: uploadId || null,
     }).returning();
     return snapshot;
   }
@@ -958,6 +962,25 @@ export class DatabaseStorage implements IStorage {
     await db.delete(opportunitySnapshots).where(
       and(eq(opportunitySnapshots.id, id), eq(opportunitySnapshots.tenantId, tenantId))
     );
+  }
+
+  async activateUpload(uploadId: number, tenantId: number): Promise<void> {
+    await db.update(dataUploads).set({ isActive: true }).where(
+      and(eq(dataUploads.id, uploadId), eq(dataUploads.tenantId, tenantId))
+    );
+  }
+
+  async deactivateUploadsByType(tenantId: number, dataType: string): Promise<void> {
+    await db.update(dataUploads).set({ isActive: false }).where(
+      and(eq(dataUploads.tenantId, tenantId), eq(dataUploads.dataType, dataType))
+    );
+  }
+
+  async getUploadById(id: number, tenantId: number): Promise<DataUpload | undefined> {
+    const [upload] = await db.select().from(dataUploads).where(
+      and(eq(dataUploads.id, id), eq(dataUploads.tenantId, tenantId))
+    );
+    return upload;
   }
 
   async getAccountArrData(tenantId: number): Promise<AccountArrData[]> {

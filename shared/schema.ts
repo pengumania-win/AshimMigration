@@ -294,6 +294,8 @@ export const dataUploads = pgTable("data_uploads", {
   status: text("status").notNull().default("pending"),
   errorMessage: text("error_message"),
   uploadedBy: integer("uploaded_by"),
+  isActive: boolean("is_active").notNull().default(false),
+  snapshotId: integer("snapshot_id"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -548,6 +550,7 @@ export const opportunitySnapshots = pgTable("opportunity_snapshots", {
   snapshotDate: timestamp("snapshot_date").defaultNow(),
   recordCount: integer("record_count").notNull().default(0),
   data: jsonb("data").notNull(),
+  uploadId: integer("upload_id"),
 });
 
 export const insertOpportunitySnapshotSchema = createInsertSchema(opportunitySnapshots).omit({ id: true });
