@@ -14,7 +14,7 @@ declare module "http" {
 
 app.use(
   express.json({
-    limit: "50mb",
+    limit: "200mb",
     verify: (req, _res, buf) => {
       req.rawBody = buf;
     },
