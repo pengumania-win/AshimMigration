@@ -148,8 +148,8 @@ interface BuilderData {
 }
 
 const COL = {
-  label: "w-[280px] min-w-[280px]",
-  num: "w-[140px] min-w-[140px]",
+  label: "w-[220px] min-w-[220px]",
+  num: "w-[110px] min-w-[110px]",
 };
 
 export default function ForecastBuilder() {
@@ -167,11 +167,14 @@ export default function ForecastBuilder() {
   const [localConversionRate, setLocalConversionRate] = useState(50);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const [viewMode, setViewMode] = useState<"deal_type" | "to_go">("deal_type");
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     ld: true, flow: true, dsc: true,
     ld_closed: false, ld_togo: false,
     flow_closed: false, flow_togo: false,
     dsc_closed: false, dsc_togo: false,
+    togo_closed: false, togo_ld: false, togo_flow: false, togo_dsc: false,
   });
 
   const [geoFilter, setGeoFilter] = useState<string[]>([]);
@@ -304,6 +307,7 @@ export default function ForecastBuilder() {
       ld_closed: false, ld_togo: false,
       flow_closed: false, flow_togo: false,
       dsc_closed: false, dsc_togo: false,
+      togo_closed: false, togo_ld: false, togo_flow: false, togo_dsc: false,
     });
   };
 
@@ -704,13 +708,30 @@ export default function ForecastBuilder() {
   );
 
   return (
-    <div className="space-y-4" data-testid="page-forecast-builder">
+    <div className="flex gap-4" data-testid="page-forecast-builder">
+      <div className="w-3/4 space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
           <p className="text-muted-foreground text-sm mt-0.5">Build your intelligent forecast with methodology and adjustments</p>
         </div>
         <div className="flex items-center gap-2">
+          <div className="bg-muted rounded-lg p-0.5 flex" data-testid="toggle-view-mode">
+            <button
+              className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "deal_type" ? "bg-background shadow-sm" : ""}`}
+              onClick={() => setViewMode("deal_type")}
+              data-testid="btn-view-deal-type"
+            >
+              Deal Type
+            </button>
+            <button
+              className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "to_go" ? "bg-background shadow-sm" : ""}`}
+              onClick={() => setViewMode("to_go")}
+              data-testid="btn-view-to-go"
+            >
+              To Go
+            </button>
+          </div>
           <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
             <SelectTrigger className="w-56 h-9" data-testid="select-quarter">
               <SelectValue />
@@ -785,7 +806,8 @@ export default function ForecastBuilder() {
                   </tr>
                 </thead>
                 <tbody>
-                  {/* ── Large Deals ── */}
+                  {viewMode === "deal_type" ? (
+                  <>
                   <tr
                     className="border-b border-border/50 bg-green-500/[0.04] cursor-pointer hover:bg-green-500/[0.08] transition-colors"
                     onClick={() => toggle("ld")}
@@ -1047,7 +1069,6 @@ export default function ForecastBuilder() {
                     </>
                   )}
 
-                  {/* ── Grand Total ── */}
                   <tr className="bg-foreground/[0.05] border-t-2 border-foreground/20" data-testid="row-grand-total">
                     <td className="py-3 px-3">
                       <span className="font-extrabold text-base">Grand Total</span>
@@ -1057,6 +1078,169 @@ export default function ForecastBuilder() {
                     <td className="py-3 px-3 text-right tabular-nums font-bold text-muted-foreground">—</td>
                     <td className="py-3 px-3 text-right tabular-nums font-black text-lg">{fmtComma(grandTotal)}</td>
                   </tr>
+                  </>
+                  ) : (
+                  <>
+                  <tr
+                    className="border-b border-border/50 bg-emerald-500/[0.04] cursor-pointer hover:bg-emerald-500/[0.08] transition-colors"
+                    onClick={() => toggle("togo_closed")}
+                    data-testid="row-togo-closed"
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2">
+                        {expanded.togo_closed ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                        <span className="font-bold">Closed</span>
+                        <Badge variant="secondary" className="text-[10px] tabular-nums">
+                          {(builderData.largeDeals.accounts.filter(a => a.closed !== 0).length) + (builderData.flow.accounts.filter(a => a.closed !== 0).length) + (builderData.largeDsc.accounts.filter(a => a.closed !== 0).length)}
+                        </Badge>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(grandClosed)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(grandClosed)}</td>
+                  </tr>
+                  {expanded.togo_closed && (
+                    <>
+                      <AccountSortHeaders cat="large_deals" />
+                      <AccountRows
+                        accounts={[
+                          ...builderData.largeDeals.accounts.filter(a => a.closed !== 0),
+                          ...builderData.flow.accounts.filter(a => a.closed !== 0),
+                          ...builderData.largeDsc.accounts.filter(a => a.closed !== 0),
+                        ]}
+                        cat="large_deals"
+                        showHandicap={false}
+                      />
+                    </>
+                  )}
+
+                  <tr
+                    className="border-b border-border/50 bg-green-500/[0.04] cursor-pointer hover:bg-green-500/[0.08] transition-colors"
+                    onClick={() => toggle("togo_ld")}
+                    data-testid="row-togo-ld"
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2">
+                        {expanded.togo_ld ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                        <TrendingUp className="size-4 text-green-600" />
+                        <span className="font-bold">Large Deals</span>
+                        <Badge variant="secondary" className="text-[10px] tabular-nums">
+                          {builderData.largeDeals.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0).length}
+                        </Badge>
+                        {builderData.largeDeals.accounts.some(a => a.isFlagged) && (
+                          <AlertTriangle className="size-3 text-amber-500" />
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(ldToGo)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-muted-foreground">
+                      {builderData.largeDeals.handicapTotal !== 0 ? fmtComma(builderData.largeDeals.handicapTotal) : "—"}
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(ldToGo)}</td>
+                  </tr>
+                  {expanded.togo_ld && (
+                    <>
+                      <AccountSortHeaders cat="large_deals" />
+                      <AccountRows accounts={builderData.largeDeals.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_deals" />
+                    </>
+                  )}
+
+                  <tr
+                    className="border-b border-border/50 bg-blue-500/[0.04] cursor-pointer hover:bg-blue-500/[0.08] transition-colors"
+                    onClick={() => toggle("togo_flow")}
+                    data-testid="row-togo-flow"
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2">
+                        {expanded.togo_flow ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                        <CircleDot className="size-4 text-blue-500" />
+                        <span className="font-bold">Flow Business</span>
+                        <Badge variant="secondary" className="text-[10px] tabular-nums">{builderData.flow.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0).length}</Badge>
+                        <span className="text-xs text-muted-foreground">
+                          Conv:
+                          {editingConvRate ? (
+                            <span className="inline-flex items-center gap-1 ml-1" onClick={e => e.stopPropagation()}>
+                              <Input
+                                type="text"
+                                className="h-5 w-12 text-xs text-right tabular-nums inline"
+                                value={convRateInput}
+                                onChange={e => setConvRateInput(e.target.value)}
+                                onKeyDown={e => { if (e.key === "Enter") saveConvRate(); if (e.key === "Escape") setEditingConvRate(false); }}
+                                autoFocus
+                                data-testid="input-conv-rate-togo"
+                              />
+                              <span>%</span>
+                            </span>
+                          ) : (
+                            <span
+                              className="ml-1 cursor-pointer hover:underline font-semibold"
+                              onClick={e => { e.stopPropagation(); setConvRateInput(String(localConversionRate)); setEditingConvRate(true); }}
+                              data-testid="text-conv-rate-togo"
+                            >
+                              {localConversionRate}%
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">{localConversionRate}%</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowToGo)}</td>
+                  </tr>
+                  {expanded.togo_flow && (
+                    <>
+                      <FlowSortHeaders />
+                      <FlowAccountRows accounts={builderData.flow.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} />
+                      <FlowBucketRows buckets={builderData.flow.buckets ?? []} />
+                    </>
+                  )}
+
+                  <tr
+                    className="border-b border-border/50 bg-red-500/[0.04] cursor-pointer hover:bg-red-500/[0.08] transition-colors"
+                    onClick={() => toggle("togo_dsc")}
+                    data-testid="row-togo-dsc"
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2">
+                        {expanded.togo_dsc ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                        <TrendingDown className="size-4 text-red-500" />
+                        <span className="font-bold">Large DSC</span>
+                        <Badge variant="secondary" className="text-[10px] tabular-nums">
+                          {builderData.largeDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0).length}
+                        </Badge>
+                        {builderData.largeDsc.accounts.some(a => a.isFlagged) && (
+                          <AlertTriangle className="size-3 text-amber-500" />
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(dscToGo)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-muted-foreground">
+                      {builderData.largeDsc.handicapTotal !== 0 ? fmtComma(builderData.largeDsc.handicapTotal) : "—"}
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(dscToGo)}</td>
+                  </tr>
+                  {expanded.togo_dsc && (
+                    <>
+                      <AccountSortHeaders cat="large_dsc" />
+                      <AccountRows accounts={builderData.largeDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_dsc" />
+                    </>
+                  )}
+
+                  <tr className="bg-foreground/[0.05] border-t-2 border-foreground/20" data-testid="row-togo-grand-total">
+                    <td className="py-3 px-3">
+                      <span className="font-extrabold text-base">Grand Total</span>
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandClosed)}</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandToGo)}</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-bold text-muted-foreground">—</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-black text-lg">{fmtComma(grandTotal)}</td>
+                  </tr>
+                  </>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -1113,6 +1297,15 @@ export default function ForecastBuilder() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </div>
+      <div className="w-1/4">
+        <Card className="border-border/60 bg-muted/30" data-testid="panel-workspace">
+          <CardContent className="pt-6">
+            <h3 className="font-semibold text-sm">Workspace</h3>
+            <p className="text-xs text-muted-foreground mt-1">Coming soon</p>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
