@@ -60,15 +60,11 @@ function getAmountWithBillingSegments(o: any, bsMap: BillingSegmentIarrMap | nul
   if (bsMap && bsMap.size > 0 && bsMap.has(o.opportunityId)) {
     return bsMap.get(o.opportunityId)!;
   }
-  if (o.reportingQuarterIarr != null && o.reportingQuarterIarr !== 0) return o.reportingQuarterIarr;
-  if (o.segmentReportingQuarterIarrConverted != null && o.segmentReportingQuarterIarrConverted !== 0) return o.segmentReportingQuarterIarrConverted;
-  return 0;
+  return o.segmentReportingQuarterIarrConverted ?? 0;
 }
 
 function getOppIarr(o: any): number {
-  if (o.reportingQuarterIarr != null && o.reportingQuarterIarr !== 0) return o.reportingQuarterIarr;
-  if (o.segmentReportingQuarterIarrConverted != null && o.segmentReportingQuarterIarrConverted !== 0) return o.segmentReportingQuarterIarrConverted;
-  return 0;
+  return o.segmentReportingQuarterIarrConverted ?? 0;
 }
 
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
@@ -126,7 +122,7 @@ const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Deal SubType": "dealSubType",
   "Forecast Category": "forecastCategory",
   "Segment Reporting Quarter iARR (converted) Currency": "iArrCurrency",
-  "Segment Reporting Quarter iARR (converted)": "iArr",
+  "Segment Reporting Quarter iARR (converted)": "segmentReportingQuarterIarrConverted",
   "Billed ARR (converted) Currency": "billedArrCurrency",
   "Billed ARR (converted)": "billedArr",
   "Total Amount (converted) Currency": "totalAmountCurrency",
