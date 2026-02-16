@@ -310,14 +310,19 @@ export class DatabaseStorage implements IStorage {
 
   async bulkUpsertOpportunities(opps: InsertOpportunity[]): Promise<number> {
     if (opps.length === 0) return 0;
-    const BATCH_SIZE = 200;
+    const BATCH_SIZE = 100;
+    const MAX_RETRIES = 3;
+    const PAUSE_MS = 200;
     let total = 0;
     for (let i = 0; i < opps.length; i += BATCH_SIZE) {
       const batch = opps.slice(i, i + BATCH_SIZE);
-      await db.insert(opportunities).values(batch)
-        .onConflictDoUpdate({
-          target: [opportunities.tenantId, opportunities.opportunityId],
-          set: {
+      let retries = 0;
+      while (true) {
+        try {
+          await db.insert(opportunities).values(batch)
+            .onConflictDoUpdate({
+              target: [opportunities.tenantId, opportunities.opportunityId],
+              set: {
             name: sql`excluded.name`,
             accountIdLong: sql`excluded.account_id_long`,
             accountName: sql`excluded.account_name`,
@@ -472,7 +477,21 @@ export class DatabaseStorage implements IStorage {
             mustWin: sql`excluded.must_win`,
           },
         });
+          break;
+        } catch (err: any) {
+          const isRecovery = err?.code === '57P03' || err?.message?.includes('recovery mode');
+          if (isRecovery && retries < MAX_RETRIES) {
+            retries++;
+            const waitMs = PAUSE_MS * Math.pow(2, retries);
+            console.log(`[upload] DB in recovery mode, retry ${retries}/${MAX_RETRIES} after ${waitMs}ms (batch ${Math.floor(i/BATCH_SIZE)+1})`);
+            await new Promise(r => setTimeout(r, waitMs));
+            continue;
+          }
+          throw err;
+        }
+      }
       total += batch.length;
+      if (PAUSE_MS > 0) await new Promise(r => setTimeout(r, PAUSE_MS));
     }
     return total;
   }
