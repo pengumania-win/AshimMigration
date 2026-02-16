@@ -281,7 +281,7 @@ const FilterCustomizer = ({ allColumns, visibleFilters, onToggle }: FilterCustom
   );
 };
 
-type SortField = "name" | "ownerName" | "quota" | "closedWon" | "committed" | "probable" | "upside" | "totalPipeline" | "mathForecast" | "variance";
+type SortField = "name" | "ownerName" | "quota" | "closedWonBooked" | "cwp" | "committed" | "probable" | "upside" | "discovery" | "totalPipeline" | "mathForecast" | "variance";
 type SortDir = "asc" | "desc";
 
 function buildTree(items: any[]): any[] {
@@ -328,6 +328,7 @@ const forecastCategoryColors: Record<string, string> = {
   "Probable": "bg-violet-100 text-violet-800",
   "Pipeline": "bg-amber-100 text-amber-800",
   "Upside": "bg-amber-100 text-amber-800",
+  "Discovery": "bg-cyan-100 text-cyan-800",
   "Omitted": "bg-gray-100 text-gray-600",
 };
 
@@ -353,24 +354,27 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
     queryKey: [queryUrl],
   });
 
-  const isClosed = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
+  const isClosedStage = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
+  const isClosedWonStage = (o: any) => o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending";
 
   const getOppSortVal = useCallback((o: any, field: SortField): any => {
     switch (field) {
       case "name": return (o.name || "").toLowerCase();
       case "ownerName": return (o.ownerName || "").toLowerCase();
       case "quota": return o.forecastCategory || "";
-      case "closedWon": return isClosed(o) ? o.amount : 0;
-      case "committed": return !isClosed(o) && o.forecastCategory === "Commit" ? o.amount : 0;
-      case "probable": return !isClosed(o) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") ? o.amount : 0;
-      case "upside": return !isClosed(o) && o.forecastCategory === "Pipeline" ? o.amount : 0;
+      case "closedWonBooked": return (o.stage === "Closed Won Booked" || (!isClosedWonStage(o) && o.forecastCategory === "Closed")) ? o.amount : 0;
+      case "cwp": return o.stage === "Closed Won Pending" ? o.amount : 0;
+      case "committed": return !isClosedStage(o) && o.forecastCategory === "Commit" ? o.amount : 0;
+      case "probable": return !isClosedStage(o) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") ? o.amount : 0;
+      case "upside": return !isClosedStage(o) && (o.forecastCategory === "Upside" || o.forecastCategory === "Pipeline") ? o.amount : 0;
+      case "discovery": return !isClosedStage(o) && o.forecastCategory === "Discovery" ? o.amount : 0;
       case "totalPipeline": {
-        if (isClosed(o)) return 0;
+        if (isClosedStage(o)) return 0;
         const cat = o.forecastCategory;
-        return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Pipeline") ? o.amount : 0;
+        return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Upside" || cat === "Pipeline" || cat === "Discovery") ? o.amount : 0;
       }
       case "mathForecast": {
-        if (isClosed(o)) return o.amount;
+        if (isClosedStage(o)) return o.amount;
         const cat = o.forecastCategory;
         return (cat === "Commit" || cat === "Best Case" || cat === "Probable") ? o.amount : 0;
       }
@@ -392,7 +396,7 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
   if (isLoading) {
     return (
       <TableRow>
-        <TableCell colSpan={11}>
+        <TableCell colSpan={13}>
           <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2 py-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span className="text-sm">Loading opportunities...</span>
@@ -405,7 +409,7 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
   if (sorted.length === 0) {
     return (
       <TableRow>
-        <TableCell colSpan={11}>
+        <TableCell colSpan={13}>
           <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="py-2 text-sm text-muted-foreground italic">
             No opportunities in this territory
           </div>
@@ -414,17 +418,18 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
     );
   }
 
-  const isClosedOpp = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
-
   return (
     <>
       {sorted.map((opp) => {
-        const closedWon = isClosedOpp(opp) ? opp.amount : 0;
-        const commit = !isClosedOpp(opp) && opp.forecastCategory === "Commit" ? opp.amount : 0;
-        const bestCase = !isClosedOpp(opp) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable") ? opp.amount : 0;
-        const pipeline = !isClosedOpp(opp) && opp.forecastCategory === "Pipeline" ? opp.amount : 0;
-        const totalPipeline = commit + bestCase + pipeline;
-        const mathForecast = closedWon + commit + bestCase;
+        const cwbAmt = (opp.stage === "Closed Won Booked" || (!isClosedWonStage(opp) && opp.forecastCategory === "Closed")) ? opp.amount : 0;
+        const cwpAmt = opp.stage === "Closed Won Pending" ? opp.amount : 0;
+        const closedWon = cwbAmt + cwpAmt;
+        const commit = !isClosedStage(opp) && opp.forecastCategory === "Commit" ? opp.amount : 0;
+        const probable = !isClosedStage(opp) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable") ? opp.amount : 0;
+        const upsideAmt = !isClosedStage(opp) && (opp.forecastCategory === "Upside" || opp.forecastCategory === "Pipeline") ? opp.amount : 0;
+        const discoveryAmt = !isClosedStage(opp) && opp.forecastCategory === "Discovery" ? opp.amount : 0;
+        const totalPipeline = commit + probable + upsideAmt + discoveryAmt;
+        const mathForecast = closedWon + commit + probable;
 
         return (
           <TableRow 
@@ -453,16 +458,22 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
               </Badge>
             </TableCell>
             <TableCell className="text-right font-medium text-emerald-600">
-              {closedWon !== 0 ? formatCurrency(closedWon) : "-"}
+              {cwbAmt !== 0 ? formatCurrency(cwbAmt) : "-"}
+            </TableCell>
+            <TableCell className="text-right font-medium text-emerald-500">
+              {cwpAmt !== 0 ? formatCurrency(cwpAmt) : "-"}
             </TableCell>
             <TableCell className="text-right">
               {commit !== 0 ? formatCurrency(commit) : "-"}
             </TableCell>
             <TableCell className="text-right">
-              {bestCase !== 0 ? formatCurrency(bestCase) : "-"}
+              {probable !== 0 ? formatCurrency(probable) : "-"}
             </TableCell>
             <TableCell className="text-right">
-              {pipeline !== 0 ? formatCurrency(pipeline) : "-"}
+              {upsideAmt !== 0 ? formatCurrency(upsideAmt) : "-"}
+            </TableCell>
+            <TableCell className="text-right">
+              {discoveryAmt !== 0 ? formatCurrency(discoveryAmt) : "-"}
             </TableCell>
             <TableCell className="text-right font-medium">
               {totalPipeline !== 0 ? formatCurrency(totalPipeline) : "-"}
@@ -496,24 +507,27 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
     queryKey: [queryUrl],
   });
 
-  const isClosed = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
+  const isClosedStage2 = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
+  const isClosedWonStage2 = (o: any) => o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending";
 
   const getOppSortVal = useCallback((o: any, field: SortField): any => {
     switch (field) {
       case "name": return (o.name || "").toLowerCase();
       case "ownerName": return (o.ownerName || "").toLowerCase();
       case "quota": return o.forecastCategory || "";
-      case "closedWon": return isClosed(o) ? o.amount : 0;
-      case "committed": return !isClosed(o) && o.forecastCategory === "Commit" ? o.amount : 0;
-      case "probable": return !isClosed(o) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") ? o.amount : 0;
-      case "upside": return !isClosed(o) && o.forecastCategory === "Pipeline" ? o.amount : 0;
+      case "closedWonBooked": return (o.stage === "Closed Won Booked" || (!isClosedWonStage2(o) && o.forecastCategory === "Closed")) ? o.amount : 0;
+      case "cwp": return o.stage === "Closed Won Pending" ? o.amount : 0;
+      case "committed": return !isClosedStage2(o) && o.forecastCategory === "Commit" ? o.amount : 0;
+      case "probable": return !isClosedStage2(o) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") ? o.amount : 0;
+      case "upside": return !isClosedStage2(o) && (o.forecastCategory === "Upside" || o.forecastCategory === "Pipeline") ? o.amount : 0;
+      case "discovery": return !isClosedStage2(o) && o.forecastCategory === "Discovery" ? o.amount : 0;
       case "totalPipeline": {
-        if (isClosed(o)) return 0;
+        if (isClosedStage2(o)) return 0;
         const cat = o.forecastCategory;
-        return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Pipeline") ? o.amount : 0;
+        return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Upside" || cat === "Pipeline" || cat === "Discovery") ? o.amount : 0;
       }
       case "mathForecast": {
-        if (isClosed(o)) return o.amount;
+        if (isClosedStage2(o)) return o.amount;
         const cat = o.forecastCategory;
         return (cat === "Commit" || cat === "Best Case" || cat === "Probable") ? o.amount : 0;
       }
@@ -535,7 +549,7 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
   if (isLoading) {
     return (
       <TableRow>
-        <TableCell colSpan={11}>
+        <TableCell colSpan={13}>
           <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2 py-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span className="text-sm">Loading opportunities...</span>
@@ -548,7 +562,7 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
   if (sorted.length === 0) {
     return (
       <TableRow>
-        <TableCell colSpan={11}>
+        <TableCell colSpan={13}>
           <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="py-2 text-sm text-muted-foreground italic">
             No opportunities for this account
           </div>
@@ -557,17 +571,18 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
     );
   }
 
-  const isClosedOpp = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
-
   return (
     <>
       {sorted.map((opp) => {
-        const closedWon = isClosedOpp(opp) ? opp.amount : 0;
-        const commit = !isClosedOpp(opp) && opp.forecastCategory === "Commit" ? opp.amount : 0;
-        const bestCase = !isClosedOpp(opp) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable") ? opp.amount : 0;
-        const pipeline = !isClosedOpp(opp) && opp.forecastCategory === "Pipeline" ? opp.amount : 0;
-        const totalPipeline = commit + bestCase + pipeline;
-        const mathForecast = closedWon + commit + bestCase;
+        const cwbAmt = (opp.stage === "Closed Won Booked" || (!isClosedWonStage2(opp) && opp.forecastCategory === "Closed")) ? opp.amount : 0;
+        const cwpAmt = opp.stage === "Closed Won Pending" ? opp.amount : 0;
+        const closedWon = cwbAmt + cwpAmt;
+        const commit = !isClosedStage2(opp) && opp.forecastCategory === "Commit" ? opp.amount : 0;
+        const probable = !isClosedStage2(opp) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable") ? opp.amount : 0;
+        const upsideAmt = !isClosedStage2(opp) && (opp.forecastCategory === "Upside" || opp.forecastCategory === "Pipeline") ? opp.amount : 0;
+        const discoveryAmt = !isClosedStage2(opp) && opp.forecastCategory === "Discovery" ? opp.amount : 0;
+        const totalPipeline = commit + probable + upsideAmt + discoveryAmt;
+        const mathForecast = closedWon + commit + probable;
 
         return (
           <TableRow 
@@ -596,16 +611,22 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
               </Badge>
             </TableCell>
             <TableCell className="text-right font-medium text-emerald-600">
-              {closedWon !== 0 ? formatCurrency(closedWon) : "-"}
+              {cwbAmt !== 0 ? formatCurrency(cwbAmt) : "-"}
+            </TableCell>
+            <TableCell className="text-right font-medium text-emerald-500">
+              {cwpAmt !== 0 ? formatCurrency(cwpAmt) : "-"}
             </TableCell>
             <TableCell className="text-right">
               {commit !== 0 ? formatCurrency(commit) : "-"}
             </TableCell>
             <TableCell className="text-right">
-              {bestCase !== 0 ? formatCurrency(bestCase) : "-"}
+              {probable !== 0 ? formatCurrency(probable) : "-"}
             </TableCell>
             <TableCell className="text-right">
-              {pipeline !== 0 ? formatCurrency(pipeline) : "-"}
+              {upsideAmt !== 0 ? formatCurrency(upsideAmt) : "-"}
+            </TableCell>
+            <TableCell className="text-right">
+              {discoveryAmt !== 0 ? formatCurrency(discoveryAmt) : "-"}
             </TableCell>
             <TableCell className="text-right font-medium">
               {totalPipeline !== 0 ? formatCurrency(totalPipeline) : "-"}
@@ -755,8 +776,12 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           {formatCurrency(item.quota)}
         </TableCell>
 
-        <TableCell className="text-right font-medium text-emerald-600" data-testid={`text-closedwon-${item.territoryId}`}>
-          {formatCurrency(item.closedWon)}
+        <TableCell className="text-right font-medium text-emerald-600" data-testid={`text-closedwonbooked-${item.territoryId}`}>
+          {formatCurrency(item.closedWonBooked ?? 0)}
+        </TableCell>
+
+        <TableCell className="text-right font-medium text-emerald-500" data-testid={`text-cwp-${item.territoryId}`}>
+          {formatCurrency(item.cwp ?? 0)}
         </TableCell>
 
         <TableCell className="text-right" data-testid={`text-committed-${item.territoryId}`}>
@@ -769,6 +794,10 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
 
         <TableCell className="text-right" data-testid={`text-upside-${item.territoryId}`}>
           {formatCurrency(item.upside)}
+        </TableCell>
+
+        <TableCell className="text-right" data-testid={`text-discovery-${item.territoryId}`}>
+          {formatCurrency(item.discovery ?? 0)}
         </TableCell>
 
         <TableCell className="text-right font-semibold" data-testid={`text-pipeline-${item.territoryId}`}>
@@ -830,7 +859,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
               <span>Roll-up of calls below</span>
             </div>
           </TableCell>
-          <TableCell colSpan={8}></TableCell>
+          <TableCell colSpan={10}></TableCell>
           <TableCell className="text-right p-2">
             <div className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 text-xs text-muted-foreground tabular-nums">
               {formatCallValue(childCallTotal)}
@@ -1228,7 +1257,7 @@ export default function Forecast() {
     enabled: !!activeQuarter,
   });
 
-  const [sortField, setSortField] = useState<SortField>("closedWon");
+  const [sortField, setSortField] = useState<SortField>("closedWonBooked");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
 
   const handleSort = useCallback((field: SortField) => {
@@ -1680,11 +1709,13 @@ export default function Forecast() {
                 <SortableHeader field="name" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[220px] text-left" />
                 <SortableHeader field="ownerName" label="Manager" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
                 <SortableHeader field="quota" label="Quota" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-                <SortableHeader field="closedWon" label="Closed Won" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-700" />
+                <SortableHeader field="closedWonBooked" label="Closed Won" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-700" />
+                <SortableHeader field="cwp" label="CWP" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-600" />
                 <SortableHeader field="committed" label="Commit" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-                <SortableHeader field="probable" label="Best Case" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-                <SortableHeader field="upside" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-                <SortableHeader field="totalPipeline" label="Total Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-semibold" />
+                <SortableHeader field="probable" label="Probable" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="upside" label="Upside" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="discovery" label="Discovery" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="totalPipeline" label="Total Open Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-semibold" />
                 <SortableHeader field="mathForecast" label="Math Forecast" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-bold text-primary" />
                 <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>
                 <SortableHeader field="variance" label="Variance" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
