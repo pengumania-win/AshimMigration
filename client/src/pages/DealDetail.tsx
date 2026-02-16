@@ -90,8 +90,8 @@ export default function DealDetail() {
         <div className="flex-1">
           <div className="flex items-center gap-2 text-muted-foreground text-sm">
             <Building2 className="h-3 w-3" />
-            {deal.customerName}
-            <span className="text-xs">({deal.customerNumber})</span>
+            {deal.accountName}
+            <span className="text-xs">({deal.accountIdLong})</span>
           </div>
           <h1 className="text-2xl font-bold font-heading tracking-tight" data-testid="text-deal-name">{deal.name}</h1>
           <span className="text-xs font-mono text-muted-foreground" data-testid="text-deal-oppid">{deal.opportunityId}</span>
@@ -114,33 +114,33 @@ export default function DealDetail() {
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="p-4 pb-2 space-y-0">
-             <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Status</CardTitle>
+             <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Stage</CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
              <Badge 
-               variant={deal.status === "closed" ? "default" : "outline"}
-               className={deal.status === "closed" ? "bg-emerald-100 text-emerald-800" : ""}
+               variant={deal.stage?.startsWith("Closed Won") ? "default" : deal.stage === "Closed Lost" || deal.stage === "Closed Merged" ? "destructive" : "outline"}
+               className={deal.stage?.startsWith("Closed Won") ? "bg-emerald-100 text-emerald-800" : ""}
                data-testid="badge-deal-status"
              >
-               {deal.status === "closed" ? "Closed Won" : "Open"}
+               {deal.stage}
              </Badge>
           </CardContent>
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="p-4 pb-2 space-y-0">
-             <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Forecast Tag</CardTitle>
+             <CardTitle className="text-xs font-medium text-muted-foreground uppercase">Forecast Category</CardTitle>
           </CardHeader>
           <CardContent className="p-4 pt-0">
              <Badge 
                variant="outline"
                className={
-                 deal.forecastTag === "committed" ? "bg-blue-50 text-blue-700 border-blue-200" :
-                 deal.forecastTag === "probable" ? "bg-amber-50 text-amber-700 border-amber-200" :
+                 deal.forecastCategory === "Commit" ? "bg-blue-50 text-blue-700 border-blue-200" :
+                 deal.forecastCategory === "Best Case" ? "bg-amber-50 text-amber-700 border-amber-200" :
                  "bg-slate-50 text-slate-600 border-slate-200"
                }
                data-testid="badge-deal-tag"
              >
-               {deal.forecastTag}
+               {deal.forecastCategory}
              </Badge>
           </CardContent>
         </Card>
@@ -309,15 +309,13 @@ export default function DealDetail() {
 
            <Card className="shadow-sm">
              <CardHeader className="pb-2">
-               <CardTitle className="text-sm uppercase text-muted-foreground">Owner</CardTitle>
+               <CardTitle className="text-sm uppercase text-muted-foreground">Territory</CardTitle>
              </CardHeader>
-             <CardContent className="flex items-center gap-3">
-                <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
-                    {deal.ownerName.split(' ').map((n: string) => n[0]).join('')}
-                </div>
-                <div>
-                  <div className="font-medium">{deal.ownerName}</div>
-                  <div className="text-xs text-muted-foreground">Account Executive</div>
+             <CardContent>
+                <div className="space-y-1">
+                  <div className="font-medium text-sm">{deal.territoryRegion || "Unassigned"}</div>
+                  <div className="text-xs text-muted-foreground">{deal.territoryArea || ""}</div>
+                  <div className="text-xs text-muted-foreground">{deal.territoryUltimateGeo || ""}</div>
                 </div>
              </CardContent>
            </Card>

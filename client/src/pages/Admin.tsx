@@ -951,11 +951,11 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
 
   const csvTemplates: Record<string, { headers: string[]; rows: string[][] }> = {
     opportunities: {
-      headers: ["opportunityId", "name", "customerName", "customerNumber", "status", "iArr", "forecastTag", "ownerName", "territoryId", "closeDate", "riskScore"],
+      headers: ["opportunityIdLong", "opportunityName", "accountName", "accountIdLong", "stage", "iArr", "forecastCategory", "ultimateGeo", "area", "region", "closeDate", "riskScore"],
       rows: [
-        ["OPP-100", "Acme Corp - Enterprise Expansion", "Acme Corp", "CUST-100", "open", "50000", "committed", "Sarah Jenkins", "rep-1", "2026-06-30", "25"],
-        ["OPP-101", "Globex - Platform Renewal", "Globex Inc", "CUST-101", "open", "75000", "probable", "Mike Torres", "rep-2", "2026-07-15", "40"],
-        ["OPP-102", "Initech - Cloud Migration", "Initech", "CUST-102", "closed", "120000", "committed", "Sarah Jenkins", "rep-1", "2026-03-01", "0"],
+        ["OPP-100", "Acme Corp - Enterprise Expansion", "Acme Corp", "ACC-100", "Qualify", "50000", "Commit", "Americas", "North America", "US East", "2026-06-30", "25"],
+        ["OPP-101", "Globex - Platform Renewal", "Globex Inc", "ACC-101", "Propose", "75000", "Best Case", "Americas", "North America", "US West", "2026-07-15", "40"],
+        ["OPP-102", "Initech - Cloud Migration", "Initech", "ACC-102", "Closed Won Booked", "120000", "Closed", "EMEA", "Europe", "UK", "2026-03-01", "0"],
       ],
     },
     territories: {
@@ -987,15 +987,16 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     opportunities: {
       label: "Opportunities / Deals",
       fields: [
-        { name: "opportunityId", desc: "Unique ID (e.g. OPP-100)", required: true },
-        { name: "name", desc: "Deal name", required: true },
-        { name: "customerName", desc: "Account / company name", required: true },
-        { name: "customerNumber", desc: "Customer reference number", required: true },
-        { name: "status", desc: "open or closed", required: true },
+        { name: "opportunityIdLong", desc: "Unique ID (e.g. OPP-100)", required: true },
+        { name: "opportunityName", desc: "Deal name", required: true },
+        { name: "accountName", desc: "Account / company name", required: true },
+        { name: "accountIdLong", desc: "Account reference ID", required: true },
+        { name: "stage", desc: "Stage (e.g. Qualify, Propose, Closed Won Booked)", required: true },
         { name: "iArr", desc: "Dollar amount (number)", required: true },
-        { name: "forecastTag", desc: "committed, probable, or upside", required: true },
-        { name: "ownerName", desc: "Sales rep name", required: false },
-        { name: "territoryId", desc: "Territory ID this deal belongs to", required: false },
+        { name: "forecastCategory", desc: "Commit, Best Case, Pipeline, Closed, or Omitted", required: true },
+        { name: "ultimateGeo", desc: "Top-level geography (e.g. Americas, EMEA)", required: false },
+        { name: "area", desc: "Area within geography", required: false },
+        { name: "region", desc: "Region within area", required: false },
         { name: "closeDate", desc: "Expected close date (YYYY-MM-DD)", required: false },
         { name: "riskScore", desc: "Risk score 0-100", required: false },
       ],
@@ -1043,15 +1044,16 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
   const sampleData: Record<string, string> = {
     opportunities: `[
   {
-    "opportunityId": "OPP-100",
-    "name": "Acme Corp - Enterprise Expansion",
-    "customerName": "Acme Corp",
-    "customerNumber": "CUST-100",
-    "status": "open",
+    "opportunityIdLong": "OPP-100",
+    "opportunityName": "Acme Corp - Enterprise Expansion",
+    "accountName": "Acme Corp",
+    "accountIdLong": "ACC-100",
+    "stage": "Qualify",
     "iArr": 50000,
-    "forecastTag": "committed",
-    "ownerName": "Sarah Jenkins",
-    "territoryId": "rep-1",
+    "forecastCategory": "Commit",
+    "ultimateGeo": "Americas",
+    "area": "North America",
+    "region": "US East",
     "closeDate": "2026-06-30",
     "riskScore": 25
   }

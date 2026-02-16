@@ -40,8 +40,8 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 
 interface RubyAccount {
-  customerName: string;
-  customerNumber: string;
+  ultimateParentName: string;
+  ultimateParentIdLong: string;
   totalArr: number;
   territory: string;
   csm: string;
@@ -75,8 +75,8 @@ export default function RubyAccounts() {
   const saveMutation = useMutation({
     mutationFn: async (params: { account: RubyAccount; csm: string; actionPlan: string; status: string }) => {
       await apiRequest("POST", "/api/ruby/action-plans", {
-        customerName: params.account.customerName,
-        customerNumber: params.account.customerNumber,
+        ultimateParentName: params.account.ultimateParentName,
+        ultimateParentIdLong: params.account.ultimateParentIdLong,
         csmName: params.csm,
         actionPlan: params.actionPlan,
         status: params.status,
@@ -88,10 +88,10 @@ export default function RubyAccounts() {
   });
 
   const handleEdit = (account: RubyAccount) => {
-    setEditingRow(account.customerNumber);
+    setEditingRow(account.ultimateParentIdLong);
     setEditValues(prev => ({
       ...prev,
-      [account.customerNumber]: {
+      [account.ultimateParentIdLong]: {
         csm: account.csm,
         actionPlan: account.actionPlan,
         status: account.status,
@@ -100,9 +100,9 @@ export default function RubyAccounts() {
   };
 
   const handleSave = async (account: RubyAccount) => {
-    const vals = editValues[account.customerNumber];
+    const vals = editValues[account.ultimateParentIdLong];
     if (!vals) return;
-    setSavingRow(account.customerNumber);
+    setSavingRow(account.ultimateParentIdLong);
     try {
       await saveMutation.mutateAsync({
         account,
@@ -239,56 +239,56 @@ export default function RubyAccounts() {
                 </TableHeader>
                 <TableBody>
                   {accounts.map((account) => {
-                    const isEditing = editingRow === account.customerNumber;
-                    const vals = editValues[account.customerNumber];
-                    const isSaving = savingRow === account.customerNumber;
+                    const isEditing = editingRow === account.ultimateParentIdLong;
+                    const vals = editValues[account.ultimateParentIdLong];
+                    const isSaving = savingRow === account.ultimateParentIdLong;
 
                     return (
                       <TableRow
-                        key={account.customerNumber}
-                        data-testid={`row-ruby-${account.customerNumber}`}
+                        key={account.ultimateParentIdLong}
+                        data-testid={`row-ruby-${account.ultimateParentIdLong}`}
                         className={`${isEditing ? "bg-muted/40" : "cursor-pointer hover:bg-muted/20"}`}
                         onClick={() => !isEditing && handleEdit(account)}
                       >
                         <TableCell className="font-medium">
                           <div>
-                            <span data-testid={`text-account-name-${account.customerNumber}`}>{account.customerName}</span>
-                            <p className="text-xs text-muted-foreground">{account.customerNumber}</p>
+                            <span data-testid={`text-account-name-${account.ultimateParentIdLong}`}>{account.ultimateParentName}</span>
+                            <p className="text-xs text-muted-foreground">{account.ultimateParentIdLong}</p>
                           </div>
                         </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums" data-testid={`text-arr-${account.customerNumber}`}>
+                        <TableCell className="text-right font-semibold tabular-nums" data-testid={`text-arr-${account.ultimateParentIdLong}`}>
                           {formatCurrency(account.totalArr)}
                         </TableCell>
-                        <TableCell className="text-sm" data-testid={`text-territory-${account.customerNumber}`}>
+                        <TableCell className="text-sm" data-testid={`text-territory-${account.ultimateParentIdLong}`}>
                           {account.territory}
                         </TableCell>
                         <TableCell>
                           {isEditing ? (
                             <Input
-                              data-testid={`input-csm-${account.customerNumber}`}
+                              data-testid={`input-csm-${account.ultimateParentIdLong}`}
                               value={vals?.csm ?? ""}
                               onChange={(e) =>
                                 setEditValues(prev => ({
                                   ...prev,
-                                  [account.customerNumber]: { ...prev[account.customerNumber], csm: e.target.value },
+                                  [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], csm: e.target.value },
                                 }))
                               }
                               className="h-8 text-sm"
                               onClick={(e) => e.stopPropagation()}
                             />
                           ) : (
-                            <span className="text-sm" data-testid={`text-csm-${account.customerNumber}`}>{account.csm || "—"}</span>
+                            <span className="text-sm" data-testid={`text-csm-${account.ultimateParentIdLong}`}>{account.csm || "—"}</span>
                           )}
                         </TableCell>
                         <TableCell>
                           {isEditing ? (
                             <Textarea
-                              data-testid={`input-action-plan-${account.customerNumber}`}
+                              data-testid={`input-action-plan-${account.ultimateParentIdLong}`}
                               value={vals?.actionPlan ?? ""}
                               onChange={(e) =>
                                 setEditValues(prev => ({
                                   ...prev,
-                                  [account.customerNumber]: { ...prev[account.customerNumber], actionPlan: e.target.value },
+                                  [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], actionPlan: e.target.value },
                                 }))
                               }
                               className="min-h-[60px] text-sm resize-none"
@@ -297,7 +297,7 @@ export default function RubyAccounts() {
                               onClick={(e) => e.stopPropagation()}
                             />
                           ) : (
-                            <span className="text-sm text-muted-foreground line-clamp-2" data-testid={`text-action-plan-${account.customerNumber}`}>
+                            <span className="text-sm text-muted-foreground line-clamp-2" data-testid={`text-action-plan-${account.ultimateParentIdLong}`}>
                               {account.actionPlan || "No action plan yet — click to add"}
                             </span>
                           )}
@@ -309,13 +309,13 @@ export default function RubyAccounts() {
                               onValueChange={(val) =>
                                 setEditValues(prev => ({
                                   ...prev,
-                                  [account.customerNumber]: { ...prev[account.customerNumber], status: val },
+                                  [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], status: val },
                                 }))
                               }
                             >
                               <SelectTrigger
                                 className="h-8 text-xs"
-                                data-testid={`select-status-${account.customerNumber}`}
+                                data-testid={`select-status-${account.ultimateParentIdLong}`}
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 <SelectValue />
@@ -332,7 +332,7 @@ export default function RubyAccounts() {
                               </SelectContent>
                             </Select>
                           ) : (
-                            <span data-testid={`text-status-${account.customerNumber}`}>{getStatusBadge(account.status)}</span>
+                            <span data-testid={`text-status-${account.ultimateParentIdLong}`}>{getStatusBadge(account.status)}</span>
                           )}
                         </TableCell>
                         <TableCell>
@@ -342,7 +342,7 @@ export default function RubyAccounts() {
                                 size="sm"
                                 variant="default"
                                 className="h-7 px-2"
-                                data-testid={`button-save-${account.customerNumber}`}
+                                data-testid={`button-save-${account.ultimateParentIdLong}`}
                                 disabled={isSaving}
                                 onClick={(e) => { e.stopPropagation(); handleSave(account); }}
                               >
@@ -352,7 +352,7 @@ export default function RubyAccounts() {
                                 size="sm"
                                 variant="ghost"
                                 className="h-7 px-2 text-xs"
-                                data-testid={`button-cancel-${account.customerNumber}`}
+                                data-testid={`button-cancel-${account.ultimateParentIdLong}`}
                                 onClick={(e) => { e.stopPropagation(); handleCancel(); }}
                               >
                                 Cancel

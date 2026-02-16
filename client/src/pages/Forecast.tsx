@@ -85,7 +85,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
             <div className="flex items-center gap-2">
               {isLeaf ? (
                 <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
-                  {item.ownerName.split(' ').map((n: string) => n[0]).join('')}
+                  {item.name.split(' ').map((n: string) => n[0]).join('')}
                 </div>
               ) : (
                 <Users className="h-4 w-4 text-muted-foreground" />
@@ -96,7 +96,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
         </TableCell>
 
         <TableCell className="text-right text-sm text-muted-foreground" data-testid={`text-owner-${item.territoryId}`}>
-          {item.ownerName}
+          {item.ownerName || ""}
         </TableCell>
 
         <TableCell className="text-right font-medium" data-testid={`text-quota-${item.territoryId}`}>
@@ -242,7 +242,7 @@ export default function Forecast() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground" data-testid="text-forecast-title">Forecast Rollup</h1>
-          <p className="text-muted-foreground">Territory view with pipeline breakdown &middot; Math Forecast = Closed Won + Committed + Probable</p>
+          <p className="text-muted-foreground">Territory view with pipeline breakdown &middot; Math Forecast = Closed Won + Commit + Best Case</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={handleReset} data-testid="button-reset">
@@ -269,12 +269,12 @@ export default function Forecast() {
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50 text-xs uppercase tracking-wider">
               <TableHead className="w-[220px]">Territory</TableHead>
-              <TableHead className="text-right">Owner</TableHead>
+              <TableHead className="text-right">Manager</TableHead>
               <TableHead className="text-right">Quota</TableHead>
               <TableHead className="text-right text-emerald-700">Closed Won</TableHead>
-              <TableHead className="text-right">Committed</TableHead>
-              <TableHead className="text-right">Probable</TableHead>
-              <TableHead className="text-right">Upside</TableHead>
+              <TableHead className="text-right">Commit</TableHead>
+              <TableHead className="text-right">Best Case</TableHead>
+              <TableHead className="text-right">Pipeline</TableHead>
               <TableHead className="text-right font-semibold">Total Pipeline</TableHead>
               <TableHead className="text-right font-bold text-primary">Math Forecast</TableHead>
               <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>

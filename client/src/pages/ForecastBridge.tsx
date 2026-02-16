@@ -87,14 +87,13 @@ interface ChangeItem {
   type: string;
   opportunityId: string;
   name: string;
-  customerName: string;
-  ownerName: string;
+  accountName: string;
   fromValue: number;
   toValue: number;
-  fromStatus: string | null;
-  toStatus: string | null;
-  fromForecastTag: string | null;
-  toForecastTag: string | null;
+  fromStage: string | null;
+  toStage: string | null;
+  fromForecastCategory: string | null;
+  toForecastCategory: string | null;
   impact: number;
   fieldChanges?: string[];
 }
@@ -476,8 +475,7 @@ export default function ForecastBridge() {
                       <TableRow className="bg-muted/50">
                         <TableHead className="w-[130px]">Change Type</TableHead>
                         <TableHead>Deal</TableHead>
-                        <TableHead>Customer</TableHead>
-                        <TableHead>Owner</TableHead>
+                        <TableHead>Account</TableHead>
                         <TableHead className="text-right">From</TableHead>
                         <TableHead className="text-center w-[40px]"></TableHead>
                         <TableHead className="text-right">To</TableHead>
@@ -500,13 +498,12 @@ export default function ForecastBridge() {
                               <p className="text-xs text-muted-foreground">{change.opportunityId}</p>
                             </div>
                           </TableCell>
-                          <TableCell className="text-sm">{change.customerName}</TableCell>
-                          <TableCell className="text-sm">{change.ownerName}</TableCell>
+                          <TableCell className="text-sm">{change.accountName}</TableCell>
                           <TableCell className="text-right">
                             <div>
                               <p className="text-sm font-medium">{change.fromValue ? formatCurrency(change.fromValue) : "—"}</p>
-                              {change.fromForecastTag && (
-                                <p className="text-xs text-muted-foreground capitalize">{change.fromForecastTag} / {change.fromStatus}</p>
+                              {change.fromForecastCategory && (
+                                <p className="text-xs text-muted-foreground capitalize">{change.fromForecastCategory} / {change.fromStage}</p>
                               )}
                             </div>
                           </TableCell>
@@ -516,8 +513,8 @@ export default function ForecastBridge() {
                           <TableCell className="text-right">
                             <div>
                               <p className="text-sm font-medium">{change.toValue ? formatCurrency(change.toValue) : "—"}</p>
-                              {change.toForecastTag && (
-                                <p className="text-xs text-muted-foreground capitalize">{change.toForecastTag} / {change.toStatus}</p>
+                              {change.toForecastCategory && (
+                                <p className="text-xs text-muted-foreground capitalize">{change.toForecastCategory} / {change.toStage}</p>
                               )}
                             </div>
                           </TableCell>

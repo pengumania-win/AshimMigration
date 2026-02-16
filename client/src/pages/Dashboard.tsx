@@ -342,7 +342,7 @@ export default function Dashboard() {
                         <TableCell className="font-medium">
                           <Link href={`/app/deal/${deal.id}`}>
                              <div className="flex flex-col">
-                               <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{deal.customerName}</span>
+                               <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{deal.accountName}</span>
                                <span className="text-xs text-muted-foreground truncate max-w-[120px]">{deal.name}</span>
                              </div>
                           </Link>
