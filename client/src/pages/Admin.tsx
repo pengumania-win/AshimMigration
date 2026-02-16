@@ -1021,66 +1021,51 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
   });
 
   const parseCSV = (text: string): Record<string, string>[] => {
-    const parseCSVRow = (line: string): string[] => {
-      const fields: string[] = [];
-      let current = "";
-      let inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (inQuotes) {
-          if (ch === '"') {
-            if (i + 1 < line.length && line[i + 1] === '"') {
-              current += '"';
-              i++;
-            } else {
-              inQuotes = false;
-            }
-          } else {
-            current += ch;
-          }
-        } else {
-          if (ch === '"') {
-            inQuotes = true;
-          } else if (ch === ',') {
-            fields.push(current.trim());
-            current = "";
-          } else {
-            current += ch;
-          }
-        }
-      }
-      fields.push(current.trim());
-      return fields;
-    };
+    const rows: string[][] = [];
+    let currentField = "";
+    let currentRow: string[] = [];
+    let inQuotes = false;
+    const len = text.length;
 
-    const splitCSVLines = (raw: string): string[] => {
-      const rows: string[] = [];
-      let current = "";
-      let inQuotes = false;
-      for (let i = 0; i < raw.length; i++) {
-        const ch = raw[i];
+    for (let i = 0; i < len; i++) {
+      const ch = text[i];
+
+      if (inQuotes) {
         if (ch === '"') {
-          inQuotes = !inQuotes;
-          current += ch;
-        } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
-          if (ch === '\r' && i + 1 < raw.length && raw[i + 1] === '\n') i++;
-          if (current.trim()) rows.push(current);
-          current = "";
+          if (i + 1 < len && text[i + 1] === '"') {
+            currentField += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
         } else {
-          current += ch;
+          currentField += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          currentRow.push(currentField);
+          currentField = "";
+        } else if (ch === '\r' || ch === '\n') {
+          if (ch === '\r' && i + 1 < len && text[i + 1] === '\n') i++;
+          currentRow.push(currentField);
+          currentField = "";
+          if (currentRow.some(f => f !== "")) rows.push(currentRow);
+          currentRow = [];
+        } else {
+          currentField += ch;
         }
       }
-      if (current.trim()) rows.push(current);
-      return rows;
-    };
+    }
+    currentRow.push(currentField);
+    if (currentRow.some(f => f !== "")) rows.push(currentRow);
 
-    const lines = splitCSVLines(text.trim());
-    if (lines.length < 2) throw new Error("CSV must have a header row and at least one data row");
-    const headers = parseCSVRow(lines[0]);
-    return lines.slice(1).map(line => {
-      const values = parseCSVRow(line);
+    if (rows.length < 2) throw new Error("CSV must have a header row and at least one data row");
+    const headers = rows[0];
+    return rows.slice(1).map(values => {
       const row: Record<string, string> = {};
-      headers.forEach((h, i) => { row[h] = values[i] || ""; });
+      headers.forEach((h, i) => { row[h] = values[i] ?? ""; });
       return row;
     });
   };
