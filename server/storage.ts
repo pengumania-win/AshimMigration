@@ -39,6 +39,7 @@ export interface IStorage {
   getOpportunities(tenantId: number): Promise<Opportunity[]>;
   getOpportunity(id: number): Promise<Opportunity | undefined>;
   createOpportunity(opp: InsertOpportunity): Promise<Opportunity>;
+  upsertOpportunity(opp: InsertOpportunity): Promise<Opportunity>;
   updateOpportunity(id: number, data: Partial<Opportunity>): Promise<Opportunity | undefined>;
   deleteOpportunitiesByTenant(tenantId: number): Promise<number>;
   getForecastTerritories(tenantId: number): Promise<ForecastTerritory[]>;
@@ -139,6 +140,57 @@ export class DatabaseStorage implements IStorage {
   async createOpportunity(opp: InsertOpportunity): Promise<Opportunity> {
     const [created] = await db.insert(opportunities).values(opp).returning();
     return created;
+  }
+
+  async upsertOpportunity(opp: InsertOpportunity): Promise<Opportunity> {
+    const [result] = await db.insert(opportunities).values(opp)
+      .onConflictDoUpdate({
+        target: [opportunities.tenantId, opportunities.opportunityId],
+        set: {
+          name: opp.name,
+          accountIdLong: opp.accountIdLong,
+          accountName: opp.accountName,
+          ultimateParentIdLong: opp.ultimateParentIdLong,
+          ultimateParentName: opp.ultimateParentName,
+          territoryUltimateGeo: opp.territoryUltimateGeo,
+          territoryArea: opp.territoryArea,
+          territoryRegion: opp.territoryRegion,
+          stage: opp.stage,
+          forecastCategory: opp.forecastCategory,
+          type: opp.type,
+          dealType: opp.dealType,
+          dealSubType: opp.dealSubType,
+          iArr: opp.iArr,
+          iArrCurrency: opp.iArrCurrency,
+          billedArr: opp.billedArr,
+          billedArrCurrency: opp.billedArrCurrency,
+          totalAmount: opp.totalAmount,
+          totalAmountCurrency: opp.totalAmountCurrency,
+          tcv: opp.tcv,
+          tcvCurrency: opp.tcvCurrency,
+          period1BillingAmount: opp.period1BillingAmount,
+          period1BillingCurrency: opp.period1BillingCurrency,
+          bookedArr: opp.bookedArr,
+          bookedArrCurrency: opp.bookedArrCurrency,
+          arrToRenew: opp.arrToRenew,
+          arrToRenewCurrency: opp.arrToRenewCurrency,
+          forecastAmount: opp.forecastAmount,
+          forecastAmountCurrency: opp.forecastAmountCurrency,
+          closeDate: opp.closeDate,
+          renewalExpiryDate: opp.renewalExpiryDate,
+          duration: opp.duration,
+          contractStartDate: opp.contractStartDate,
+          contractEndDate: opp.contractEndDate,
+          reportingDate: opp.reportingDate,
+          billingCycle: opp.billingCycle,
+          riskScore: opp.riskScore,
+          riskFactors: opp.riskFactors,
+          lastActivityDate: opp.lastActivityDate,
+          nextStep: opp.nextStep,
+        },
+      })
+      .returning();
+    return result;
   }
 
   async updateOpportunity(id: number, data: Partial<Opportunity>): Promise<Opportunity | undefined> {

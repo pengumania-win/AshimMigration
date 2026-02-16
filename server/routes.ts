@@ -972,7 +972,7 @@ export async function registerRoutes(
           }
           for (const rawRow of data) {
             const row = mapUploadHeaders(rawRow);
-            await storage.createOpportunity({
+            await storage.upsertOpportunity({
               tenantId,
               opportunityId: row.opportunityId || row.opportunity_id || `OPP-${String(recordCount + 1).padStart(3, "0")}`,
               name: row.name || "Unnamed Deal",
