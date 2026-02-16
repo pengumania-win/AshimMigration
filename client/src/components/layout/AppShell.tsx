@@ -15,6 +15,8 @@ import {
   Monitor,
   Hammer,
   ClipboardList,
+  Minimize2,
+  Maximize2,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -27,10 +29,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/lib/theme";
+import { useCompact } from "@/lib/compact";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { theme, setTheme, resolved } = useTheme();
+  const { compact, toggleCompact } = useCompact();
 
   const navigation = [
     { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard },
@@ -52,8 +56,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex flex-col min-h-screen w-full bg-background">
-      <header className="h-13 border-b border-border/60 bg-background/80 glass sticky top-0 z-50 shrink-0">
-        <div className="flex items-center h-full px-5 gap-1">
+      <header className={`border-b border-border/60 bg-background/80 glass sticky top-0 z-50 shrink-0 ${compact ? "h-10" : "h-13"}`}>
+        <div className={`flex items-center h-full gap-1 ${compact ? "px-3" : "px-5"}`}>
           <Link href="/app/dashboard" className="flex items-center gap-2.5 mr-6 shrink-0 group">
             <div className="size-8 rounded-lg bg-foreground flex items-center justify-center text-background shadow-sm transition-transform group-hover:scale-105">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -112,6 +116,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-muted-foreground hover:text-foreground"
+              onClick={toggleCompact}
+              title={compact ? "Switch to standard view" : "Switch to compact view"}
+              data-testid="btn-compact-toggle"
+            >
+              {compact ? <Maximize2 className="size-[15px]" /> : <Minimize2 className="size-[15px]" />}
+            </Button>
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" data-testid="btn-theme-toggle">
@@ -175,8 +190,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="p-4 md:p-6 max-w-[1800px] mx-auto w-full space-y-4">
+      <main className="flex-1 overflow-y-auto" style={compact ? { zoom: 0.8 } : undefined}>
+        <div className={compact
+          ? "p-2 md:p-3 max-w-full mx-auto w-full space-y-2"
+          : "p-4 md:p-6 max-w-[1800px] mx-auto w-full space-y-4"
+        }>
           {children}
         </div>
       </main>

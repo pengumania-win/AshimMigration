@@ -49,6 +49,7 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-16: Added upload activation feature: `isActive` flag on dataUploads, `snapshotId` linking uploads to snapshots, POST /api/admin/uploads/:id/activate endpoint to restore data from snapshot, Admin UI shows Active badge and "Set as Active" button with confirmation
 - 2026-02-16: Forecast Builder split Closed column into CWB/CWP, aligned stage-based categorization with Forecast/Finance Model, uses getOppIarr() consistently
 - 2026-02-16: Added Small DSC category to Forecast Builder (negative totalForecast with abs value < DSC threshold); Large DSC = abs value >= threshold. Both categories have full expand/collapse, handicap support, and sort in Deal Type and To Go views. Grand totals include all 4 categories (Large Deals, Flow, Large DSC, Small DSC).
+- 2026-02-16: Added global compact mode toggle (Minimize2/Maximize2 icon) next to theme toggle in header. Uses zoom 0.8 on main content area with tighter padding/spacing. Persisted in localStorage. CompactProvider context in `client/src/lib/compact.tsx`.
 
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
