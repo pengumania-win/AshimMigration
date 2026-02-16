@@ -151,6 +151,7 @@ interface BuilderData {
   largeDeals: CategorySummary;
   flow: CategorySummary;
   largeDsc: CategorySummary;
+  smallDsc: CategorySummary;
 }
 
 const COL = {
@@ -182,11 +183,12 @@ export default function ForecastBuilder() {
   const [viewMode, setViewMode] = useState<"deal_type" | "to_go">("deal_type");
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    ld: true, flow: true, dsc: true,
+    ld: true, flow: true, dsc: true, sdsc: true,
     ld_closed: false, ld_togo: false,
     flow_closed: false, flow_togo: false,
     dsc_closed: false, dsc_togo: false,
-    togo_closed: false, togo_ld: false, togo_flow: false, togo_dsc: false,
+    sdsc_closed: false, sdsc_togo: false,
+    togo_closed: false, togo_ld: false, togo_flow: false, togo_dsc: false, togo_sdsc: false,
   });
 
   const [geoFilter, setGeoFilter] = useState<string[]>([]);
@@ -332,11 +334,12 @@ export default function ForecastBuilder() {
 
   const collapseAll = () => {
     setExpanded({
-      ld: false, flow: false, dsc: false,
+      ld: false, flow: false, dsc: false, sdsc: false,
       ld_closed: false, ld_togo: false,
       flow_closed: false, flow_togo: false,
       dsc_closed: false, dsc_togo: false,
-      togo_closed: false, togo_ld: false, togo_flow: false, togo_dsc: false,
+      sdsc_closed: false, sdsc_togo: false,
+      togo_closed: false, togo_ld: false, togo_flow: false, togo_dsc: false, togo_sdsc: false,
     });
   };
 
@@ -429,10 +432,15 @@ export default function ForecastBuilder() {
   const dscClosed = builderData?.largeDsc?.totalClosed ?? 0;
   const dscToGo = builderData?.largeDsc?.adjustedToGo ?? 0;
   const dscTotal = dscClosed + dscToGo;
-  const grandCWB = ldCWB + flowCWB + dscCWB;
-  const grandCWP = ldCWP + flowCWP + dscCWP;
-  const grandClosed = ldClosed + flowClosed + dscClosed;
-  const grandToGo = ldToGo + flowToGo + dscToGo;
+  const sdscCWB = builderData?.smallDsc?.totalCWB ?? 0;
+  const sdscCWP = builderData?.smallDsc?.totalCWP ?? 0;
+  const sdscClosed = builderData?.smallDsc?.totalClosed ?? 0;
+  const sdscToGo = builderData?.smallDsc?.adjustedToGo ?? 0;
+  const sdscTotal = sdscClosed + sdscToGo;
+  const grandCWB = ldCWB + flowCWB + dscCWB + sdscCWB;
+  const grandCWP = ldCWP + flowCWP + dscCWP + sdscCWP;
+  const grandClosed = ldClosed + flowClosed + dscClosed + sdscClosed;
+  const grandToGo = ldToGo + flowToGo + dscToGo + sdscToGo;
   const grandTotal = grandClosed + grandToGo;
 
   const renderFilterSelect = (label: string, options: string[], selected: string[], onChange: (v: string[]) => void) => (
@@ -1051,6 +1059,89 @@ export default function ForecastBuilder() {
                     </>
                   )}
 
+                  {/* ── Small DSC ── */}
+                  <tr
+                    className="border-b border-border/50 bg-orange-500/[0.04] cursor-pointer hover:bg-orange-500/[0.08] transition-colors"
+                    onClick={() => toggle("sdsc")}
+                    data-testid="row-category-sdsc"
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2">
+                        {expanded.sdsc ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                        <TrendingDown className="size-4 text-orange-500" />
+                        <span className="font-bold">Small DSC</span>
+                        <Badge variant="secondary" className="text-[10px] tabular-nums">{builderData.smallDsc.accounts.length}</Badge>
+                        <span className="text-xs text-muted-foreground">&lt; {fmtShort(localDscThreshold)}</span>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold text-orange-500">{fmtComma(sdscCWB)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold text-orange-500">{fmtComma(sdscCWP)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold text-orange-500">{fmtComma(sdscToGo)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-muted-foreground">
+                      {builderData.smallDsc.handicapTotal !== 0 ? fmtComma(builderData.smallDsc.handicapTotal) : "—"}
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-extrabold text-orange-500">{fmtComma(sdscTotal)}</td>
+                  </tr>
+
+                  {expanded.sdsc && (
+                    <>
+                      <tr
+                        className="border-b border-border/30 bg-muted/20 cursor-pointer hover:bg-muted/30"
+                        onClick={() => toggle("sdsc_closed")}
+                        data-testid="row-sdsc-closed"
+                      >
+                        <td className="py-1.5 px-3 pl-8">
+                          <div className="flex items-center gap-2">
+                            {expanded.sdsc_closed ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                            <span className="font-semibold text-sm">Closed</span>
+                            <Badge variant="secondary" className="text-[10px]">{builderData.smallDsc.accounts.filter(a => a.closed !== 0).length}</Badge>
+                          </div>
+                        </td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(sdscCWB)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(sdscCWP)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(sdscClosed)}</td>
+                      </tr>
+                      {expanded.sdsc_closed && (
+                        <>
+                          <AccountSortHeaders cat="small_dsc" />
+                          <AccountRows accounts={builderData.smallDsc.accounts.filter(a => a.closed !== 0)} cat="small_dsc" showHandicap={false} />
+                        </>
+                      )}
+
+                      <tr
+                        className="border-b border-border/30 bg-muted/20 cursor-pointer hover:bg-muted/30"
+                        onClick={() => toggle("sdsc_togo")}
+                        data-testid="row-sdsc-togo"
+                      >
+                        <td className="py-1.5 px-3 pl-8">
+                          <div className="flex items-center gap-2">
+                            {expanded.sdsc_togo ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                            <span className="font-semibold text-sm">To Go</span>
+                            <Badge variant="secondary" className="text-[10px]">{builderData.smallDsc.accounts.filter(a => (a.commit + a.probable) !== 0).length}</Badge>
+                            {builderData.smallDsc.accounts.some(a => a.isFlagged) && (
+                              <AlertTriangle className="size-3 text-amber-500" />
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(builderData.smallDsc.totalToGo)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">
+                          {builderData.smallDsc.handicapTotal !== 0 ? fmtComma(builderData.smallDsc.handicapTotal) : "—"}
+                        </td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(sdscToGo)}</td>
+                      </tr>
+                      {expanded.sdsc_togo && (
+                        <>
+                          <AccountSortHeaders cat="small_dsc" />
+                          <AccountRows accounts={builderData.smallDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="small_dsc" />
+                        </>
+                      )}
+                    </>
+                  )}
+
                   <tr className="bg-foreground/[0.05] border-t-2 border-foreground/20" data-testid="row-grand-total">
                     <td className="py-3 px-3">
                       <span className="font-extrabold text-base">Grand Total</span>
@@ -1074,7 +1165,7 @@ export default function ForecastBuilder() {
                         {expanded.togo_closed ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                         <span className="font-bold">Closed</span>
                         <Badge variant="secondary" className="text-[10px] tabular-nums">
-                          {(builderData.largeDeals.accounts.filter(a => a.closed !== 0).length) + (builderData.flow.accounts.filter(a => a.closed !== 0).length) + (builderData.largeDsc.accounts.filter(a => a.closed !== 0).length)}
+                          {(builderData.largeDeals.accounts.filter(a => a.closed !== 0).length) + (builderData.flow.accounts.filter(a => a.closed !== 0).length) + (builderData.largeDsc.accounts.filter(a => a.closed !== 0).length) + (builderData.smallDsc.accounts.filter(a => a.closed !== 0).length)}
                         </Badge>
                       </div>
                     </td>
@@ -1092,6 +1183,7 @@ export default function ForecastBuilder() {
                           ...builderData.largeDeals.accounts.filter(a => a.closed !== 0),
                           ...builderData.flow.accounts.filter(a => a.closed !== 0),
                           ...builderData.largeDsc.accounts.filter(a => a.closed !== 0),
+                          ...builderData.smallDsc.accounts.filter(a => a.closed !== 0),
                         ]}
                         cat="large_deals"
                         showHandicap={false}
@@ -1214,6 +1306,39 @@ export default function ForecastBuilder() {
                     <>
                       <AccountSortHeaders cat="large_dsc" />
                       <AccountRows accounts={builderData.largeDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_dsc" />
+                    </>
+                  )}
+
+                  <tr
+                    className="border-b border-border/50 bg-orange-500/[0.04] cursor-pointer hover:bg-orange-500/[0.08] transition-colors"
+                    onClick={() => toggle("togo_sdsc")}
+                    data-testid="row-togo-sdsc"
+                  >
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2">
+                        {expanded.togo_sdsc ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                        <TrendingDown className="size-4 text-orange-500" />
+                        <span className="font-bold">Small DSC</span>
+                        <Badge variant="secondary" className="text-[10px] tabular-nums">
+                          {builderData.smallDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0).length}
+                        </Badge>
+                        {builderData.smallDsc.accounts.some(a => a.isFlagged) && (
+                          <AlertTriangle className="size-3 text-amber-500" />
+                        )}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(sdscToGo)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-muted-foreground">
+                      {builderData.smallDsc.handicapTotal !== 0 ? fmtComma(builderData.smallDsc.handicapTotal) : "—"}
+                    </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(sdscToGo)}</td>
+                  </tr>
+                  {expanded.togo_sdsc && (
+                    <>
+                      <AccountSortHeaders cat="small_dsc" />
+                      <AccountRows accounts={builderData.smallDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="small_dsc" />
                     </>
                   )}
 

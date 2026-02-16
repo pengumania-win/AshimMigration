@@ -3488,6 +3488,7 @@ Guidelines:
       const largeDealAccounts = buildCategory(tf => tf >= dealThreshold);
       const flowAccounts = buildCategory(tf => tf >= 0 && tf < dealThreshold);
       const largeDscAccounts = buildCategory(tf => tf < 0 && Math.abs(tf) >= dscThreshold);
+      const smallDscAccounts = buildCategory(tf => tf < 0 && Math.abs(tf) < dscThreshold);
 
       const summarize = (accounts: any[], catKey: string) => {
         let totalCWB = 0, totalCWP = 0, totalClosed = 0, totalToGo = 0, handicapTotal = 0;
@@ -3613,6 +3614,7 @@ Guidelines:
           buckets: flowBucketsWithRate,
         },
         largeDsc: summarize(largeDscAccounts, "large_dsc"),
+        smallDsc: summarize(smallDscAccounts, "small_dsc"),
       });
     } catch (err) {
       console.error("Forecast builder data error:", err);
