@@ -88,6 +88,8 @@ interface AccountEntry {
   commit?: number;
   probable?: number;
   totalForecast?: number;
+  stages?: string[];
+  forecastCategories?: string[];
 }
 
 interface FunctionalAssignment {
@@ -148,6 +150,8 @@ const RUBY_FILTER_COLUMNS = [
   { key: "status", label: "Status" },
   { key: "csm", label: "CSM" },
   { key: "tier", label: "Tier" },
+  { key: "stage", label: "Stage" },
+  { key: "forecastCategory", label: "Forecast Category" },
 ];
 
 const RUBY_STORAGE_KEY_FILTERS = "revpulse_ruby_visible_filters";
@@ -539,7 +543,7 @@ export default function RubyAccounts() {
   const filterOptionValues = useMemo(() => {
     const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : topazAccounts;
     const opts: Record<string, string[]> = {};
-    const sets: Record<string, Set<string>> = { geo: new Set(), area: new Set(), territory: new Set(), status: new Set(), csm: new Set(), tier: new Set() };
+    const sets: Record<string, Set<string>> = { geo: new Set(), area: new Set(), territory: new Set(), status: new Set(), csm: new Set(), tier: new Set(), stage: new Set(), forecastCategory: new Set() };
     tabAccounts.forEach(a => {
       if (a.geo) sets.geo.add(a.geo);
       if (a.area) sets.area.add(a.area);
@@ -547,6 +551,8 @@ export default function RubyAccounts() {
       if (a.status) sets.status.add(STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status);
       if (a.csm) sets.csm.add(a.csm);
       sets.tier.add(a.tier);
+      if (a.stages) a.stages.forEach(s => sets.stage.add(s));
+      if (a.forecastCategories) a.forecastCategories.forEach(fc => sets.forecastCategory.add(fc));
     });
     Object.keys(sets).forEach(k => { opts[k] = Array.from(sets[k]).sort(); });
     return opts;
@@ -587,6 +593,8 @@ export default function RubyAccounts() {
     });
     if (activeFilters.csm?.length) filtered = filtered.filter(a => activeFilters.csm.includes(a.csm));
     if (activeFilters.tier?.length) filtered = filtered.filter(a => activeFilters.tier.includes(a.tier));
+    if (activeFilters.stage?.length) filtered = filtered.filter(a => (a.stages || []).some(s => activeFilters.stage.includes(s)));
+    if (activeFilters.forecastCategory?.length) filtered = filtered.filter(a => (a.forecastCategories || []).some(fc => activeFilters.forecastCategory.includes(fc)));
     return filtered;
   }, [activeFilters]);
 

@@ -2017,7 +2017,7 @@ export async function registerRoutes(
 
       const planMap = new Map(actionPlans.map(p => [p.ultimateParentIdLong, p]));
 
-      const accountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; territoryGeo: string | null; territoryArea: string | null }>();
+      const accountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; territoryGeo: string | null; territoryArea: string | null; stages: Set<string>; forecastCategories: Set<string> }>();
       for (const opp of filteredOpps) {
         const parentId = groupBy === "account" ? (opp.accountIdLong || opp.ultimateParentIdLong) : (opp.ultimateParentIdLong || opp.accountIdLong);
         const parentName = groupBy === "account" ? (opp.accountName || opp.ultimateParentName) : (opp.ultimateParentName || opp.accountName);
@@ -2027,7 +2027,13 @@ export async function registerRoutes(
         if (existing) {
           existing.totalArr += amt;
           existing.pipelineSum += pipelineAmt;
+          if (opp.stage) existing.stages.add(opp.stage);
+          if (opp.forecastCategory) existing.forecastCategories.add(opp.forecastCategory);
         } else {
+          const stages = new Set<string>();
+          const forecastCategories = new Set<string>();
+          if (opp.stage) stages.add(opp.stage);
+          if (opp.forecastCategory) forecastCategories.add(opp.forecastCategory);
           accountMap.set(parentId, {
             ultimateParentName: parentName,
             ultimateParentIdLong: parentId,
@@ -2036,6 +2042,8 @@ export async function registerRoutes(
             territoryRegion: opp.territoryRegion,
             territoryGeo: (opp as any).territoryUltimateGeo || null,
             territoryArea: (opp as any).territoryArea || null,
+            stages,
+            forecastCategories,
           });
         }
       }
@@ -2059,6 +2067,8 @@ export async function registerRoutes(
           actionPlan: plan?.actionPlan || "",
           status: plan?.status || "not_started",
           tier,
+          stages: Array.from(a.stages),
+          forecastCategories: Array.from(a.forecastCategories),
         };
       };
 
@@ -2085,7 +2095,7 @@ export async function registerRoutes(
         .map(a => mapAccount(a, "topaz"));
 
       const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
-      const largeDealsAccountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; territoryGeo: string | null; territoryArea: string | null; closed: number; commit: number; probable: number; totalForecast: number }>();
+      const largeDealsAccountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; territoryGeo: string | null; territoryArea: string | null; closed: number; commit: number; probable: number; totalForecast: number; stages: Set<string>; forecastCategories: Set<string> }>();
       for (const opp of filteredOpps) {
         const parentId = groupBy === "account" ? (opp.accountIdLong || opp.ultimateParentIdLong) : (opp.ultimateParentIdLong || opp.accountIdLong);
         const parentName = groupBy === "account" ? (opp.accountName || opp.ultimateParentName) : (opp.ultimateParentName || opp.accountName);
@@ -2105,7 +2115,13 @@ export async function registerRoutes(
           existing.commit += commitAmt;
           existing.probable += probableAmt;
           existing.totalForecast = existing.closed + existing.commit + existing.probable;
+          if (opp.stage) existing.stages.add(opp.stage);
+          if (opp.forecastCategory) existing.forecastCategories.add(opp.forecastCategory);
         } else {
+          const stages = new Set<string>();
+          const forecastCategories = new Set<string>();
+          if (opp.stage) stages.add(opp.stage);
+          if (opp.forecastCategory) forecastCategories.add(opp.forecastCategory);
           largeDealsAccountMap.set(parentId, {
             ultimateParentName: parentName,
             ultimateParentIdLong: parentId,
@@ -2118,6 +2134,8 @@ export async function registerRoutes(
             commit: commitAmt,
             probable: probableAmt,
             totalForecast: closedAmt + commitAmt + probableAmt,
+            stages,
+            forecastCategories,
           });
         }
       }
@@ -2143,6 +2161,8 @@ export async function registerRoutes(
             commit: a.commit,
             probable: a.probable,
             totalForecast: a.totalForecast,
+            stages: Array.from(a.stages),
+            forecastCategories: Array.from(a.forecastCategories),
           };
         });
 
