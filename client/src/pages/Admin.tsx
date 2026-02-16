@@ -883,20 +883,61 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [parsedData, setParsedData] = useState<any[] | null>(null);
   const [parsedCount, setParsedCount] = useState(0);
+  const [uploadStage, setUploadStage] = useState<"idle" | "parsing" | "uploading" | "done" | "error">("idle");
+  const [uploadProgress, setUploadProgress] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const uploadMutation = useMutation({
     mutationFn: async (payload: any) => {
-      const res = await apiRequest("POST", "/api/admin/upload", payload);
-      return res.json();
+      setUploadStage("uploading");
+      setUploadProgress(10);
+      const progressTimer = setInterval(() => {
+        setUploadProgress(prev => Math.min(prev + Math.random() * 15, 90));
+      }, 400);
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120000);
+        const res = await fetch("/api/admin/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          credentials: "include",
+          signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        clearInterval(progressTimer);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({ message: "Upload failed" }));
+          throw new Error(errData.message || `Server error ${res.status}`);
+        }
+        setUploadProgress(95);
+        const result = await res.json();
+        setUploadProgress(100);
+        setUploadStage("done");
+        return result;
+      } catch (err: any) {
+        clearInterval(progressTimer);
+        setUploadStage("error");
+        if (err.name === "AbortError") {
+          throw new Error("Upload timed out after 2 minutes. Try uploading fewer records at a time.");
+        }
+        throw err;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries();
-      setSelectedFile(null);
-      setParsedData(null);
-      setParsedCount(0);
-      setParseError(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setTimeout(() => {
+        setSelectedFile(null);
+        setParsedData(null);
+        setParsedCount(0);
+        setParseError(null);
+        setUploadStage("idle");
+        setUploadProgress(0);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }, 3000);
+    },
+    onError: () => {
+      setUploadStage("error");
     },
   });
 
@@ -920,6 +961,9 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     setParseError(null);
     setParsedData(null);
     setParsedCount(0);
+    setUploadStage("parsing");
+    setUploadProgress(0);
+    uploadMutation.reset();
 
     const ext = file.name.split(".").pop()?.toLowerCase();
 
@@ -947,10 +991,12 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
       } else {
         throw new Error("Unsupported file type. Please use .xlsx, .xls, .csv, or .json");
       }
+      setUploadStage("idle");
     } catch (err: any) {
       setParseError(err.message || "Failed to parse file");
       setParsedData(null);
       setParsedCount(0);
+      setUploadStage("error");
     }
   };
 
@@ -959,6 +1005,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
       setParseError("No data to upload. Please select a valid file first.");
       return;
     }
+    setParseError(null);
     uploadMutation.mutate({
       dataType,
       fileName: selectedFile?.name || `upload-${new Date().toISOString().split("T")[0]}`,
@@ -978,6 +1025,9 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     kpi_snapshots: "KPI Snapshots",
   };
 
+  const stageLabel = uploadStage === "parsing" ? "Reading file..." : uploadStage === "uploading" ? "Uploading to server..." : uploadStage === "done" ? "Upload complete!" : uploadStage === "error" ? "Upload failed" : "";
+  const stageColor = uploadStage === "done" ? "bg-emerald-500" : uploadStage === "error" ? "bg-red-500" : "bg-primary";
+
   return (
     <>
       <Card>
@@ -993,7 +1043,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
         <CardContent className="space-y-6">
           <div className="space-y-2">
             <Label>1. Select Data Type</Label>
-            <Select value={dataType} onValueChange={(v) => { setDataType(v); setParsedData(null); setParsedCount(0); setSelectedFile(null); setParseError(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
+            <Select value={dataType} onValueChange={(v) => { setDataType(v); setParsedData(null); setParsedCount(0); setSelectedFile(null); setParseError(null); setUploadStage("idle"); setUploadProgress(0); uploadMutation.reset(); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
               <SelectTrigger data-testid="select-upload-type" className="max-w-md">
                 <SelectValue />
               </SelectTrigger>
@@ -1009,8 +1059,8 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
           <div className="space-y-2">
             <Label>2. Choose File</Label>
             <div
-              className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/50 transition-colors cursor-pointer bg-muted/20"
-              onClick={() => fileInputRef.current?.click()}
+              className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${uploadStage === "parsing" ? "border-primary/50 bg-primary/5" : "border-border hover:border-primary/50 bg-muted/20"}`}
+              onClick={() => { if (uploadStage !== "uploading") fileInputRef.current?.click(); }}
               data-testid="dropzone-upload"
             >
               <input
@@ -1021,22 +1071,32 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
                 onChange={handleFileSelect}
                 data-testid="input-upload-file"
               />
-              <Upload className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
-              {selectedFile ? (
+              {uploadStage === "parsing" ? (
                 <div>
-                  <p className="text-sm font-semibold text-foreground">{selectedFile.name}</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {(selectedFile.size / 1024).toFixed(1)} KB
-                    {parsedCount > 0 && ` · ${parsedCount} records found`}
-                  </p>
+                  <Loader2 className="h-10 w-10 mx-auto mb-3 text-primary animate-spin" />
+                  <p className="text-sm font-medium text-foreground">Reading file...</p>
+                  <p className="text-xs text-muted-foreground mt-1">Parsing {selectedFile?.name}</p>
                 </div>
               ) : (
-                <div>
-                  <p className="text-sm font-medium text-foreground">Click to browse for a file</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Supports .xlsx, .xls, .csv, and .json files
-                  </p>
-                </div>
+                <>
+                  <Upload className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
+                  {selectedFile ? (
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">{selectedFile.name}</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {(selectedFile.size / 1024).toFixed(1)} KB
+                        {parsedCount > 0 && ` · ${parsedCount} records found`}
+                      </p>
+                    </div>
+                  ) : (
+                    <div>
+                      <p className="text-sm font-medium text-foreground">Click to browse for a file</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Supports .xlsx, .xls, .csv, and .json files
+                      </p>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -1047,13 +1107,35 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
               </div>
             )}
 
-            {parsedData && parsedData.length > 0 && (
+            {parsedData && parsedData.length > 0 && uploadStage !== "uploading" && uploadStage !== "done" && (
               <div className="flex items-center gap-2 text-emerald-700 text-sm p-3 rounded-lg bg-emerald-50 border border-emerald-200">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
                 File parsed successfully: {parsedCount} records ready to upload as {dataTypeLabels[dataType] || dataType}
               </div>
             )}
           </div>
+
+          {(uploadStage === "uploading" || uploadStage === "done" || uploadStage === "error") && (
+            <div className="space-y-2" data-testid="upload-progress">
+              <div className="flex items-center justify-between text-sm">
+                <span className="flex items-center gap-2">
+                  {uploadStage === "uploading" && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+                  {uploadStage === "done" && <CheckCircle2 className="h-4 w-4 text-emerald-500" />}
+                  {uploadStage === "error" && <AlertCircle className="h-4 w-4 text-red-500" />}
+                  {stageLabel}
+                </span>
+                {uploadStage === "uploading" && (
+                  <span className="text-muted-foreground">{Math.round(uploadProgress)}%</span>
+                )}
+              </div>
+              <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ease-out ${stageColor}`}
+                  style={{ width: `${uploadStage === "done" || uploadStage === "error" ? 100 : uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
 
           <div className="space-y-3">
             <Label>3. Upload</Label>
@@ -1092,7 +1174,9 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
           {uploadMutation.isError && (
             <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 flex items-center gap-2">
               <AlertCircle className="h-4 w-4" />
-              <span className="text-sm">Upload failed. Please check your data format and try again.</span>
+              <span className="text-sm">
+                {(uploadMutation.error as any)?.message || "Upload failed. Please check your data format and try again."}
+              </span>
             </div>
           )}
         </CardContent>
