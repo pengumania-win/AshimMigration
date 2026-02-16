@@ -57,6 +57,7 @@ import {
   Settings2,
   Search,
   X,
+  TrendingUp,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -71,7 +72,11 @@ interface AccountEntry {
   actionPlanId: number | null;
   actionPlan: string;
   status: string;
-  tier: "ruby" | "emerald" | "topaz";
+  tier: "ruby" | "emerald" | "topaz" | "large_deals";
+  closed?: number;
+  commit?: number;
+  probable?: number;
+  totalForecast?: number;
 }
 
 const STATUS_OPTIONS = [
@@ -331,7 +336,7 @@ export default function RubyAccounts() {
   const [editingRow, setEditingRow] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Record<string, { csm: string; actionPlan: string; status: string }>>({});
   const [savingRow, setSavingRow] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz">("ruby");
+  const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz" | "large_deals">("ruby");
   const [selectedQuarter, setSelectedQuarter] = useState<string>("all");
   const [sortField, setSortField] = useState<RubySortField>("totalArr");
   const [sortDir, setSortDir] = useState<RubySortDir>("desc");
@@ -352,7 +357,7 @@ export default function RubyAccounts() {
     ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end }]
     : ["/api/ruby/accounts"];
 
-  const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[] }>({
+  const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; dealThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[]; largeDealsAccounts: AccountEntry[] }>({
     queryKey,
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -417,14 +422,16 @@ export default function RubyAccounts() {
   const rubyAccounts = data?.accounts ?? [];
   const emeraldAccounts = data?.emeraldAccounts ?? [];
   const topazAccounts = data?.topazAccounts ?? [];
+  const largeDealsAccounts = data?.largeDealsAccounts ?? [];
   const threshold = data?.threshold ?? 100000;
   const topazThreshold = data?.topazThreshold ?? 100000;
+  const dealThreshold = data?.dealThreshold ?? 100000;
 
-  const allAccounts = useMemo(() => [...rubyAccounts, ...emeraldAccounts, ...topazAccounts], [rubyAccounts, emeraldAccounts, topazAccounts]);
+  const allAccounts = useMemo(() => [...rubyAccounts, ...emeraldAccounts, ...topazAccounts, ...largeDealsAccounts], [rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts]);
 
   const filterOptionValues = useMemo(() => {
     const opts: Record<string, string[]> = {};
-    const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : topazAccounts;
+    const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : topazAccounts;
     const territories = new Set<string>();
     const statuses = new Set<string>();
     const csms = new Set<string>();
@@ -440,7 +447,7 @@ export default function RubyAccounts() {
     opts.csm = Array.from(csms).sort();
     opts.tier = Array.from(tiers).sort();
     return opts;
-  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts]);
+  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts]);
 
   const handleSort = (field: RubySortField) => {
     if (sortField === field) {
@@ -474,7 +481,7 @@ export default function RubyAccounts() {
   const activeFilterCount = Object.values(activeFilters).reduce((sum, v) => sum + v.length, 0);
 
   const displayAccounts = useMemo(() => {
-    let accounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : topazAccounts;
+    let accounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : topazAccounts;
 
     if (activeFilters.territory?.length) {
       accounts = accounts.filter(a => activeFilters.territory.includes(a.territory));
@@ -508,7 +515,7 @@ export default function RubyAccounts() {
       if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
       return 0;
     });
-  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, activeFilters, sortField, sortDir]);
+  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts, activeFilters, sortField, sortDir]);
 
   const totalRubyArr = rubyAccounts.reduce((s, a) => s + a.totalArr, 0);
   const totalEmeraldArr = emeraldAccounts.reduce((s, a) => s + a.totalArr, 0);
@@ -559,7 +566,7 @@ export default function RubyAccounts() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
@@ -567,7 +574,7 @@ export default function RubyAccounts() {
                 <Gem className="h-5 w-5 text-rose-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Ruby Accounts</p>
+                <p className="text-sm text-muted-foreground">Ruby</p>
                 <p className="text-2xl font-bold" data-testid="text-ruby-count">{rubyAccounts.length}</p>
               </div>
             </div>
@@ -580,7 +587,7 @@ export default function RubyAccounts() {
                 <Diamond className="h-5 w-5 text-emerald-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Emerald Accounts</p>
+                <p className="text-sm text-muted-foreground">Emerald</p>
                 <p className="text-2xl font-bold" data-testid="text-emerald-count">{emeraldAccounts.length}</p>
               </div>
             </div>
@@ -593,8 +600,21 @@ export default function RubyAccounts() {
                 <CircleDot className="h-5 w-5 text-amber-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Topaz Accounts</p>
+                <p className="text-sm text-muted-foreground">Topaz</p>
                 <p className="text-2xl font-bold" data-testid="text-topaz-count">{topazAccounts.length}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-indigo-100">
+                <TrendingUp className="h-5 w-5 text-indigo-600" />
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Large Deals</p>
+                <p className="text-2xl font-bold" data-testid="text-large-deals-count">{largeDealsAccounts.length}</p>
               </div>
             </div>
           </CardContent>
@@ -655,13 +675,22 @@ export default function RubyAccounts() {
           <CircleDot className="h-4 w-4" />
           Topaz ({topazAccounts.length})
         </Button>
+        <Button
+          variant={activeTab === "large_deals" ? "default" : "outline"}
+          onClick={() => setActiveTab("large_deals")}
+          className="gap-2"
+          data-testid="button-tab-large-deals"
+        >
+          <TrendingUp className="h-4 w-4" />
+          Large Deals ({largeDealsAccounts.length})
+        </Button>
       </div>
 
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle>{activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : "Topaz"} Account Action Plans</CardTitle>
+              <CardTitle>{activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : activeTab === "large_deals" ? "Large Deals" : "Topaz"} Account Action Plans</CardTitle>
               <CardDescription>Click any row to edit the CSM, action plan, or status inline</CardDescription>
             </div>
             {activeFilterCount > 0 && (
@@ -696,9 +725,9 @@ export default function RubyAccounts() {
               visibleFilters={visibleFilters}
               onToggle={handleToggleVisibleFilter}
             />
-            {displayAccounts.length !== (activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : topazAccounts.length) && (
+            {displayAccounts.length !== (activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : activeTab === "large_deals" ? largeDealsAccounts.length : topazAccounts.length) && (
               <span className="text-xs text-muted-foreground ml-2">
-                Showing {displayAccounts.length} of {activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : topazAccounts.length}
+                Showing {displayAccounts.length} of {activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : activeTab === "large_deals" ? largeDealsAccounts.length : topazAccounts.length}
               </span>
             )}
           </div>
@@ -711,7 +740,7 @@ export default function RubyAccounts() {
           ) : displayAccounts.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Gem className="h-12 w-12 mx-auto mb-4 opacity-30" />
-              <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : "Topaz"} Accounts</p>
+              <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : activeTab === "large_deals" ? "Large Deals" : "Topaz"} Accounts</p>
               <p className="text-sm">
                 {activeFilterCount > 0
                   ? "No accounts match the current filters. Try adjusting or clearing your filters."
@@ -719,6 +748,8 @@ export default function RubyAccounts() {
                   ? `No accounts with $ARR >= ${formatCurrency(threshold)} and negative pipeline found.`
                   : activeTab === "emerald"
                   ? `No accounts with $ARR >= ${formatCurrency(threshold)} and positive pipeline found.`
+                  : activeTab === "large_deals"
+                  ? `No accounts with total forecast >= ${formatCurrency(dealThreshold)} found.`
                   : `No accounts with $ARR >= ${formatCurrency(topazThreshold)} and pipeline < 3% of $ARR found.`}
               </p>
             </div>
@@ -728,7 +759,7 @@ export default function RubyAccounts() {
                 <TableHeader>
                   <TableRow>
                     <RubySortableHeader field="ultimateParentName" label="Account Name" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[180px]" />
-                    <RubySortableHeader field="totalArr" label="$ARR" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
+                    <RubySortableHeader field="totalArr" label={activeTab === "large_deals" ? "Total Forecast" : "$ARR"} currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
                     <RubySortableHeader field="pipelineSum" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
                     <RubySortableHeader field="territory" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[140px]" />
                     <RubySortableHeader field="csm" label="CSM" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[140px]" />

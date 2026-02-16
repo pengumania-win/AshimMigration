@@ -1777,7 +1777,64 @@ export async function registerRoutes(
         .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => mapAccount(a, "topaz"));
 
-      res.json({ threshold, topazThreshold, accounts: rubyAccounts, emeraldAccounts, topazAccounts });
+      const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
+      const largeDealsAccountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; closed: number; commit: number; probable: number; totalForecast: number }>();
+      for (const opp of filteredOpps) {
+        const parentId = opp.ultimateParentIdLong || opp.accountIdLong;
+        const amt = opp.iArr ?? 0;
+        const existing = largeDealsAccountMap.get(parentId);
+        const isClosed = isClosedWon(opp.stage) || opp.forecastCategory === "Closed";
+        const isCommit = isOpen(opp.stage) && opp.forecastCategory === "Commit";
+        const isProbable = isOpen(opp.stage) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable");
+        const closedAmt = isClosed ? amt : 0;
+        const commitAmt = isCommit ? amt : 0;
+        const probableAmt = isProbable ? amt : 0;
+        const pipelineAmt = isOpen(opp.stage) ? (opp.iArr ?? 0) : 0;
+        if (existing) {
+          existing.totalArr += Math.abs(amt);
+          existing.pipelineSum += pipelineAmt;
+          existing.closed += closedAmt;
+          existing.commit += commitAmt;
+          existing.probable += probableAmt;
+          existing.totalForecast = existing.closed + existing.commit + existing.probable;
+        } else {
+          largeDealsAccountMap.set(parentId, {
+            ultimateParentName: opp.ultimateParentName || opp.accountName,
+            ultimateParentIdLong: parentId,
+            totalArr: Math.abs(amt),
+            pipelineSum: pipelineAmt,
+            territoryRegion: opp.territoryRegion,
+            closed: closedAmt,
+            commit: commitAmt,
+            probable: probableAmt,
+            totalForecast: closedAmt + commitAmt + probableAmt,
+          });
+        }
+      }
+      const largeDealsAccounts = Array.from(largeDealsAccountMap.values())
+        .filter(a => a.totalForecast >= dealThreshold && a.totalForecast > 0)
+        .sort((a, b) => b.totalForecast - a.totalForecast)
+        .map(a => {
+          const plan = planMap.get(a.ultimateParentIdLong);
+          return {
+            ultimateParentName: a.ultimateParentName,
+            ultimateParentIdLong: a.ultimateParentIdLong,
+            totalArr: a.totalForecast,
+            pipelineSum: a.pipelineSum,
+            territory: a.territoryRegion || "Unassigned",
+            csm: plan?.csmName || "",
+            actionPlanId: plan?.id || null,
+            actionPlan: plan?.actionPlan || "",
+            status: plan?.status || "not_started",
+            tier: "large_deals" as const,
+            closed: a.closed,
+            commit: a.commit,
+            probable: a.probable,
+            totalForecast: a.totalForecast,
+          };
+        });
+
+      res.json({ threshold, topazThreshold, dealThreshold, accounts: rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts });
     } catch (err) {
       console.error("Ruby accounts error:", err);
       res.status(500).json({ message: "Failed to load ruby accounts" });
