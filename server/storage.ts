@@ -25,11 +25,14 @@ import {
   type OpportunitySplit, type InsertOpportunitySplit,
   type OpportunityLineItem, type InsertOpportunityLineItem,
   type ServicesBudget, type InsertServicesBudget,
+  type HistoricalCloseData, type InsertHistoricalCloseData,
+  type HistoricalQuarterCurve, type InsertHistoricalQuarterCurve,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
   forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
+  historicalCloseData, historicalQuarterCurve,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -118,6 +121,12 @@ export interface IStorage {
   getServicesBudgets(tenantId: number): Promise<ServicesBudget[]>;
   upsertServicesBudget(budget: InsertServicesBudget): Promise<ServicesBudget>;
   deleteServicesBudgetsByTenant(tenantId: number): Promise<number>;
+
+  getHistoricalCloseData(tenantId: number): Promise<HistoricalCloseData[]>;
+  bulkInsertHistoricalCloseData(records: InsertHistoricalCloseData[]): Promise<number>;
+  deleteHistoricalCloseDataByTenant(tenantId: number): Promise<number>;
+  getHistoricalQuarterCurve(tenantId: number): Promise<HistoricalQuarterCurve[]>;
+  replaceHistoricalQuarterCurve(tenantId: number, curves: InsertHistoricalQuarterCurve[]): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -683,6 +692,38 @@ export class DatabaseStorage implements IStorage {
 
   async deleteServicesBudgetsByTenant(tenantId: number): Promise<number> {
     const result = await db.delete(servicesBudgets).where(eq(servicesBudgets.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
+  async getHistoricalCloseData(tenantId: number): Promise<HistoricalCloseData[]> {
+    return db.select().from(historicalCloseData).where(eq(historicalCloseData.tenantId, tenantId));
+  }
+
+  async bulkInsertHistoricalCloseData(records: InsertHistoricalCloseData[]): Promise<number> {
+    if (records.length === 0) return 0;
+    const batchSize = 500;
+    let total = 0;
+    for (let i = 0; i < records.length; i += batchSize) {
+      const batch = records.slice(i, i + batchSize);
+      const result = await db.insert(historicalCloseData).values(batch).returning();
+      total += result.length;
+    }
+    return total;
+  }
+
+  async deleteHistoricalCloseDataByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(historicalCloseData).where(eq(historicalCloseData.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
+  async getHistoricalQuarterCurve(tenantId: number): Promise<HistoricalQuarterCurve[]> {
+    return db.select().from(historicalQuarterCurve).where(eq(historicalQuarterCurve.tenantId, tenantId));
+  }
+
+  async replaceHistoricalQuarterCurve(tenantId: number, curves: InsertHistoricalQuarterCurve[]): Promise<number> {
+    await db.delete(historicalQuarterCurve).where(eq(historicalQuarterCurve.tenantId, tenantId));
+    if (curves.length === 0) return 0;
+    const result = await db.insert(historicalQuarterCurve).values(curves).returning();
     return result.length;
   }
 }

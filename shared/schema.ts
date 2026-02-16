@@ -470,6 +470,32 @@ export const insertRubyActionPlanSchema = createInsertSchema(rubyActionPlans).om
 export const insertForecastSnapshotSchema = createInsertSchema(forecastSnapshots).omit({ id: true });
 export const insertForecastBuilderAdjustmentSchema = createInsertSchema(forecastBuilderAdjustments).omit({ id: true });
 export const insertForecastBuilderSettingsSchema = createInsertSchema(forecastBuilderSettings).omit({ id: true });
+
+export const historicalCloseData = pgTable("historical_close_data", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  closeDate: text("close_date").notNull(),
+  dailyPct: real("daily_pct").notNull(),
+  dailyAmount: real("daily_amount").notNull(),
+  quarter: text("quarter"),
+  dayOfQuarter: integer("day_of_quarter"),
+  source: text("source").default("manual"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const historicalQuarterCurve = pgTable("historical_quarter_curve", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  dayOfQuarter: integer("day_of_quarter").notNull(),
+  cumulativePct: real("cumulative_pct").notNull(),
+  avgDailyPct: real("avg_daily_pct").notNull(),
+  quarterCount: integer("quarter_count").notNull().default(1),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertHistoricalCloseDataSchema = createInsertSchema(historicalCloseData).omit({ id: true });
+export const insertHistoricalQuarterCurveSchema = createInsertSchema(historicalQuarterCurve).omit({ id: true });
+
 export const insertBillingSegmentSchema = createInsertSchema(billingSegments).omit({ id: true });
 export const insertOpportunitySplitSchema = createInsertSchema(opportunitySplits).omit({ id: true });
 export const insertOpportunityLineItemSchema = createInsertSchema(opportunityLineItems).omit({ id: true });
@@ -520,3 +546,7 @@ export type OpportunityLineItem = typeof opportunityLineItems.$inferSelect;
 export type InsertOpportunityLineItem = z.infer<typeof insertOpportunityLineItemSchema>;
 export type ServicesBudget = typeof servicesBudgets.$inferSelect;
 export type InsertServicesBudget = z.infer<typeof insertServicesBudgetSchema>;
+export type HistoricalCloseData = typeof historicalCloseData.$inferSelect;
+export type InsertHistoricalCloseData = z.infer<typeof insertHistoricalCloseDataSchema>;
+export type HistoricalQuarterCurve = typeof historicalQuarterCurve.$inferSelect;
+export type InsertHistoricalQuarterCurve = z.infer<typeof insertHistoricalQuarterCurveSchema>;

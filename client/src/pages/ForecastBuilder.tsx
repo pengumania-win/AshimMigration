@@ -42,6 +42,8 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
+  DollarSign,
+  Calendar,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -203,6 +205,23 @@ export default function ForecastBuilder() {
     queryKey: [`/api/forecast-builder/data?${filterParams}`],
     enabled: !!selectedQuarter,
   });
+
+  const { data: historicalCurve } = useQuery<Array<{ dayOfQuarter: number; cumulativePct: number; avgDailyPct: number; quarterCount: number }>>({
+    queryKey: ["/api/historical-close/curve"],
+  });
+
+  const historicalPct = useMemo(() => {
+    if (!historicalCurve || historicalCurve.length === 0 || !builderData?.quarterTiming) return null;
+    const day = builderData.quarterTiming.daysElapsed;
+    if (day <= 0) return 0;
+    const entry = historicalCurve.find(c => c.dayOfQuarter === day);
+    if (entry) return Math.round(entry.cumulativePct * 1000) / 10;
+    const closest = historicalCurve.reduce((best, c) => {
+      if (Math.abs(c.dayOfQuarter - day) < Math.abs(best.dayOfQuarter - day)) return c;
+      return best;
+    }, historicalCurve[0]);
+    return closest ? Math.round(closest.cumulativePct * 1000) / 10 : null;
+  }, [historicalCurve, builderData?.quarterTiming]);
 
   React.useEffect(() => {
     if (builderData?.settings) {
@@ -776,17 +795,42 @@ export default function ForecastBuilder() {
           {timing && (
             <Card className="border-border/60" data-testid="card-quarter-timing">
               <CardContent className="pt-4 pb-3">
-                <div className="flex items-center gap-6">
-                  <div className="flex items-center gap-2">
-                    <Timer className="size-4 text-muted-foreground" />
-                    <span className="text-sm font-semibold">Quarter</span>
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-1.5 w-[72px] shrink-0">
+                      <Calendar className="size-3.5 text-muted-foreground" />
+                      <span className="text-xs font-semibold text-muted-foreground">Days</span>
+                    </div>
+                    <div className="flex-1" data-testid="bar-days-elapsed"><Progress value={Math.min(timing.pctElapsed * 100, 100)} className="h-2" /></div>
+                    <div className="flex items-center gap-2 text-xs tabular-nums shrink-0">
+                      <span data-testid="text-days-elapsed"><span className="font-bold">{timing.daysElapsed}</span><span className="text-muted-foreground">/{timing.daysInQuarter}</span></span>
+                      <Badge variant="secondary" className="tabular-nums font-bold text-[10px] px-1.5" data-testid="text-days-pct">{Math.min(Math.round(timing.pctElapsed * 100), 100)}%</Badge>
+                    </div>
                   </div>
-                  <div className="flex-1"><Progress value={timing.pctElapsed * 100} className="h-2" /></div>
-                  <div className="flex items-center gap-3 text-sm tabular-nums">
-                    <span><span className="font-bold">{timing.daysElapsed}</span><span className="text-muted-foreground"> elapsed</span></span>
-                    <span className="text-border">|</span>
-                    <span><span className="font-bold">{timing.daysRemaining}</span><span className="text-muted-foreground"> left</span></span>
-                    <Badge variant="secondary" className="tabular-nums font-bold">{Math.round(timing.pctElapsed * 100)}%</Badge>
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-1.5 w-[72px] shrink-0">
+                      <DollarSign className="size-3.5 text-emerald-600" />
+                      <span className="text-xs font-semibold text-emerald-700">$ Pace</span>
+                    </div>
+                    <div className="flex-1" data-testid="bar-dollar-pace">
+                      <div className="relative h-2 rounded-full bg-secondary overflow-hidden">
+                        <div
+                          className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-emerald-500 to-emerald-400 transition-all duration-500"
+                          style={{ width: `${historicalPct !== null ? Math.min(historicalPct, 100) : 0}%` }}
+                          data-testid="bar-dollar-pace-fill"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs tabular-nums shrink-0">
+                      {historicalPct !== null ? (
+                        <>
+                          <span className="text-emerald-700 font-semibold" data-testid="text-dollar-pace-label">Historical avg</span>
+                          <Badge className="tabular-nums font-bold text-[10px] px-1.5 bg-emerald-100 text-emerald-800 hover:bg-emerald-100" data-testid="text-dollar-pace-pct">{historicalPct}%</Badge>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground text-[10px]" data-testid="text-dollar-pace-nodata">No data</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               </CardContent>

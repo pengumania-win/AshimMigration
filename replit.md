@@ -26,7 +26,7 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
     - **Pipeline Inspection**: Detailed pipeline view with robust filtering and search capabilities.
     - **Account Management**: Identifies and manages "Ruby" (negative pipeline), "Emerald" (positive pipeline), and "Topaz" (stagnant pipeline) accounts with inline action plans and status tracking. Includes functional assignments for team collaboration and an AI-powered NLP theme summarization feature for cross-account analysis.
     - **Deal Management**: Detailed deal view with activities, notes, history, and risk analysis.
-    - **Forecast Builder**: A workspace for intelligent forecast building with categories for Large Deals, Flow, Large DSC, risk flagging, and handicap adjustments. Offers editable handicaps for flow accounts.
+    - **Forecast Builder**: A workspace for intelligent forecast building with categories for Large Deals, Flow, Large DSC, risk flagging, and handicap adjustments. Offers editable handicaps for flow accounts. Dual-view mode (Deal Type / To Go). Quarter progress shows both Days elapsed and $ Pace (historical cumulative close curve). Historical close data tables support API-driven ingestion for continuous updates.
     - **Alerts & Signals**: System for managing real-time alerts and signals.
     - **Admin Center**: Comprehensive administration with user and role management, persona definitions, data upload capabilities (CSV/JSON), tenant settings, quota management, and risk rule configuration.
 

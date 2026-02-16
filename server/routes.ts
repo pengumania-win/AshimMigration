@@ -3533,5 +3533,174 @@ Return your response as JSON with this structure:
     }
   });
 
+  const historicalRecordSchema = z.object({
+    closeDate: z.string().refine(s => !isNaN(new Date(s).getTime()), "Invalid date"),
+    dailyPct: z.number().min(0).max(1),
+    dailyAmount: z.number().min(0),
+    source: z.string().optional(),
+  });
+  const historicalIngestSchema = z.object({
+    records: z.array(historicalRecordSchema).min(1),
+    replace: z.boolean().optional(),
+  });
+
+  function buildFiscalHelpers(fyStartMonth: number) {
+    function getFiscalQuarter(dateStr: string) {
+      const d = new Date(dateStr);
+      const m = d.getMonth();
+      const adjusted = (m - fyStartMonth + 12) % 12;
+      const q = Math.floor(adjusted / 3) + 1;
+      const fy = m >= fyStartMonth ? d.getFullYear() + 1 : d.getFullYear();
+      return { quarter: `Q${q}-FY${fy}`, q, fy };
+    }
+    function getQuarterStartDate(dateStr: string) {
+      const d = new Date(dateStr);
+      const m = d.getMonth();
+      const { q } = getFiscalQuarter(dateStr);
+      const qStartMonthOffset = (q - 1) * 3;
+      const qStartMonth = (fyStartMonth + qStartMonthOffset) % 12;
+      const qStartYear = qStartMonth <= m ? d.getFullYear() : d.getFullYear() - 1;
+      return new Date(qStartYear, qStartMonth, 1);
+    }
+    function getDayOfQuarter(dateStr: string) {
+      const d = new Date(dateStr);
+      const qStart = getQuarterStartDate(dateStr);
+      return Math.floor((d.getTime() - qStart.getTime()) / 86400000) + 1;
+    }
+    return { getFiscalQuarter, getDayOfQuarter };
+  }
+
+  app.post("/api/historical-close/ingest", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.user!.tenantId!;
+      const parsed = historicalIngestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Validation error", errors: parsed.error.flatten() });
+      }
+      const { records, replace } = parsed.data;
+
+      if (replace) {
+        await storage.deleteHistoricalCloseDataByTenant(tenantId);
+      }
+
+      const tenant = await storage.getTenant(tenantId);
+      const fyStart = (tenant?.fiscalYearStart || "feb").toLowerCase();
+      const fyMonthMap: Record<string, number> = {
+        jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+        jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+      };
+      const fyStartMonth = fyMonthMap[fyStart] ?? 1;
+      const { getFiscalQuarter, getDayOfQuarter } = buildFiscalHelpers(fyStartMonth);
+
+      const inserts = records.map(r => ({
+        tenantId,
+        closeDate: r.closeDate,
+        dailyPct: r.dailyPct,
+        dailyAmount: r.dailyAmount,
+        quarter: getFiscalQuarter(r.closeDate).quarter,
+        dayOfQuarter: getDayOfQuarter(r.closeDate),
+        source: r.source || "api",
+      }));
+
+      const count = await storage.bulkInsertHistoricalCloseData(inserts);
+
+      const allData = await storage.getHistoricalCloseData(tenantId);
+      const quarterGroups: Record<string, { dayOfQuarter: number; dailyPct: number }[]> = {};
+      for (const d of allData) {
+        if (!d.quarter || !d.dayOfQuarter) continue;
+        if (!quarterGroups[d.quarter]) quarterGroups[d.quarter] = [];
+        quarterGroups[d.quarter].push({ dayOfQuarter: d.dayOfQuarter, dailyPct: d.dailyPct });
+      }
+
+      const maxDay = 92;
+      const numQuarters = Object.keys(quarterGroups).length;
+
+      const perQuarterCurves: Array<Record<number, number>> = [];
+      for (const [, days] of Object.entries(quarterGroups)) {
+        days.sort((a, b) => a.dayOfQuarter - b.dayOfQuarter);
+        const qTotal = days.reduce((s, d) => s + d.dailyPct, 0);
+        const normFactor = qTotal > 0 ? 1 / qTotal : 1;
+
+        const dailyMap: Record<number, number> = {};
+        for (const d of days) {
+          dailyMap[d.dayOfQuarter] = (dailyMap[d.dayOfQuarter] || 0) + d.dailyPct * normFactor;
+        }
+
+        const qCurve: Record<number, number> = {};
+        let cum = 0;
+        const qMaxDay = Math.max(...days.map(d => d.dayOfQuarter), maxDay);
+        for (let day = 1; day <= qMaxDay; day++) {
+          cum += dailyMap[day] || 0;
+          qCurve[day] = Math.min(cum, 1);
+        }
+        perQuarterCurves.push(qCurve);
+      }
+
+      const curves = [];
+      let lastPct = 0;
+      for (let day = 1; day <= maxDay; day++) {
+        let totalCum = 0;
+        let count = 0;
+        for (const qCurve of perQuarterCurves) {
+          if (qCurve[day] !== undefined) {
+            totalCum += qCurve[day];
+            count += 1;
+          }
+        }
+        const avgCum = count > 0 ? totalCum / count : lastPct;
+        lastPct = avgCum;
+        curves.push({
+          tenantId,
+          dayOfQuarter: day,
+          cumulativePct: Math.min(avgCum, 1),
+          avgDailyPct: avgCum - (day > 1 ? (curves[curves.length - 1]?.cumulativePct ?? 0) : 0),
+          quarterCount: numQuarters,
+        });
+      }
+
+      await storage.replaceHistoricalQuarterCurve(tenantId, curves);
+
+      res.json({ inserted: count, curveDays: curves.length, quartersAnalyzed: numQuarters });
+    } catch (err) {
+      console.error("Historical ingest error:", err);
+      res.status(500).json({ message: "Failed to ingest historical data" });
+    }
+  });
+
+  app.get("/api/historical-close/curve", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.user!.tenantId!;
+      const curve = await storage.getHistoricalQuarterCurve(tenantId);
+      curve.sort((a, b) => a.dayOfQuarter - b.dayOfQuarter);
+      res.json(curve);
+    } catch (err) {
+      console.error("Historical curve error:", err);
+      res.status(500).json({ message: "Failed to get historical curve" });
+    }
+  });
+
+  app.get("/api/historical-close/data", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.user!.tenantId!;
+      const data = await storage.getHistoricalCloseData(tenantId);
+      res.json({ count: data.length, records: data });
+    } catch (err) {
+      console.error("Historical data error:", err);
+      res.status(500).json({ message: "Failed to get historical data" });
+    }
+  });
+
+  app.delete("/api/historical-close/data", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.user!.tenantId!;
+      const deleted = await storage.deleteHistoricalCloseDataByTenant(tenantId);
+      await storage.replaceHistoricalQuarterCurve(tenantId, []);
+      res.json({ deleted });
+    } catch (err) {
+      console.error("Historical delete error:", err);
+      res.status(500).json({ message: "Failed to delete historical data" });
+    }
+  });
+
   return httpServer;
 }
