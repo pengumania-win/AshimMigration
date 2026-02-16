@@ -1384,6 +1384,15 @@ export async function registerRoutes(
               console.log("[upload] UNMAPPED headers:", unmappedKeys);
             }
           }
+          const existingOpps = await storage.getOpportunities(tenantId);
+          if (existingOpps.length > 0) {
+            const snapshotName = `Pre-upload ${new Date().toISOString().split("T")[0]} ${new Date().toLocaleTimeString()}`;
+            await storage.createOpportunitySnapshot(tenantId, snapshotName);
+            console.log(`[upload] Snapshot created: "${snapshotName}" with ${existingOpps.length} records`);
+            await storage.deleteOpportunitiesByTenant(tenantId);
+            console.log(`[upload] Deleted ${existingOpps.length} existing opportunities`);
+          }
+
           const mappedOpps = data.map((rawRow: any, idx: number) => {
             const row = mapUploadHeaders(rawRow);
             return {
@@ -3701,6 +3710,40 @@ Return your response as JSON with this structure:
     } catch (err) {
       console.error("Historical delete error:", err);
       res.status(500).json({ message: "Failed to delete historical data" });
+    }
+  });
+
+  app.get("/api/opportunity-snapshots", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.user!.tenantId!;
+      const snapshots = await storage.getOpportunitySnapshots(tenantId);
+      res.json(snapshots);
+    } catch (err) {
+      console.error("Snapshot list error:", err);
+      res.status(500).json({ message: "Failed to list snapshots" });
+    }
+  });
+
+  app.get("/api/opportunity-snapshots/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.user!.tenantId!;
+      const snapshot = await storage.getOpportunitySnapshot(parseInt(req.params.id), tenantId);
+      if (!snapshot) return res.status(404).json({ message: "Snapshot not found" });
+      res.json(snapshot);
+    } catch (err) {
+      console.error("Snapshot get error:", err);
+      res.status(500).json({ message: "Failed to get snapshot" });
+    }
+  });
+
+  app.delete("/api/opportunity-snapshots/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.user!.tenantId!;
+      await storage.deleteOpportunitySnapshot(parseInt(req.params.id), tenantId);
+      res.json({ success: true });
+    } catch (err) {
+      console.error("Snapshot delete error:", err);
+      res.status(500).json({ message: "Failed to delete snapshot" });
     }
   });
 

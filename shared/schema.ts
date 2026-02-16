@@ -493,6 +493,17 @@ export const historicalQuarterCurve = pgTable("historical_quarter_curve", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const opportunitySnapshots = pgTable("opportunity_snapshots", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  snapshotName: text("snapshot_name").notNull(),
+  snapshotDate: timestamp("snapshot_date").defaultNow(),
+  recordCount: integer("record_count").notNull().default(0),
+  data: jsonb("data").notNull(),
+});
+
+export const insertOpportunitySnapshotSchema = createInsertSchema(opportunitySnapshots).omit({ id: true });
+
 export const insertHistoricalCloseDataSchema = createInsertSchema(historicalCloseData).omit({ id: true });
 export const insertHistoricalQuarterCurveSchema = createInsertSchema(historicalQuarterCurve).omit({ id: true });
 
@@ -550,3 +561,5 @@ export type HistoricalCloseData = typeof historicalCloseData.$inferSelect;
 export type InsertHistoricalCloseData = z.infer<typeof insertHistoricalCloseDataSchema>;
 export type HistoricalQuarterCurve = typeof historicalQuarterCurve.$inferSelect;
 export type InsertHistoricalQuarterCurve = z.infer<typeof insertHistoricalQuarterCurveSchema>;
+export type OpportunitySnapshot = typeof opportunitySnapshots.$inferSelect;
+export type InsertOpportunitySnapshot = z.infer<typeof insertOpportunitySnapshotSchema>;

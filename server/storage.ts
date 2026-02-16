@@ -27,12 +27,13 @@ import {
   type ServicesBudget, type InsertServicesBudget,
   type HistoricalCloseData, type InsertHistoricalCloseData,
   type HistoricalQuarterCurve, type InsertHistoricalQuarterCurve,
+  type OpportunitySnapshot, type InsertOpportunitySnapshot,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
   forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
-  historicalCloseData, historicalQuarterCurve,
+  historicalCloseData, historicalQuarterCurve, opportunitySnapshots,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -128,6 +129,10 @@ export interface IStorage {
   deleteHistoricalCloseDataByTenant(tenantId: number): Promise<number>;
   getHistoricalQuarterCurve(tenantId: number): Promise<HistoricalQuarterCurve[]>;
   replaceHistoricalQuarterCurve(tenantId: number, curves: InsertHistoricalQuarterCurve[]): Promise<number>;
+  createOpportunitySnapshot(tenantId: number, snapshotName: string): Promise<OpportunitySnapshot>;
+  getOpportunitySnapshots(tenantId: number): Promise<OpportunitySnapshot[]>;
+  getOpportunitySnapshot(id: number, tenantId: number): Promise<OpportunitySnapshot | undefined>;
+  deleteOpportunitySnapshot(id: number, tenantId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -847,6 +852,41 @@ export class DatabaseStorage implements IStorage {
     if (curves.length === 0) return 0;
     const result = await db.insert(historicalQuarterCurve).values(curves).returning();
     return result.length;
+  }
+
+  async createOpportunitySnapshot(tenantId: number, snapshotName: string): Promise<OpportunitySnapshot> {
+    const currentOpps = await db.select().from(opportunities).where(eq(opportunities.tenantId, tenantId));
+    const [snapshot] = await db.insert(opportunitySnapshots).values({
+      tenantId,
+      snapshotName,
+      recordCount: currentOpps.length,
+      data: currentOpps,
+    }).returning();
+    return snapshot;
+  }
+
+  async getOpportunitySnapshots(tenantId: number): Promise<OpportunitySnapshot[]> {
+    return db.select({
+      id: opportunitySnapshots.id,
+      tenantId: opportunitySnapshots.tenantId,
+      snapshotName: opportunitySnapshots.snapshotName,
+      snapshotDate: opportunitySnapshots.snapshotDate,
+      recordCount: opportunitySnapshots.recordCount,
+      data: sql<any>`'[]'::jsonb`,
+    }).from(opportunitySnapshots).where(eq(opportunitySnapshots.tenantId, tenantId)).orderBy(opportunitySnapshots.snapshotDate);
+  }
+
+  async getOpportunitySnapshot(id: number, tenantId: number): Promise<OpportunitySnapshot | undefined> {
+    const [snapshot] = await db.select().from(opportunitySnapshots).where(
+      and(eq(opportunitySnapshots.id, id), eq(opportunitySnapshots.tenantId, tenantId))
+    );
+    return snapshot;
+  }
+
+  async deleteOpportunitySnapshot(id: number, tenantId: number): Promise<void> {
+    await db.delete(opportunitySnapshots).where(
+      and(eq(opportunitySnapshots.id, id), eq(opportunitySnapshots.tenantId, tenantId))
+    );
   }
 }
 
