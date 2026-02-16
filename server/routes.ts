@@ -653,110 +653,87 @@ export async function registerRoutes(
         return 0;
       };
 
-      const geoMap = new Map<string, Map<string, Map<string, any[]>>>();
+      // Build 4-level hierarchy: Geo → Area → Region → Account
+      // geoMap[geo][area][region][accountKey] = opp[]
+      const geoMap = new Map<string, Map<string, Map<string, Map<string, any[]>>>>();
 
       for (const o of opps) {
         const geo = o.territoryUltimateGeo || "Unassigned";
-        const region = o.territoryRegion || o.territoryArea || "Unassigned";
+        const area = o.territoryArea || "Unassigned";
+        const region = o.territoryRegion || "Unassigned";
         const accountKey = o.ultimateParentIdLong || o.accountIdLong;
         const accountName = o.ultimateParentName || o.accountName;
 
         if (!geoMap.has(geo)) geoMap.set(geo, new Map());
         const geoData = geoMap.get(geo)!;
-        if (!geoData.has(region)) geoData.set(region, new Map());
-        const regionData = geoData.get(region)!;
+        if (!geoData.has(area)) geoData.set(area, new Map());
+        const areaData = geoData.get(area)!;
+        if (!areaData.has(region)) areaData.set(region, new Map());
+        const regionData = areaData.get(region)!;
         if (!regionData.has(accountKey)) regionData.set(accountKey, []);
         regionData.get(accountKey)!.push({ ...o, _accountName: accountName, _amount: getAmount(o) });
       }
 
       const result: any[] = [];
 
-      for (const [geo, geoRegions] of geoMap.entries()) {
+      const calcAmounts = (oppList: any[]) => {
+        const closedWon = oppList.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + o._amount, 0);
+        const committed = oppList.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o._amount, 0);
+        const probable = oppList.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + o._amount, 0);
+        const upside = oppList.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o._amount, 0);
+        return { closedWon, committed, probable, upside, totalPipeline: committed + probable + upside, mathForecast: closedWon + committed + probable };
+      };
+
+      const makeNode = (territoryId: string, name: string, parentTerritoryId: string | null, amounts: any, extra: any = {}) => ({
+        id: 0, tenantId, territoryId, name, ownerName: "", parentTerritoryId, quota: 0,
+        ...amounts, coverage: 0, ...extra,
+      });
+
+      for (const [geo, geoAreas] of geoMap.entries()) {
         const geoId = `acctview-geo-${geo}`;
-        let geoClosedWon = 0, geoCommitted = 0, geoProbable = 0, geoUpside = 0;
+        let geoTotals = { closedWon: 0, committed: 0, probable: 0, upside: 0 };
 
-        for (const [region, regionAccounts] of geoRegions.entries()) {
-          const regionId = `acctview-region-${geo}-${region}`;
-          let regionClosedWon = 0, regionCommitted = 0, regionProbable = 0, regionUpside = 0;
+        for (const [area, areaRegions] of geoAreas.entries()) {
+          const areaId = `acctview-area-${geo}-${area}`;
+          let areaTotals = { closedWon: 0, committed: 0, probable: 0, upside: 0 };
 
-          const accountNodes: any[] = [];
+          for (const [region, regionAccounts] of areaRegions.entries()) {
+            const regionId = `acctview-region-${geo}-${area}-${region}`;
+            let regionTotals = { closedWon: 0, committed: 0, probable: 0, upside: 0 };
 
-          for (const [accountKey, accountOpps] of regionAccounts.entries()) {
-            const accountName = accountOpps[0]._accountName;
-            const closedWon = accountOpps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + o._amount, 0);
-            const committed = accountOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o._amount, 0);
-            const probable = accountOpps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + o._amount, 0);
-            const upside = accountOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o._amount, 0);
-            const totalPipeline = committed + probable + upside;
-            const mathForecast = closedWon + committed + probable;
+            for (const [accountKey, accountOpps] of regionAccounts.entries()) {
+              const amounts = calcAmounts(accountOpps);
+              regionTotals.closedWon += amounts.closedWon;
+              regionTotals.committed += amounts.committed;
+              regionTotals.probable += amounts.probable;
+              regionTotals.upside += amounts.upside;
 
-            regionClosedWon += closedWon;
-            regionCommitted += committed;
-            regionProbable += probable;
-            regionUpside += upside;
+              result.push(makeNode(`acctview-account-${accountKey}`, accountOpps[0]._accountName, regionId, amounts, {
+                accountIdLong: accountKey,
+                oppCount: accountOpps.length,
+              }));
+            }
 
-            accountNodes.push({
-              id: 0,
-              tenantId,
-              territoryId: `acctview-account-${accountKey}`,
-              name: accountName,
-              ownerName: "",
-              parentTerritoryId: regionId,
-              accountIdLong: accountKey,
-              quota: 0,
-              closedWon,
-              committed,
-              probable,
-              upside,
-              totalPipeline,
-              mathForecast,
-              coverage: 0,
-            });
+            const rtp = regionTotals.committed + regionTotals.probable + regionTotals.upside;
+            result.push(makeNode(regionId, region, areaId, { ...regionTotals, totalPipeline: rtp, mathForecast: regionTotals.closedWon + regionTotals.committed + regionTotals.probable }));
+
+            areaTotals.closedWon += regionTotals.closedWon;
+            areaTotals.committed += regionTotals.committed;
+            areaTotals.probable += regionTotals.probable;
+            areaTotals.upside += regionTotals.upside;
           }
 
-          const regionTotalPipeline = regionCommitted + regionProbable + regionUpside;
-          result.push({
-            id: 0,
-            tenantId,
-            territoryId: regionId,
-            name: region,
-            ownerName: "",
-            parentTerritoryId: geoId,
-            quota: 0,
-            closedWon: regionClosedWon,
-            committed: regionCommitted,
-            probable: regionProbable,
-            upside: regionUpside,
-            totalPipeline: regionTotalPipeline,
-            mathForecast: regionClosedWon + regionCommitted + regionProbable,
-            coverage: 0,
-          });
+          const atp = areaTotals.committed + areaTotals.probable + areaTotals.upside;
+          result.push(makeNode(areaId, area, geoId, { ...areaTotals, totalPipeline: atp, mathForecast: areaTotals.closedWon + areaTotals.committed + areaTotals.probable }));
 
-          result.push(...accountNodes);
-
-          geoClosedWon += regionClosedWon;
-          geoCommitted += regionCommitted;
-          geoProbable += regionProbable;
-          geoUpside += regionUpside;
+          geoTotals.closedWon += areaTotals.closedWon;
+          geoTotals.committed += areaTotals.committed;
+          geoTotals.probable += areaTotals.probable;
+          geoTotals.upside += areaTotals.upside;
         }
 
-        const geoTotalPipeline = geoCommitted + geoProbable + geoUpside;
-        result.push({
-          id: 0,
-          tenantId,
-          territoryId: geoId,
-          name: geo,
-          ownerName: "",
-          parentTerritoryId: null,
-          quota: 0,
-          closedWon: geoClosedWon,
-          committed: geoCommitted,
-          probable: geoProbable,
-          upside: geoUpside,
-          totalPipeline: geoTotalPipeline,
-          mathForecast: geoClosedWon + geoCommitted + geoProbable,
-          coverage: 0,
-        });
+        const gtp = geoTotals.committed + geoTotals.probable + geoTotals.upside;
+        result.push(makeNode(geoId, geo, null, { ...geoTotals, totalPipeline: gtp, mathForecast: geoTotals.closedWon + geoTotals.committed + geoTotals.probable }));
       }
 
       res.json(result);

@@ -701,6 +701,11 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                 <Users className="h-4 w-4 text-muted-foreground" />
               )}
               <span className={level === 0 ? "text-base" : "text-sm"}>{item.name}</span>
+              {viewMode === "account" && item.accountIdLong && item.oppCount != null && (
+                <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground" data-testid={`text-opp-count-${item.territoryId}`}>
+                  {item.oppCount} opp{item.oppCount !== 1 ? "s" : ""}
+                </span>
+              )}
             </div>
           </div>
         </TableCell>
