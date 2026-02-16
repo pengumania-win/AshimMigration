@@ -81,3 +81,6 @@ users, tenants, opportunities, forecast_entries, forecast_territories, forecast_
 - 2026-02-15: Dev mode auth bypass (DEV_SKIP_AUTH env var) for rapid iteration
 - 2026-02-15: Forecast Bridge page - compare two forecast snapshots with waterfall chart and deal-level change tracking
 - 2026-02-15: Ruby Account Management - high-value accounts with inline action plans, configurable $ARR threshold in admin
+- 2026-02-16: Forecast page drill-down: click any leaf territory to expand and see individual opportunities with amounts in correct category columns
+- 2026-02-16: Forecast page sortable columns: all column headers clickable for ascending/descending sort with visual indicators, applies at territory and opportunity levels
+- 2026-02-16: New API endpoint GET /api/forecast/territories/:territoryId/opportunities for territory-level opportunity data

@@ -524,6 +524,70 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/forecast/territories/:territoryId/opportunities", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { territoryId } = req.params;
+      const opps = await storage.getOpportunities(tenantId);
+
+      const getAmount = (o: any) => {
+        if (o.iArr != null && o.iArr !== 0) return o.iArr;
+        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
+        if (o.bookedArr != null && o.bookedArr !== 0) return o.bookedArr;
+        if (o.totalAmount != null && o.totalAmount !== 0) return o.totalAmount;
+        return 0;
+      };
+
+      let filtered: any[];
+      if (territoryId.startsWith("geo-") || territoryId.startsWith("area-") || territoryId.startsWith("region-")) {
+        const parts = territoryId.replace(/^(geo|area|region)-/, "").split("|");
+        filtered = opps.filter(o => {
+          const geo = o.territoryUltimateGeo || "Unassigned";
+          const area = o.territoryArea || "Unassigned";
+          const region = o.territoryRegion || "Unassigned";
+          if (parts.length === 1) return geo === parts[0];
+          if (parts.length === 2) return geo === parts[0] && area === parts[1];
+          if (parts.length === 3) return geo === parts[0] && area === parts[1] && region === parts[2];
+          return false;
+        });
+      } else {
+        const territories = await storage.getForecastTerritories(tenantId);
+        function getDescendantIds(tid: string): string[] {
+          const children = territories.filter(t => t.parentTerritoryId === tid);
+          const ids: string[] = [tid];
+          for (const c of children) {
+            ids.push(...getDescendantIds(c.territoryId));
+          }
+          return ids;
+        }
+        const descendantIds = getDescendantIds(territoryId);
+        filtered = opps.filter(o => {
+          if (o.territoryRegion && descendantIds.includes(o.territoryRegion)) return true;
+          if (o.territoryArea && descendantIds.includes(o.territoryArea)) return true;
+          if (o.territoryUltimateGeo && descendantIds.includes(o.territoryUltimateGeo)) return true;
+          return false;
+        });
+      }
+
+      const result = filtered.map(o => ({
+        id: o.id,
+        opportunityId: o.opportunityId,
+        name: o.name,
+        accountName: o.accountName,
+        stage: o.stage,
+        forecastCategory: o.forecastCategory,
+        amount: getAmount(o),
+        closeDate: o.closeDate,
+        ownerName: o.ownerName,
+        probability: o.probability,
+      }));
+
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load territory opportunities" });
+    }
+  });
+
   app.get("/api/forecast/entries", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;

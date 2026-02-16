@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { 
@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { 
   ChevronRight, 
   ChevronDown, 
@@ -19,7 +20,10 @@ import {
   Save,
   RotateCcw,
   Loader2,
-  User
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  FileText
 } from "lucide-react";
 
 const formatCurrency = (val: number) => {
@@ -29,6 +33,9 @@ const formatCurrency = (val: number) => {
     maximumFractionDigits: 0 
   }).format(val);
 };
+
+type SortField = "name" | "ownerName" | "quota" | "closedWon" | "committed" | "probable" | "upside" | "totalPipeline" | "mathForecast" | "variance";
+type SortDir = "asc" | "desc";
 
 function buildTree(items: any[]): any[] {
   const map: Record<string, any> = {};
@@ -44,28 +51,215 @@ function buildTree(items: any[]): any[] {
   return roots;
 }
 
+function sortItems(items: any[], field: SortField, dir: SortDir, manualForecasts: Record<string, number>): any[] {
+  return [...items].sort((a, b) => {
+    let aVal: any, bVal: any;
+    if (field === "variance") {
+      const aManual = manualForecasts[a.territoryId ?? a.opportunityId] ?? a.mathForecast ?? a.amount ?? 0;
+      const aMath = a.mathForecast ?? a.amount ?? 0;
+      aVal = aManual - aMath;
+      const bManual = manualForecasts[b.territoryId ?? b.opportunityId] ?? b.mathForecast ?? b.amount ?? 0;
+      const bMath = b.mathForecast ?? b.amount ?? 0;
+      bVal = bManual - bMath;
+    } else if (field === "name" || field === "ownerName") {
+      aVal = (a[field] || "").toLowerCase();
+      bVal = (b[field] || "").toLowerCase();
+    } else {
+      aVal = a[field] ?? 0;
+      bVal = b[field] ?? 0;
+    }
+    if (aVal < bVal) return dir === "asc" ? -1 : 1;
+    if (aVal > bVal) return dir === "asc" ? 1 : -1;
+    return 0;
+  });
+}
+
+const forecastCategoryColors: Record<string, string> = {
+  "Closed": "bg-emerald-100 text-emerald-800",
+  "Commit": "bg-blue-100 text-blue-800",
+  "Best Case": "bg-violet-100 text-violet-800",
+  "Probable": "bg-violet-100 text-violet-800",
+  "Pipeline": "bg-amber-100 text-amber-800",
+  "Upside": "bg-amber-100 text-amber-800",
+  "Omitted": "bg-gray-100 text-gray-600",
+};
+
+interface OpportunityRowsProps {
+  territoryId: string;
+  level: number;
+  sortField: SortField;
+  sortDir: SortDir;
+}
+
+const OpportunityRows = ({ territoryId, level, sortField, sortDir }: OpportunityRowsProps) => {
+  const { data: opportunities = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/forecast/territories/${territoryId}/opportunities`],
+  });
+
+  const isClosed = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
+
+  const getOppSortVal = useCallback((o: any, field: SortField): any => {
+    switch (field) {
+      case "name": return (o.name || "").toLowerCase();
+      case "ownerName": return (o.ownerName || "").toLowerCase();
+      case "quota": return o.forecastCategory || "";
+      case "closedWon": return isClosed(o) ? o.amount : 0;
+      case "committed": return !isClosed(o) && o.forecastCategory === "Commit" ? o.amount : 0;
+      case "probable": return !isClosed(o) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") ? o.amount : 0;
+      case "upside": return !isClosed(o) && o.forecastCategory === "Pipeline" ? o.amount : 0;
+      case "totalPipeline": {
+        if (isClosed(o)) return 0;
+        const cat = o.forecastCategory;
+        return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Pipeline") ? o.amount : 0;
+      }
+      case "mathForecast": {
+        if (isClosed(o)) return o.amount;
+        const cat = o.forecastCategory;
+        return (cat === "Commit" || cat === "Best Case" || cat === "Probable") ? o.amount : 0;
+      }
+      case "variance": return o.amount ?? 0;
+      default: return o.amount ?? 0;
+    }
+  }, []);
+
+  const sorted = useMemo(() => {
+    return [...opportunities].sort((a, b) => {
+      const aVal = getOppSortVal(a, sortField);
+      const bVal = getOppSortVal(b, sortField);
+      if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
+      if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [opportunities, sortField, sortDir, getOppSortVal]);
+
+  if (isLoading) {
+    return (
+      <TableRow>
+        <TableCell colSpan={11}>
+          <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2 py-2 text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span className="text-sm">Loading opportunities...</span>
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  }
+
+  if (sorted.length === 0) {
+    return (
+      <TableRow>
+        <TableCell colSpan={11}>
+          <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="py-2 text-sm text-muted-foreground italic">
+            No opportunities in this territory
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  }
+
+  const isClosedOpp = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
+
+  return (
+    <>
+      {sorted.map((opp) => {
+        const closedWon = isClosedOpp(opp) ? opp.amount : 0;
+        const commit = !isClosedOpp(opp) && opp.forecastCategory === "Commit" ? opp.amount : 0;
+        const bestCase = !isClosedOpp(opp) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable") ? opp.amount : 0;
+        const pipeline = !isClosedOpp(opp) && opp.forecastCategory === "Pipeline" ? opp.amount : 0;
+        const totalPipeline = commit + bestCase + pipeline;
+        const mathForecast = closedWon + commit + bestCase;
+
+        return (
+          <TableRow 
+            key={opp.id} 
+            className="bg-accent/30 hover:bg-accent/50 text-sm"
+            data-testid={`row-opp-${opp.id}`}
+          >
+            <TableCell>
+              <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2">
+                <FileText className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                <a 
+                  href={`/app/deal/${opp.id}`}
+                  className="text-primary hover:underline truncate max-w-[180px]"
+                  data-testid={`link-opp-${opp.id}`}
+                >
+                  {opp.name}
+                </a>
+              </div>
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground truncate max-w-[120px]">
+              {opp.ownerName || "-"}
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">
+              <Badge variant="outline" className={`text-[10px] ${forecastCategoryColors[opp.forecastCategory] || "bg-gray-100 text-gray-600"}`}>
+                {opp.forecastCategory || "N/A"}
+              </Badge>
+            </TableCell>
+            <TableCell className="text-right font-medium text-emerald-600">
+              {closedWon !== 0 ? formatCurrency(closedWon) : "-"}
+            </TableCell>
+            <TableCell className="text-right">
+              {commit !== 0 ? formatCurrency(commit) : "-"}
+            </TableCell>
+            <TableCell className="text-right">
+              {bestCase !== 0 ? formatCurrency(bestCase) : "-"}
+            </TableCell>
+            <TableCell className="text-right">
+              {pipeline !== 0 ? formatCurrency(pipeline) : "-"}
+            </TableCell>
+            <TableCell className="text-right font-medium">
+              {totalPipeline !== 0 ? formatCurrency(totalPipeline) : "-"}
+            </TableCell>
+            <TableCell className="text-right font-medium text-primary">
+              {formatCurrency(mathForecast)}
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">
+              {opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "-"}
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">
+              {opp.probability != null ? `${opp.probability}%` : "-"}
+            </TableCell>
+          </TableRow>
+        );
+      })}
+    </>
+  );
+};
+
 interface ForecastRowProps {
   item: any;
   level?: number;
   manualForecasts: Record<string, number>;
   onManualForecastChange: (id: string, value: number) => void;
   onBlurSave: (id: string) => void;
+  sortField: SortField;
+  sortDir: SortDir;
 }
 
-const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave }: ForecastRowProps) => {
+const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir }: ForecastRowProps) => {
   const [isOpen, setIsOpen] = useState(level < 1);
+  const [showOpps, setShowOpps] = useState(false);
   const hasChildren = item.children && item.children.length > 0;
-  const paddingLeft = `${level * 1.5}rem`;
   const isLeaf = !hasChildren;
+  const paddingLeft = `${level * 1.5}rem`;
 
   const manualValue = manualForecasts[item.territoryId] ?? item.mathForecast;
   const variance = manualValue - item.mathForecast;
 
+  const sortedChildren = useMemo(() => {
+    if (!hasChildren) return [];
+    return sortItems(item.children, sortField, sortDir, manualForecasts);
+  }, [item.children, hasChildren, sortField, sortDir, manualForecasts]);
+
   return (
     <>
       <TableRow 
-        className={`group ${level === 0 ? "bg-muted/10 font-semibold border-t-2 border-border" : ""}`}
+        className={`group cursor-pointer ${level === 0 ? "bg-muted/10 font-semibold border-t-2 border-border" : ""}`}
         data-testid={`row-territory-${item.territoryId}`}
+        onClick={() => {
+          if (hasChildren) setIsOpen(!isOpen);
+          else setShowOpps(!showOpps);
+        }}
       >
         <TableCell className="w-[220px]">
           <div style={{ paddingLeft }} className="flex items-center gap-2">
@@ -74,18 +268,26 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                 variant="ghost" 
                 size="icon" 
                 className="h-6 w-6 p-0" 
-                onClick={() => setIsOpen(!isOpen)}
+                onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}
                 data-testid={`button-expand-${item.territoryId}`}
               >
                 {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
               </Button>
             ) : (
-              <div className="w-6" />
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="h-6 w-6 p-0" 
+                onClick={(e) => { e.stopPropagation(); setShowOpps(!showOpps); }}
+                data-testid={`button-drilldown-${item.territoryId}`}
+              >
+                {showOpps ? <ChevronDown className="h-4 w-4 text-primary" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+              </Button>
             )}
             <div className="flex items-center gap-2">
               {isLeaf ? (
                 <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
-                  {item.name.split(' ').map((n: string) => n[0]).join('')}
+                  {item.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2)}
                 </div>
               ) : (
                 <Users className="h-4 w-4 text-muted-foreground" />
@@ -127,7 +329,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           {formatCurrency(item.mathForecast)}
         </TableCell>
 
-        <TableCell className="text-right p-2">
+        <TableCell className="text-right p-2" onClick={(e) => e.stopPropagation()}>
           <Input 
             className="h-8 w-28 ml-auto text-right font-medium"
             data-testid={`input-forecast-${item.territoryId}`}
@@ -147,7 +349,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
         </TableCell>
       </TableRow>
       
-      {hasChildren && isOpen && item.children.map((child: any) => (
+      {hasChildren && isOpen && sortedChildren.map((child: any) => (
         <ForecastRow 
           key={child.territoryId} 
           item={child} 
@@ -155,9 +357,49 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           manualForecasts={manualForecasts}
           onManualForecastChange={onManualForecastChange}
           onBlurSave={onBlurSave}
+          sortField={sortField}
+          sortDir={sortDir}
         />
       ))}
+
+      {isLeaf && showOpps && (
+        <OpportunityRows 
+          territoryId={item.territoryId} 
+          level={level} 
+          sortField={sortField}
+          sortDir={sortDir}
+        />
+      )}
     </>
+  );
+};
+
+interface SortableHeaderProps {
+  field: SortField;
+  label: string;
+  currentSort: SortField;
+  currentDir: SortDir;
+  onSort: (field: SortField) => void;
+  className?: string;
+}
+
+const SortableHeader = ({ field, label, currentSort, currentDir, onSort, className = "" }: SortableHeaderProps) => {
+  const isActive = currentSort === field;
+  return (
+    <TableHead 
+      className={`text-right cursor-pointer select-none hover:bg-muted/80 transition-colors ${className}`}
+      onClick={() => onSort(field)}
+      data-testid={`sort-${field}`}
+    >
+      <div className={`flex items-center gap-1 ${field === "name" ? "justify-start" : "justify-end"}`}>
+        <span>{label}</span>
+        {isActive ? (
+          currentDir === "asc" ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />
+        ) : (
+          <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/50" />
+        )}
+      </div>
+    </TableHead>
   );
 };
 
@@ -172,7 +414,19 @@ export default function Forecast() {
     queryKey: ["/api/forecast/entries"],
   });
 
-  const forecastData = buildTree(flatTerritories);
+  const [sortField, setSortField] = useState<SortField>("closedWon");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+
+  const handleSort = useCallback((field: SortField) => {
+    if (sortField === field) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortDir("desc");
+    }
+  }, [sortField]);
+
+  const forecastTree = useMemo(() => buildTree(flatTerritories), [flatTerritories]);
 
   const serverForecasts: Record<string, number> = {};
   forecastEntriesData.forEach((e: any) => {
@@ -198,10 +452,7 @@ export default function Forecast() {
   });
 
   const handleManualForecastChange = (id: string, value: number) => {
-    setManualForecasts(prev => ({
-      ...prev,
-      [id]: value
-    }));
+    setManualForecasts(prev => ({ ...prev, [id]: value }));
   };
 
   const handleBlurSave = useCallback((territoryId: string) => {
@@ -227,6 +478,10 @@ export default function Forecast() {
     setManualForecasts(forecasts);
   };
 
+  const sortedRoots = useMemo(() => {
+    return sortItems(forecastTree, sortField, sortDir, manualForecasts);
+  }, [forecastTree, sortField, sortDir, manualForecasts]);
+
   const isLoading = territoriesLoading || entriesLoading;
 
   if (isLoading) {
@@ -242,7 +497,7 @@ export default function Forecast() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground" data-testid="text-forecast-title">Forecast Rollup</h1>
-          <p className="text-muted-foreground">Territory view with pipeline breakdown &middot; Math Forecast = Closed Won + Commit + Best Case</p>
+          <p className="text-muted-foreground">Territory view with pipeline breakdown &middot; Click any row to drill down to opportunities</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={handleReset} data-testid="button-reset">
@@ -268,27 +523,29 @@ export default function Forecast() {
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/50 hover:bg-muted/50 text-xs uppercase tracking-wider">
-              <TableHead className="w-[220px]">Territory</TableHead>
-              <TableHead className="text-right">Manager</TableHead>
-              <TableHead className="text-right">Quota</TableHead>
-              <TableHead className="text-right text-emerald-700">Closed Won</TableHead>
-              <TableHead className="text-right">Commit</TableHead>
-              <TableHead className="text-right">Best Case</TableHead>
-              <TableHead className="text-right">Pipeline</TableHead>
-              <TableHead className="text-right font-semibold">Total Pipeline</TableHead>
-              <TableHead className="text-right font-bold text-primary">Math Forecast</TableHead>
+              <SortableHeader field="name" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[220px] text-left" />
+              <SortableHeader field="ownerName" label="Manager" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+              <SortableHeader field="quota" label="Quota" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+              <SortableHeader field="closedWon" label="Closed Won" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-700" />
+              <SortableHeader field="committed" label="Commit" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+              <SortableHeader field="probable" label="Best Case" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+              <SortableHeader field="upside" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+              <SortableHeader field="totalPipeline" label="Total Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-semibold" />
+              <SortableHeader field="mathForecast" label="Math Forecast" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-bold text-primary" />
               <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>
-              <TableHead className="text-right">Variance</TableHead>
+              <SortableHeader field="variance" label="Variance" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
             </TableRow>
           </TableHeader>
           <TableBody>
-            {forecastData.map((item) => (
+            {sortedRoots.map((item) => (
               <ForecastRow 
                 key={item.territoryId} 
                 item={item} 
                 manualForecasts={manualForecasts}
                 onManualForecastChange={handleManualForecastChange}
                 onBlurSave={handleBlurSave}
+                sortField={sortField}
+                sortDir={sortDir}
               />
             ))}
           </TableBody>
