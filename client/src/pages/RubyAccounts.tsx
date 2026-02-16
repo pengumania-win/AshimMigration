@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Card,
   CardContent,
@@ -533,14 +533,33 @@ export default function RubyAccounts() {
     });
   }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts, activeFilters, sortField, sortDir]);
 
-  const totalRubyArr = rubyAccounts.reduce((s, a) => s + a.totalArr, 0);
-  const totalRubyIarr = rubyAccounts.reduce((s, a) => s + a.pipelineSum, 0);
-  const totalEmeraldArr = emeraldAccounts.reduce((s, a) => s + a.totalArr, 0);
-  const totalEmeraldIarr = emeraldAccounts.reduce((s, a) => s + a.pipelineSum, 0);
-  const totalTopazArr = topazAccounts.reduce((s, a) => s + a.totalArr, 0);
-  const totalTopazIarr = topazAccounts.reduce((s, a) => s + a.pipelineSum, 0);
-  const totalLargeDealsArr = largeDealsAccounts.reduce((s, a) => s + a.totalArr, 0);
-  const totalLargeDealsIarr = largeDealsAccounts.reduce((s, a) => s + a.pipelineSum, 0);
+  const applyFiltersToList = useCallback((accounts: AccountEntry[]) => {
+    let filtered = accounts;
+    if (activeFilters.geo?.length) filtered = filtered.filter(a => activeFilters.geo.includes(a.geo));
+    if (activeFilters.area?.length) filtered = filtered.filter(a => activeFilters.area.includes(a.area));
+    if (activeFilters.territory?.length) filtered = filtered.filter(a => activeFilters.territory.includes(a.territory));
+    if (activeFilters.status?.length) filtered = filtered.filter(a => {
+      const statusLabel = STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status;
+      return activeFilters.status.includes(statusLabel);
+    });
+    if (activeFilters.csm?.length) filtered = filtered.filter(a => activeFilters.csm.includes(a.csm));
+    if (activeFilters.tier?.length) filtered = filtered.filter(a => activeFilters.tier.includes(a.tier));
+    return filtered;
+  }, [activeFilters]);
+
+  const filteredRuby = useMemo(() => applyFiltersToList(rubyAccounts), [rubyAccounts, applyFiltersToList]);
+  const filteredEmerald = useMemo(() => applyFiltersToList(emeraldAccounts), [emeraldAccounts, applyFiltersToList]);
+  const filteredTopaz = useMemo(() => applyFiltersToList(topazAccounts), [topazAccounts, applyFiltersToList]);
+  const filteredLargeDeals = useMemo(() => applyFiltersToList(largeDealsAccounts), [largeDealsAccounts, applyFiltersToList]);
+
+  const totalRubyArr = filteredRuby.reduce((s, a) => s + a.totalArr, 0);
+  const totalRubyIarr = filteredRuby.reduce((s, a) => s + a.pipelineSum, 0);
+  const totalEmeraldArr = filteredEmerald.reduce((s, a) => s + a.totalArr, 0);
+  const totalEmeraldIarr = filteredEmerald.reduce((s, a) => s + a.pipelineSum, 0);
+  const totalTopazArr = filteredTopaz.reduce((s, a) => s + a.totalArr, 0);
+  const totalTopazIarr = filteredTopaz.reduce((s, a) => s + a.pipelineSum, 0);
+  const totalLargeDealsArr = filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0);
+  const totalLargeDealsIarr = filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0);
 
   const getStatusBadge = (status: string) => {
     const opt = STATUS_OPTIONS.find(s => s.value === status) || STATUS_OPTIONS[0];
@@ -601,7 +620,7 @@ export default function RubyAccounts() {
                 <p className="text-sm font-semibold text-rose-700">Ruby</p>
                 <p className="text-xs text-muted-foreground">Negative pipeline</p>
               </div>
-              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-ruby-count">{rubyAccounts.length}</Badge>
+              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-ruby-count">{filteredRuby.length}</Badge>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="bg-muted/50 rounded-md px-3 py-2">
@@ -629,7 +648,7 @@ export default function RubyAccounts() {
                 <p className="text-sm font-semibold text-emerald-700">Emerald</p>
                 <p className="text-xs text-muted-foreground">Positive pipeline</p>
               </div>
-              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-emerald-count">{emeraldAccounts.length}</Badge>
+              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-emerald-count">{filteredEmerald.length}</Badge>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="bg-muted/50 rounded-md px-3 py-2">
@@ -657,7 +676,7 @@ export default function RubyAccounts() {
                 <p className="text-sm font-semibold text-amber-700">Topaz</p>
                 <p className="text-xs text-muted-foreground">Stagnant (&lt;3%)</p>
               </div>
-              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-topaz-count">{topazAccounts.length}</Badge>
+              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-topaz-count">{filteredTopaz.length}</Badge>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="bg-muted/50 rounded-md px-3 py-2">
@@ -685,7 +704,7 @@ export default function RubyAccounts() {
                 <p className="text-sm font-semibold text-indigo-700">Large Deals</p>
                 <p className="text-xs text-muted-foreground">Forecast &ge; {formatCurrency(dealThreshold)}</p>
               </div>
-              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-large-deals-count">{largeDealsAccounts.length}</Badge>
+              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-large-deals-count">{filteredLargeDeals.length}</Badge>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="bg-muted/50 rounded-md px-3 py-2">

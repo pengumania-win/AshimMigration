@@ -864,11 +864,11 @@ interface FinanceCategoryRowProps {
   level?: number;
   collapseKey: number;
   compact?: boolean;
-  onNodeClick?: (node: any) => void;
+  onCellClick?: (node: any, column: string) => void;
   selectedNodeId?: string;
 }
 
-const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onNodeClick, selectedNodeId }: FinanceCategoryRowProps) => {
+const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onCellClick, selectedNodeId }: FinanceCategoryRowProps) => {
   const [expanded, setExpanded] = useState(false);
   const isAccount = !!node.accountIdLong;
   const hasChildren = node.children && node.children.length > 0;
@@ -878,27 +878,32 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onN
     setExpanded(false);
   }, [collapseKey]);
 
-  const handleRowClick = () => {
-    if (onNodeClick) {
-      onNodeClick(node);
-    }
-    if (hasChildren && !compact) {
-      setExpanded(!expanded);
-    }
-  };
-
   const handleExpandClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     setExpanded(!expanded);
   };
 
+  const handleNameClick = () => {
+    if (hasChildren) setExpanded(!expanded);
+  };
+
+  const clickableCell = (value: number, column: string, extraClass: string = "") => (
+    <TableCell
+      className={`text-right ${compact ? "text-xs py-1.5" : "text-sm"} ${extraClass}`}
+      onClick={() => onCellClick?.(node, column)}
+    >
+      <span className="cursor-pointer hover:underline hover:text-primary transition-colors">
+        {formatCurrency(value)}
+      </span>
+    </TableCell>
+  );
+
   return (
     <>
       <TableRow
-        className={`hover:bg-muted/30 cursor-pointer ${level === 0 ? "font-semibold bg-muted/20" : ""} ${isSelected ? "bg-primary/10 hover:bg-primary/15" : ""}`}
-        onClick={handleRowClick}
+        className={`hover:bg-muted/30 ${level === 0 ? "font-semibold bg-muted/20" : ""} ${isSelected ? "bg-primary/10 hover:bg-primary/15" : ""}`}
       >
-        <TableCell style={{ paddingLeft: `${8 + level * 16}px` }} className={compact ? "py-1.5" : ""}>
+        <TableCell style={{ paddingLeft: `${8 + level * 16}px` }} className={compact ? "py-1.5 cursor-pointer" : "cursor-pointer"} onClick={handleNameClick}>
           <div className="flex items-center gap-1.5">
             {hasChildren && (
               <Button
@@ -926,18 +931,10 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onN
             )}
           </div>
         </TableCell>
-        <TableCell className={`text-right ${compact ? "text-xs py-1.5" : "text-sm"}`}>
-          {formatCurrency(node.closed ?? 0)}
-        </TableCell>
-        <TableCell className={`text-right ${compact ? "text-xs py-1.5" : "text-sm"}`}>
-          {formatCurrency(node.commit ?? 0)}
-        </TableCell>
-        <TableCell className={`text-right ${compact ? "text-xs py-1.5" : "text-sm"}`}>
-          {formatCurrency(node.probable ?? 0)}
-        </TableCell>
-        <TableCell className={`text-right font-semibold ${compact ? "text-xs py-1.5" : "text-sm"} ${(node.totalForecast ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-          {formatCurrency(node.totalForecast ?? 0)}
-        </TableCell>
+        {clickableCell(node.closed ?? 0, "closed")}
+        {clickableCell(node.commit ?? 0, "commit")}
+        {clickableCell(node.probable ?? 0, "probable")}
+        {clickableCell(node.totalForecast ?? 0, "total", `font-semibold ${(node.totalForecast ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"}`)}
         {!compact && (
           <>
             <TableCell className="text-right text-sm text-muted-foreground">
@@ -950,7 +947,7 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onN
         )}
       </TableRow>
       {expanded && hasChildren && node.children.map((child: any) => (
-        <FinanceCategoryRow key={child.territoryId} node={child} level={level + 1} collapseKey={collapseKey} compact={compact} onNodeClick={onNodeClick} selectedNodeId={selectedNodeId} />
+        <FinanceCategoryRow key={child.territoryId} node={child} level={level + 1} collapseKey={collapseKey} compact={compact} onCellClick={onCellClick} selectedNodeId={selectedNodeId} />
       ))}
     </>
   );
@@ -988,7 +985,7 @@ export default function Forecast() {
   const [viewMode, setViewMode] = useState<"opportunity" | "account_sales" | "account_finance">("opportunity");
   const [dealThreshold, setDealThreshold] = useState(100000);
   const [dscThreshold, setDscThreshold] = useState(100000);
-  const [selectedFinanceNode, setSelectedFinanceNode] = useState<{ categoryKey: string; node: any } | null>(null);
+  const [selectedFinanceNode, setSelectedFinanceNode] = useState<{ categoryKey: string; node: any; column: string } | null>(null);
 
   const { data: tenant } = useQuery<any>({
     queryKey: ["/api/tenant"],
@@ -1354,7 +1351,7 @@ export default function Forecast() {
           </div>
 
           <div className="flex gap-4">
-            <div className="w-[420px] shrink-0 space-y-3">
+            <div className="flex-[3] min-w-0 space-y-3">
               {FINANCE_CATEGORIES.map(cat => {
                 const catData = financeModelData?.[cat.key];
                 const tree = catData ? buildFinanceTree(catData.nodes) : [];
@@ -1399,7 +1396,7 @@ export default function Forecast() {
                                 node={node}
                                 collapseKey={collapseKey}
                                 compact
-                                onNodeClick={(n: any) => setSelectedFinanceNode({ categoryKey: cat.key, node: n })}
+                                onCellClick={(n: any, col: string) => setSelectedFinanceNode({ categoryKey: cat.key, node: n, column: col })}
                                 selectedNodeId={selectedFinanceNode?.node?.territoryId}
                               />
                             ))}
@@ -1412,73 +1409,90 @@ export default function Forecast() {
               })}
             </div>
 
-            <div className="flex-1 min-w-0">
-              {selectedFinanceNode ? (
-                <div className="rounded-lg border overflow-hidden sticky top-0">
-                  <div className="flex items-center justify-between px-4 py-3 bg-muted/40 border-b">
-                    <div className="flex items-center gap-2">
-                      <Building2 className="h-4 w-4 text-primary" />
-                      <span className="font-semibold text-sm">{selectedFinanceNode.node.name}</span>
-                    </div>
-                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setSelectedFinanceNode(null)}>
-                      <X className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  <div className="max-h-[calc(100vh-300px)] overflow-y-auto">
-                    {selectedFinanceNode.node.children && selectedFinanceNode.node.children.length > 0 ? (
-                      <Table>
-                        <TableHeader>
-                          <TableRow className="bg-muted/30 text-xs">
-                            <TableHead className="text-left">Name</TableHead>
-                            <TableHead className="text-right w-[100px]">Closed</TableHead>
-                            <TableHead className="text-right w-[100px]">Commit</TableHead>
-                            <TableHead className="text-right w-[100px]">Probable</TableHead>
-                            <TableHead className="text-right w-[110px] font-semibold">Total Forecast</TableHead>
-                            <TableHead className="text-right w-[90px]">Linearity %</TableHead>
-                            <TableHead className="text-right w-[110px]">Finance Forecast</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {selectedFinanceNode.node.children.map((child: any) => (
-                            <FinanceCategoryRow key={child.territoryId} node={child} collapseKey={collapseKey} />
-                          ))}
-                        </TableBody>
-                      </Table>
-                    ) : (
-                      <div className="p-4">
-                        <div className="grid grid-cols-2 gap-3 mb-4">
-                          <div className="bg-muted/30 rounded-md px-3 py-2">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Closed</p>
-                            <p className="text-lg font-bold tabular-nums">{formatCurrency(selectedFinanceNode.node.closed ?? 0)}</p>
-                          </div>
-                          <div className="bg-muted/30 rounded-md px-3 py-2">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Commit</p>
-                            <p className="text-lg font-bold tabular-nums">{formatCurrency(selectedFinanceNode.node.commit ?? 0)}</p>
-                          </div>
-                          <div className="bg-muted/30 rounded-md px-3 py-2">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Probable</p>
-                            <p className="text-lg font-bold tabular-nums">{formatCurrency(selectedFinanceNode.node.probable ?? 0)}</p>
-                          </div>
-                          <div className="bg-primary/10 rounded-md px-3 py-2">
-                            <p className="text-[10px] uppercase tracking-wider text-primary font-medium">Total Forecast</p>
-                            <p className="text-lg font-bold tabular-nums text-primary">{formatCurrency(selectedFinanceNode.node.totalForecast ?? 0)}</p>
-                          </div>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {selectedFinanceNode.node.oppCount != null
-                            ? `${selectedFinanceNode.node.oppCount} opportunity${selectedFinanceNode.node.oppCount !== 1 ? "ies" : "y"}`
-                            : "Select a node with children to see drill-down details"}
-                        </p>
+            <div className="flex-[2] min-w-0">
+              {selectedFinanceNode ? (() => {
+                const colLabel: Record<string, string> = { closed: "Closed", commit: "Commit", probable: "Probable", total: "Total Forecast" };
+                const clickedCol = selectedFinanceNode.column;
+                const node = selectedFinanceNode.node;
+                const hasChildren = node.children && node.children.length > 0;
+                const catMeta = FINANCE_CATEGORIES.find(c => c.key === selectedFinanceNode.categoryKey);
+                return (
+                  <div className="rounded-lg border overflow-hidden sticky top-0">
+                    <div className="flex items-center justify-between px-4 py-3 bg-muted/40 border-b">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Building2 className="h-4 w-4 text-primary shrink-0" />
+                        <span className="font-semibold text-sm truncate">{node.name}</span>
+                        <Badge variant="outline" className="text-[10px] shrink-0">
+                          {colLabel[clickedCol] ?? clickedCol}
+                        </Badge>
+                        {catMeta && (
+                          <Badge variant="secondary" className={`text-[10px] shrink-0 ${catMeta.color}`}>
+                            {catMeta.label}
+                          </Badge>
+                        )}
                       </div>
-                    )}
+                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0 shrink-0" onClick={() => setSelectedFinanceNode(null)}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    <div className="max-h-[calc(100vh-300px)] overflow-y-auto">
+                      <div className="p-4">
+                        <div className="grid grid-cols-4 gap-3 mb-4">
+                          {(["closed", "commit", "probable", "total"] as const).map(col => {
+                            const val = col === "total" ? (node.totalForecast ?? 0) : (node[col] ?? 0);
+                            const isActive = clickedCol === col;
+                            return (
+                              <div key={col} className={`rounded-md px-3 py-2 ${isActive ? "bg-primary/10 ring-1 ring-primary/30" : "bg-muted/30"}`}>
+                                <p className={`text-[10px] uppercase tracking-wider font-medium ${isActive ? "text-primary" : "text-muted-foreground"}`}>
+                                  {colLabel[col]}
+                                </p>
+                                <p className={`text-lg font-bold tabular-nums ${isActive ? "text-primary" : ""}`}>
+                                  {formatCurrency(val)}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {hasChildren ? (
+                          <Table>
+                            <TableHeader>
+                              <TableRow className="bg-muted/30 text-xs">
+                                <TableHead className="text-left">Name</TableHead>
+                                <TableHead className="text-right w-[100px]">Closed</TableHead>
+                                <TableHead className="text-right w-[100px]">Commit</TableHead>
+                                <TableHead className="text-right w-[100px]">Probable</TableHead>
+                                <TableHead className="text-right w-[110px] font-semibold">Total Forecast</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {node.children.map((child: any) => (
+                                <FinanceCategoryRow
+                                  key={child.territoryId}
+                                  node={child}
+                                  collapseKey={collapseKey}
+                                  onCellClick={(n: any, col: string) => setSelectedFinanceNode({ categoryKey: selectedFinanceNode.categoryKey, node: n, column: col })}
+                                  selectedNodeId={selectedFinanceNode?.node?.territoryId}
+                                />
+                              ))}
+                            </TableBody>
+                          </Table>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">
+                            {node.oppCount != null
+                              ? `${node.oppCount} opportunity${node.oppCount !== 1 ? "ies" : "y"} in this node`
+                              : "Leaf node — no further drill-down available"}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ) : (
+                );
+              })() : (
                 <div className="rounded-lg border border-dashed flex items-center justify-center h-[400px] text-muted-foreground">
                   <div className="text-center">
                     <Building2 className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                    <p className="text-sm font-medium">Click a row to see details</p>
-                    <p className="text-xs mt-1">Select any category node on the left to view its breakdown</p>
+                    <p className="text-sm font-medium">Click a number to see details</p>
+                    <p className="text-xs mt-1">Click any value in the left panels to view its breakdown</p>
                   </div>
                 </div>
               )}
