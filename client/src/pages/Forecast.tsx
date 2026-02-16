@@ -525,7 +525,8 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
   }, [collapseKey]);
 
   const manualValue = manualForecasts[item.territoryId] ?? item.mathForecast;
-  const variance = manualValue - item.mathForecast;
+  const displayCallValue = viewMode === "account" ? item.mathForecast : manualValue;
+  const variance = displayCallValue - item.mathForecast;
 
   const childCallTotal = useMemo(() => {
     if (!hasChildren) return 0;
@@ -619,7 +620,14 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
 
         <TableCell className="text-right p-2" onClick={(e) => e.stopPropagation()}>
           <div className="flex flex-col items-end">
-            {isEditingCall ? (
+            {viewMode === "account" ? (
+              <div
+                className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 tabular-nums text-muted-foreground"
+                data-testid={`input-forecast-${item.territoryId}`}
+              >
+                {formatCallValue(item.mathForecast)}
+              </div>
+            ) : isEditingCall ? (
               <Input 
                 className="h-8 w-32 ml-auto text-right font-medium"
                 data-testid={`input-forecast-${item.territoryId}`}
@@ -638,7 +646,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                 {formatCallValue(manualValue)}
               </div>
             )}
-            {hasChildren && (
+            {hasChildren && viewMode !== "account" && (
               <div className="text-[10px] text-muted-foreground tabular-nums pr-3 mt-0.5" data-testid={`text-child-calls-${item.territoryId}`}>
                 {formatCallValue(directChildrenCallTotal)}
               </div>
@@ -700,7 +708,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
         />
       ))}
 
-      {hasChildren && isOpen && (
+      {hasChildren && isOpen && viewMode !== "account" && (
         <TableRow className="bg-muted/30 border-t border-dashed border-border">
           <TableCell className="w-[220px]">
             <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2 text-xs text-muted-foreground italic">
@@ -1600,7 +1608,9 @@ export default function Forecast() {
                   totalPipeline: acc.totalPipeline + (item.totalPipeline ?? 0),
                   mathForecast: acc.mathForecast + (item.mathForecast ?? 0),
                 }), { quota: 0, closedWonBooked: 0, cwp: 0, committed: 0, probable: 0, upside: 0, discovery: 0, totalPipeline: 0, mathForecast: 0 });
-                const totalMyCall = sortedRoots.reduce((sum, item) => sum + collectChildCalls(item, manualForecasts), 0);
+                const totalMyCall = viewMode === "account_sales"
+                  ? totals.mathForecast
+                  : sortedRoots.reduce((sum, item) => sum + collectChildCalls(item, manualForecasts), 0);
                 const totalVariance = totalMyCall - totals.mathForecast;
                 return (
                   <TableRow className="bg-muted/60 border-t-2 border-border font-bold text-sm" data-testid="row-grand-total">
