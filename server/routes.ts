@@ -1184,6 +1184,23 @@ export async function registerRoutes(
     }
   });
 
+  app.delete("/api/forecast/snapshots/:id", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const snapshotId = parseInt(req.params.id);
+      if (isNaN(snapshotId)) {
+        return res.status(400).json({ message: "Invalid snapshot ID" });
+      }
+      const deleted = await storage.deleteForecastSnapshot(snapshotId, tenantId);
+      if (!deleted) {
+        return res.status(404).json({ message: "Snapshot not found" });
+      }
+      res.json({ message: "Snapshot deleted" });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to delete snapshot" });
+    }
+  });
+
   app.get("/api/forecast/bridge", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;

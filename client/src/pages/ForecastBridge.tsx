@@ -50,6 +50,7 @@ import {
   Loader2,
   GitCompareArrows,
   Info,
+  Trash2,
 } from "lucide-react";
 import {
   BarChart,
@@ -254,6 +255,17 @@ export default function ForecastBridge() {
     },
   });
 
+  const deleteSnapshotMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/forecast/snapshots/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/forecast/snapshots"] });
+      if (fromId && deleteSnapshotMutation.variables === parseInt(fromId)) setFromId("");
+      if (toId && deleteSnapshotMutation.variables === parseInt(toId)) setToId("");
+    },
+  });
+
   const filteredChanges = bridgeData?.changes?.filter((c: ChangeItem) => {
     if (filterType === "all") return true;
     return c.type === filterType;
@@ -374,6 +386,52 @@ export default function ForecastBridge() {
           )}
         </CardContent>
       </Card>
+
+      {snapshots?.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Manage Snapshots</CardTitle>
+            <CardDescription>View and delete existing forecast snapshots</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Deals</TableHead>
+                  <TableHead className="w-[80px]"></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {snapshots.map((s: any) => (
+                  <TableRow key={s.id}>
+                    <TableCell className="font-medium" data-testid={`text-snapshot-name-${s.id}`}>{s.snapshotName}</TableCell>
+                    <TableCell data-testid={`text-snapshot-date-${s.id}`}>{new Date(s.snapshotDate).toLocaleString()}</TableCell>
+                    <TableCell>{s.oppCount}</TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        data-testid={`button-delete-snapshot-${s.id}`}
+                        onClick={() => {
+                          if (confirm(`Delete snapshot "${s.snapshotName}"?`)) {
+                            deleteSnapshotMutation.mutate(s.id);
+                          }
+                        }}
+                        disabled={deleteSnapshotMutation.isPending}
+                        className="text-destructive hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      )}
 
       {bridgeLoading && (
         <div className="flex items-center justify-center py-12">

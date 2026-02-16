@@ -82,6 +82,7 @@ export interface IStorage {
   createForecastSnapshot(snapshot: InsertForecastSnapshot): Promise<ForecastSnapshot>;
   getForecastSnapshot(id: number): Promise<ForecastSnapshot | undefined>;
   deleteForecastSnapshotsByTenant(tenantId: number): Promise<number>;
+  deleteForecastSnapshot(id: number, tenantId: number): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -415,6 +416,13 @@ export class DatabaseStorage implements IStorage {
   async deleteForecastSnapshotsByTenant(tenantId: number): Promise<number> {
     const deleted = await db.delete(forecastSnapshots).where(eq(forecastSnapshots.tenantId, tenantId)).returning();
     return deleted.length;
+  }
+
+  async deleteForecastSnapshot(id: number, tenantId: number): Promise<boolean> {
+    const deleted = await db.delete(forecastSnapshots)
+      .where(and(eq(forecastSnapshots.id, id), eq(forecastSnapshots.tenantId, tenantId)))
+      .returning();
+    return deleted.length > 0;
   }
 }
 
