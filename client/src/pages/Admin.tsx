@@ -883,46 +883,62 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [parsedData, setParsedData] = useState<any[] | null>(null);
   const [parsedCount, setParsedCount] = useState(0);
-  const [uploadStage, setUploadStage] = useState<"idle" | "parsing" | "uploading" | "done" | "error">("idle");
+  const [uploadStage, setUploadStage] = useState<"idle" | "parsing" | "uploading" | "processing" | "done" | "error">("idle");
   const [uploadProgress, setUploadProgress] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const uploadMutation = useMutation({
     mutationFn: async (payload: any) => {
       setUploadStage("uploading");
-      setUploadProgress(10);
-      const progressTimer = setInterval(() => {
-        setUploadProgress(prev => Math.min(prev + Math.random() * 15, 90));
-      }, 400);
-      try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 120000);
-        const res = await fetch("/api/admin/upload", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          credentials: "include",
-          signal: controller.signal,
-        });
-        clearTimeout(timeoutId);
-        clearInterval(progressTimer);
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({ message: "Upload failed" }));
-          throw new Error(errData.message || `Server error ${res.status}`);
-        }
-        setUploadProgress(95);
-        const result = await res.json();
-        setUploadProgress(100);
-        setUploadStage("done");
-        return result;
-      } catch (err: any) {
-        clearInterval(progressTimer);
-        setUploadStage("error");
-        if (err.name === "AbortError") {
-          throw new Error("Upload timed out after 2 minutes. Try uploading fewer records at a time.");
-        }
-        throw err;
-      }
+      setUploadProgress(0);
+      return new Promise<any>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/admin/upload", true);
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.withCredentials = true;
+        xhr.timeout = 300000;
+
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) {
+            const pct = Math.round((e.loaded / e.total) * 80);
+            setUploadProgress(pct);
+          }
+        };
+
+        xhr.upload.onload = () => {
+          setUploadProgress(85);
+          setUploadStage("processing");
+        };
+
+        xhr.onload = () => {
+          try {
+            const result = JSON.parse(xhr.responseText);
+            if (xhr.status >= 200 && xhr.status < 300) {
+              setUploadProgress(100);
+              setUploadStage("done");
+              resolve(result);
+            } else {
+              setUploadStage("error");
+              reject(new Error(result.message || `Server error ${xhr.status}`));
+            }
+          } catch {
+            setUploadStage("error");
+            reject(new Error(`Server error ${xhr.status}`));
+          }
+        };
+
+        xhr.onerror = () => {
+          setUploadStage("error");
+          reject(new Error("Network error. Please check your connection and try again."));
+        };
+
+        xhr.ontimeout = () => {
+          setUploadStage("error");
+          reject(new Error("Upload timed out after 5 minutes. Try uploading fewer records at a time."));
+        };
+
+        xhr.send(JSON.stringify(payload));
+      });
     },
     onSuccess: () => {
       queryClient.invalidateQueries();
@@ -1025,8 +1041,8 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     kpi_snapshots: "KPI Snapshots",
   };
 
-  const stageLabel = uploadStage === "parsing" ? "Reading file..." : uploadStage === "uploading" ? "Uploading to server..." : uploadStage === "done" ? "Upload complete!" : uploadStage === "error" ? "Upload failed" : "";
-  const stageColor = uploadStage === "done" ? "bg-emerald-500" : uploadStage === "error" ? "bg-red-500" : "bg-primary";
+  const stageLabel = uploadStage === "parsing" ? "Reading file..." : uploadStage === "uploading" ? "Sending data to server..." : uploadStage === "processing" ? "Server is processing records..." : uploadStage === "done" ? "Upload complete!" : uploadStage === "error" ? "Upload failed" : "";
+  const stageColor = uploadStage === "done" ? "bg-emerald-500" : uploadStage === "error" ? "bg-red-500" : uploadStage === "processing" ? "bg-amber-500" : "bg-primary";
 
   return (
     <>
@@ -1115,24 +1131,38 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
             )}
           </div>
 
-          {(uploadStage === "uploading" || uploadStage === "done" || uploadStage === "error") && (
-            <div className="space-y-2" data-testid="upload-progress">
+          {(uploadStage === "uploading" || uploadStage === "processing" || uploadStage === "done" || uploadStage === "error") && (
+            <div className="space-y-3" data-testid="upload-progress">
               <div className="flex items-center justify-between text-sm">
                 <span className="flex items-center gap-2">
-                  {uploadStage === "uploading" && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
+                  {(uploadStage === "uploading" || uploadStage === "processing") && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
                   {uploadStage === "done" && <CheckCircle2 className="h-4 w-4 text-emerald-500" />}
                   {uploadStage === "error" && <AlertCircle className="h-4 w-4 text-red-500" />}
-                  {stageLabel}
+                  <span className="font-medium">{stageLabel}</span>
                 </span>
                 {uploadStage === "uploading" && (
-                  <span className="text-muted-foreground">{Math.round(uploadProgress)}%</span>
+                  <span className="text-muted-foreground font-medium">{Math.round(uploadProgress)}%</span>
+                )}
+                {uploadStage === "processing" && (
+                  <span className="text-amber-600 font-medium text-xs">Please wait...</span>
                 )}
               </div>
-              <div className="w-full bg-muted rounded-full h-2.5 overflow-hidden">
+              <div className="w-full bg-muted rounded-full h-3 overflow-hidden">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ease-out ${stageColor}`}
+                  className={`h-full rounded-full transition-all duration-300 ease-out ${stageColor} ${uploadStage === "processing" ? "animate-pulse" : ""}`}
                   style={{ width: `${uploadStage === "done" || uploadStage === "error" ? 100 : uploadProgress}%` }}
                 />
+              </div>
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span className={uploadStage === "uploading" ? "text-primary font-medium" : uploadProgress > 0 ? "text-emerald-600" : ""}>
+                  Sending
+                </span>
+                <span className={uploadStage === "processing" ? "text-amber-600 font-medium" : uploadStage === "done" ? "text-emerald-600" : ""}>
+                  Processing
+                </span>
+                <span className={uploadStage === "done" ? "text-emerald-600 font-medium" : ""}>
+                  Complete
+                </span>
               </div>
             </div>
           )}
