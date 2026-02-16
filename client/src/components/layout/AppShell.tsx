@@ -13,7 +13,8 @@ import {
   ChevronDown,
   Sun,
   Moon,
-  Monitor
+  Monitor,
+  Hammer,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Forecast", href: "/app/forecast", icon: BarChart3 },
     { name: "Bridge", href: "/app/bridge", icon: GitCompareArrows },
     { name: "Pipeline", href: "/app/pipeline", icon: ListFilter },
+    { name: "Builder", href: "/app/builder", icon: Hammer },
     { name: "Accounts", href: "/app/ruby", icon: Gem },
     { name: "Alerts", href: "/app/alerts", icon: Bell },
   ];

@@ -18,9 +18,12 @@ import {
   type DataUpload, type InsertDataUpload,
   type ForecastSnapshot, type InsertForecastSnapshot,
   type RubyActionPlan, type InsertRubyActionPlan,
+  type ForecastBuilderAdjustment, type InsertForecastBuilderAdjustment,
+  type ForecastBuilderSettings, type InsertForecastBuilderSettings,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
+  forecastBuilderAdjustments, forecastBuilderSettings,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -83,6 +86,10 @@ export interface IStorage {
   getForecastSnapshot(id: number): Promise<ForecastSnapshot | undefined>;
   deleteForecastSnapshotsByTenant(tenantId: number): Promise<number>;
   deleteForecastSnapshot(id: number, tenantId: number): Promise<boolean>;
+  getBuilderAdjustments(tenantId: number, quarter: string): Promise<ForecastBuilderAdjustment[]>;
+  upsertBuilderAdjustment(adj: InsertForecastBuilderAdjustment): Promise<ForecastBuilderAdjustment>;
+  getBuilderSettings(tenantId: number, quarter: string): Promise<ForecastBuilderSettings | undefined>;
+  upsertBuilderSettings(settings: InsertForecastBuilderSettings): Promise<ForecastBuilderSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -423,6 +430,53 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(forecastSnapshots.id, id), eq(forecastSnapshots.tenantId, tenantId)))
       .returning();
     return deleted.length > 0;
+  }
+
+  async getBuilderAdjustments(tenantId: number, quarter: string): Promise<ForecastBuilderAdjustment[]> {
+    return db.select().from(forecastBuilderAdjustments)
+      .where(and(eq(forecastBuilderAdjustments.tenantId, tenantId), eq(forecastBuilderAdjustments.quarter, quarter)));
+  }
+
+  async upsertBuilderAdjustment(adj: InsertForecastBuilderAdjustment): Promise<ForecastBuilderAdjustment> {
+    const existing = await db.select().from(forecastBuilderAdjustments)
+      .where(and(
+        eq(forecastBuilderAdjustments.tenantId, adj.tenantId),
+        eq(forecastBuilderAdjustments.quarter, adj.quarter),
+        eq(forecastBuilderAdjustments.category, adj.category),
+        eq(forecastBuilderAdjustments.accountKey, adj.accountKey),
+      ));
+    if (existing.length > 0) {
+      const [updated] = await db.update(forecastBuilderAdjustments)
+        .set({ ...adj, updatedAt: new Date() })
+        .where(eq(forecastBuilderAdjustments.id, existing[0].id))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(forecastBuilderAdjustments).values(adj).returning();
+    return created;
+  }
+
+  async getBuilderSettings(tenantId: number, quarter: string): Promise<ForecastBuilderSettings | undefined> {
+    const [settings] = await db.select().from(forecastBuilderSettings)
+      .where(and(eq(forecastBuilderSettings.tenantId, tenantId), eq(forecastBuilderSettings.quarter, quarter)));
+    return settings;
+  }
+
+  async upsertBuilderSettings(settings: InsertForecastBuilderSettings): Promise<ForecastBuilderSettings> {
+    const existing = await db.select().from(forecastBuilderSettings)
+      .where(and(
+        eq(forecastBuilderSettings.tenantId, settings.tenantId),
+        eq(forecastBuilderSettings.quarter, settings.quarter),
+      ));
+    if (existing.length > 0) {
+      const [updated] = await db.update(forecastBuilderSettings)
+        .set({ ...settings, updatedAt: new Date() })
+        .where(eq(forecastBuilderSettings.id, existing[0].id))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(forecastBuilderSettings).values(settings).returning();
+    return created;
   }
 }
 

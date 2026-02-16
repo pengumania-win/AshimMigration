@@ -205,6 +205,31 @@ export const forecastSnapshots = pgTable("forecast_snapshots", {
   data: jsonb("data").notNull(),
 });
 
+export const forecastBuilderAdjustments = pgTable("forecast_builder_adjustments", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  quarter: text("quarter").notNull(),
+  category: text("category").notNull(),
+  accountKey: text("account_key").notNull(),
+  accountName: text("account_name").notNull(),
+  handicapAmount: real("handicap_amount").notNull().default(0),
+  isFlagged: boolean("is_flagged").notNull().default(false),
+  flagNote: text("flag_note"),
+  flaggedBy: integer("flagged_by"),
+  flaggedByName: text("flagged_by_name"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const forecastBuilderSettings = pgTable("forecast_builder_settings", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  quarter: text("quarter").notNull(),
+  dealThreshold: real("deal_threshold").notNull().default(100000),
+  dscThreshold: real("dsc_threshold").notNull().default(100000),
+  flowConversionRate: real("flow_conversion_rate").notNull().default(50),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertUserSchema = createInsertSchema(users, {
   email: z.string().email(),
@@ -226,6 +251,8 @@ export const insertPersonaSchema = createInsertSchema(personas).omit({ id: true 
 export const insertDataUploadSchema = createInsertSchema(dataUploads).omit({ id: true });
 export const insertRubyActionPlanSchema = createInsertSchema(rubyActionPlans).omit({ id: true });
 export const insertForecastSnapshotSchema = createInsertSchema(forecastSnapshots).omit({ id: true });
+export const insertForecastBuilderAdjustmentSchema = createInsertSchema(forecastBuilderAdjustments).omit({ id: true });
+export const insertForecastBuilderSettingsSchema = createInsertSchema(forecastBuilderSettings).omit({ id: true });
 
 // Types
 export type User = typeof users.$inferSelect;
@@ -258,3 +285,7 @@ export type RubyActionPlan = typeof rubyActionPlans.$inferSelect;
 export type InsertRubyActionPlan = z.infer<typeof insertRubyActionPlanSchema>;
 export type ForecastSnapshot = typeof forecastSnapshots.$inferSelect;
 export type InsertForecastSnapshot = z.infer<typeof insertForecastSnapshotSchema>;
+export type ForecastBuilderAdjustment = typeof forecastBuilderAdjustments.$inferSelect;
+export type InsertForecastBuilderAdjustment = z.infer<typeof insertForecastBuilderAdjustmentSchema>;
+export type ForecastBuilderSettings = typeof forecastBuilderSettings.$inferSelect;
+export type InsertForecastBuilderSettings = z.infer<typeof insertForecastBuilderSettingsSchema>;

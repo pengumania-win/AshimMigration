@@ -20,6 +20,7 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `/app/pipeline` - Pipeline inspection with filters and search
 - `/app/ruby` - Ruby/Emerald/Topaz Account Management: Ruby (negative pipeline), Emerald (positive pipeline), Topaz (stagnant <3% pipeline) with inline action plans and status tracking
 - `/app/deal/:id` - Deal detail with activities, notes, history, risk analysis
+- `/app/builder` - Forecast Builder: workspace for building intelligent forecast with Large Deals, Flow, Large DSC categories, risk flagging, handicap adjustments, flow conversion analytics
 - `/app/alerts` - Alerts & signals with read/unread management
 - `/app/admin` - Admin Center with Permissions, Personas, Data Upload, General Settings, Salesforce tabs
 - `/app/admin/risk-rules` - Risk scoring rules configuration
@@ -55,10 +56,14 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform that provides real
 - `GET /api/ruby/accounts` - Ruby accounts (aggregated by threshold)
 - `POST /api/ruby/action-plans` - Upsert action plan for account
 - `PATCH /api/ruby/action-plans/:id` - Update action plan
+- `GET /api/forecast-builder/data` - Forecast builder workspace data (large deals, flow, DSC with adjustments)
+- `POST /api/forecast-builder/settings` - Save builder thresholds and conversion rate
+- `POST /api/forecast-builder/adjustment` - Save risk flag/handicap for an account
+- `GET /api/forecast-builder/adjustments` - Get all adjustments for a quarter
 - `POST /api/seed` - Seed demo data
 
 ## Database Tables
-users, tenants, opportunities, forecast_entries, forecast_territories, forecast_snapshots, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas, personas, data_uploads, ruby_action_plans
+users, tenants, opportunities, forecast_entries, forecast_territories, forecast_snapshots, alerts, activities, deal_notes, deal_history, kpi_snapshots, quotas, personas, data_uploads, ruby_action_plans, forecast_builder_adjustments, forecast_builder_settings
 
 ## User Preferences
 - Registration requires distinct first name and last name fields

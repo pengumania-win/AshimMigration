@@ -2407,5 +2407,246 @@ Guidelines:
     }
   });
 
+  // ─── Forecast Builder ─────────────────────────────────────────────
+  app.get("/api/forecast-builder/data", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const quarterParam = req.query.quarter as string | undefined;
+      const tenant = await storage.getTenant(tenantId);
+      const fiscalStart = tenant?.fiscalYearStart || "jan";
+
+      const settingsFromDb = quarterParam
+        ? await storage.getBuilderSettings(tenantId, quarterParam)
+        : undefined;
+      const dealThreshold = settingsFromDb?.dealThreshold ?? (parseFloat(req.query.dealThreshold as string) || 100000);
+      const dscThreshold = settingsFromDb?.dscThreshold ?? (parseFloat(req.query.dscThreshold as string) || 100000);
+      const flowConversionRate = settingsFromDb?.flowConversionRate ?? 50;
+
+      let opps = await storage.getOpportunities(tenantId);
+
+      let quarterStart: Date | null = null;
+      let quarterEnd: Date | null = null;
+      if (quarterParam) {
+        const range = getFiscalQuarterRange(quarterParam, fiscalStart);
+        if (range) {
+          opps = opps.filter(o => oppInQuarterRange(o, range));
+          quarterStart = range.start;
+          quarterEnd = range.end;
+        }
+      }
+
+      const getAmount = (o: any) => {
+        if (o.iArr != null && o.iArr !== 0) return o.iArr;
+        return 0;
+      };
+
+      const adjustments = quarterParam
+        ? await storage.getBuilderAdjustments(tenantId, quarterParam)
+        : [];
+      const adjMap = new Map<string, typeof adjustments[0]>();
+      for (const a of adjustments) {
+        adjMap.set(`${a.category}:${a.accountKey}`, a);
+      }
+
+      const accountMap = new Map<string, { name: string; geo: string; area: string; region: string; opps: any[] }>();
+      for (const o of opps) {
+        const accountKey = o.ultimateParentIdLong || o.accountIdLong;
+        const accountName = o.ultimateParentName || o.accountName;
+        if (!accountMap.has(accountKey)) {
+          accountMap.set(accountKey, {
+            name: accountName,
+            geo: o.territoryUltimateGeo || "Unassigned",
+            area: o.territoryArea || "Unassigned",
+            region: o.territoryRegion || "Unassigned",
+            opps: [],
+          });
+        }
+        accountMap.get(accountKey)!.opps.push({ ...o, _amount: getAmount(o) });
+      }
+
+      const buildCategory = (filterFn: (totalForecast: number) => boolean) => {
+        const accounts: any[] = [];
+        for (const [accountKey, acctData] of accountMap.entries()) {
+          const closedOpps = acctData.opps.filter(o => isClosed(o.stage) || o.forecastCategory === "Closed");
+          const openCommit = acctData.opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit");
+          const openProbable = acctData.opps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable"));
+          const openPipeline = acctData.opps.filter(o => isOpen(o.stage) && o.forecastCategory !== "Closed" && o.forecastCategory !== "Omitted");
+
+          const closed = closedOpps.reduce((s, o) => s + o._amount, 0);
+          const commit = openCommit.reduce((s, o) => s + o._amount, 0);
+          const probable = openProbable.reduce((s, o) => s + o._amount, 0);
+          const totalForecast = closed + commit + probable;
+          const pipeline = openPipeline.reduce((s, o) => s + o._amount, 0);
+
+          if (!filterFn(totalForecast)) continue;
+
+          accounts.push({
+            accountKey,
+            name: acctData.name,
+            geo: acctData.geo,
+            area: acctData.area,
+            region: acctData.region,
+            closed,
+            commit,
+            probable,
+            pipeline,
+            totalForecast,
+            oppCount: acctData.opps.length,
+          });
+        }
+        return accounts;
+      };
+
+      const largeDealAccounts = buildCategory(tf => tf >= dealThreshold);
+      const flowAccounts = buildCategory(tf => tf >= 0 && tf < dealThreshold);
+      const largeDscAccounts = buildCategory(tf => tf < 0 && Math.abs(tf) >= dscThreshold);
+
+      const summarize = (accounts: any[], catKey: string) => {
+        let totalClosed = 0, totalToGo = 0, handicapTotal = 0;
+        const accountsWithAdj = accounts.map(a => {
+          const adj = adjMap.get(`${catKey}:${a.accountKey}`);
+          const handicap = adj?.handicapAmount ?? 0;
+          const isFlagged = adj?.isFlagged ?? false;
+          const flagNote = adj?.flagNote ?? "";
+          const flaggedByName = adj?.flaggedByName ?? "";
+          totalClosed += a.closed;
+          totalToGo += (a.commit + a.probable);
+          handicapTotal += handicap;
+          return { ...a, handicapAmount: handicap, isFlagged, flagNote, flaggedByName };
+        });
+        return {
+          accounts: accountsWithAdj,
+          totalClosed,
+          totalToGo,
+          handicapTotal,
+          adjustedToGo: totalToGo + handicapTotal,
+          total: totalClosed + totalToGo + handicapTotal,
+        };
+      };
+
+      const now = new Date();
+      let daysInQuarter = 90;
+      let daysElapsed = 45;
+      let daysRemaining = 45;
+      if (quarterStart && quarterEnd) {
+        daysInQuarter = Math.ceil((quarterEnd.getTime() - quarterStart.getTime()) / (1000 * 60 * 60 * 24));
+        daysElapsed = Math.max(0, Math.ceil((now.getTime() - quarterStart.getTime()) / (1000 * 60 * 60 * 24)));
+        daysRemaining = Math.max(0, daysInQuarter - daysElapsed);
+      }
+
+      const flowSummary = summarize(flowAccounts, "flow");
+      const flowPipeline = flowAccounts.reduce((s, a) => s + a.pipeline, 0);
+      const flowConvertedToGo = flowPipeline * (flowConversionRate / 100);
+      const pctQuarterRemaining = daysInQuarter > 0 ? daysRemaining / daysInQuarter : 0.5;
+
+      res.json({
+        settings: {
+          dealThreshold,
+          dscThreshold,
+          flowConversionRate,
+        },
+        quarterTiming: {
+          daysInQuarter,
+          daysElapsed,
+          daysRemaining,
+          pctElapsed: daysInQuarter > 0 ? daysElapsed / daysInQuarter : 0.5,
+          pctRemaining: pctQuarterRemaining,
+        },
+        largeDeals: summarize(largeDealAccounts, "large_deals"),
+        flow: {
+          ...flowSummary,
+          openPipeline: flowPipeline,
+          conversionRate: flowConversionRate,
+          convertedToGo: flowConvertedToGo,
+          toGoPerDayNeeded: daysRemaining > 0 ? flowConvertedToGo / daysRemaining : 0,
+          runRatePerDay: daysElapsed > 0 ? flowSummary.totalClosed / daysElapsed : 0,
+        },
+        largeDsc: summarize(largeDscAccounts, "large_dsc"),
+      });
+    } catch (err) {
+      console.error("Forecast builder data error:", err);
+      res.status(500).json({ message: "Failed to load forecast builder data" });
+    }
+  });
+
+  const builderSettingsSchema = z.object({
+    quarter: z.string().min(1),
+    dealThreshold: z.number().optional().default(100000),
+    dscThreshold: z.number().optional().default(100000),
+    flowConversionRate: z.number().min(0).max(100).optional().default(50),
+  });
+
+  app.post("/api/forecast-builder/settings", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const parsed = builderSettingsSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
+      const { quarter, dealThreshold, dscThreshold, flowConversionRate } = parsed.data;
+      const settings = await storage.upsertBuilderSettings({
+        tenantId,
+        quarter,
+        dealThreshold,
+        dscThreshold,
+        flowConversionRate,
+      });
+      res.json(settings);
+    } catch (err) {
+      console.error("Builder settings error:", err);
+      res.status(500).json({ message: "Failed to save builder settings" });
+    }
+  });
+
+  const builderAdjustmentSchema = z.object({
+    quarter: z.string().min(1),
+    category: z.string().min(1),
+    accountKey: z.string().min(1),
+    accountName: z.string().optional().default(""),
+    handicapAmount: z.number().optional().default(0),
+    isFlagged: z.boolean().optional().default(false),
+    flagNote: z.string().nullable().optional(),
+  });
+
+  app.post("/api/forecast-builder/adjustment", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const parsed = builderAdjustmentSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
+      const { quarter, category, accountKey, accountName, handicapAmount, isFlagged, flagNote } = parsed.data;
+      const user = await storage.getUser(userId);
+      const flaggedByName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
+
+      const adj = await storage.upsertBuilderAdjustment({
+        tenantId,
+        quarter,
+        category,
+        accountKey,
+        accountName,
+        handicapAmount,
+        isFlagged,
+        flagNote: flagNote ?? null,
+        flaggedBy: isFlagged ? userId : null,
+        flaggedByName: isFlagged ? flaggedByName : null,
+      });
+      res.json(adj);
+    } catch (err) {
+      console.error("Builder adjustment error:", err);
+      res.status(500).json({ message: "Failed to save adjustment" });
+    }
+  });
+
+  app.get("/api/forecast-builder/adjustments", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const quarter = req.query.quarter as string;
+      if (!quarter) return res.status(400).json({ message: "Quarter is required" });
+      const adjustments = await storage.getBuilderAdjustments(tenantId, quarter);
+      res.json(adjustments);
+    } catch (err) {
+      console.error("Builder adjustments error:", err);
+      res.status(500).json({ message: "Failed to load adjustments" });
+    }
+  });
+
   return httpServer;
 }
