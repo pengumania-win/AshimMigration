@@ -2412,6 +2412,9 @@ Guidelines:
     try {
       const tenantId = req.session.tenantId!;
       const quarterParam = req.query.quarter as string | undefined;
+      const geoFilter = req.query.geo as string | undefined;
+      const areaFilter = req.query.area as string | undefined;
+      const regionFilter = req.query.region as string | undefined;
       const tenant = await storage.getTenant(tenantId);
       const fiscalStart = tenant?.fiscalYearStart || "jan";
 
@@ -2433,6 +2436,23 @@ Guidelines:
           quarterStart = range.start;
           quarterEnd = range.end;
         }
+      }
+
+      const allGeos = [...new Set(opps.map(o => o.territoryUltimateGeo || "Unassigned").filter(Boolean))].sort();
+      const allAreas = [...new Set(opps.map(o => o.territoryArea || "Unassigned").filter(Boolean))].sort();
+      const allRegions = [...new Set(opps.map(o => o.territoryRegion || "Unassigned").filter(Boolean))].sort();
+
+      if (geoFilter) {
+        const geos = geoFilter.split(",");
+        opps = opps.filter(o => geos.includes(o.territoryUltimateGeo || "Unassigned"));
+      }
+      if (areaFilter) {
+        const areas = areaFilter.split(",");
+        opps = opps.filter(o => areas.includes(o.territoryArea || "Unassigned"));
+      }
+      if (regionFilter) {
+        const regions = regionFilter.split(",");
+        opps = opps.filter(o => regions.includes(o.territoryRegion || "Unassigned"));
       }
 
       const getAmount = (o: any) => {
@@ -2539,6 +2559,53 @@ Guidelines:
       const flowConvertedToGo = flowPipeline * (flowConversionRate / 100);
       const pctQuarterRemaining = daysInQuarter > 0 ? daysRemaining / daysInQuarter : 0.5;
 
+      const fmt2 = (n: number) => {
+        if (Math.abs(n) >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+        if (Math.abs(n) >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
+        return `$${n.toFixed(0)}`;
+      };
+      const bucket25 = dealThreshold * 0.25;
+      const bucket50 = dealThreshold * 0.50;
+      const flowBuckets = [
+        { label: `< ${fmt2(bucket25)}`, min: -Infinity, max: bucket25, dealCount: 0, totalAmount: 0, closedDealCount: 0, closedAmount: 0 },
+        { label: `${fmt2(bucket25)} - ${fmt2(bucket50)}`, min: bucket25, max: bucket50, dealCount: 0, totalAmount: 0, closedDealCount: 0, closedAmount: 0 },
+        { label: `> ${fmt2(bucket50)}`, min: bucket50, max: Infinity, dealCount: 0, totalAmount: 0, closedDealCount: 0, closedAmount: 0 },
+      ];
+
+      const flowAccountKeys = new Set(flowAccounts.map(a => a.accountKey));
+      for (const [accountKey, acctData] of accountMap.entries()) {
+        if (!flowAccountKeys.has(accountKey)) continue;
+        for (const opp of acctData.opps) {
+          const amt = Math.abs(opp._amount);
+          if (isOpen(opp.stage) && opp.forecastCategory !== "Closed" && opp.forecastCategory !== "Omitted") {
+            for (const b of flowBuckets) {
+              if (amt >= b.min && amt < b.max) {
+                b.dealCount++;
+                b.totalAmount += amt;
+                break;
+              }
+            }
+          } else if (isClosed(opp.stage) || opp.forecastCategory === "Closed") {
+            for (const b of flowBuckets) {
+              if (amt >= b.min && amt < b.max) {
+                b.closedDealCount++;
+                b.closedAmount += opp._amount;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      const flowBucketsWithRate = flowBuckets.map(b => ({
+        label: b.label,
+        dealCount: b.dealCount,
+        totalAmount: b.totalAmount,
+        closedAmount: b.closedAmount,
+        conversionRate: (b.dealCount + b.closedDealCount) > 0 ? Math.round((b.closedDealCount / (b.dealCount + b.closedDealCount)) * 100) : 0,
+        convertedToGo: b.totalAmount * (flowConversionRate / 100),
+      }));
+
       res.json({
         settings: {
           dealThreshold,
@@ -2552,6 +2619,7 @@ Guidelines:
           pctElapsed: daysInQuarter > 0 ? daysElapsed / daysInQuarter : 0.5,
           pctRemaining: pctQuarterRemaining,
         },
+        filters: { geos: allGeos, areas: allAreas, regions: allRegions },
         largeDeals: summarize(largeDealAccounts, "large_deals"),
         flow: {
           ...flowSummary,
@@ -2560,6 +2628,7 @@ Guidelines:
           convertedToGo: flowConvertedToGo,
           toGoPerDayNeeded: daysRemaining > 0 ? flowConvertedToGo / daysRemaining : 0,
           runRatePerDay: daysElapsed > 0 ? flowSummary.totalClosed / daysElapsed : 0,
+          buckets: flowBucketsWithRate,
         },
         largeDsc: summarize(largeDscAccounts, "large_dsc"),
       });

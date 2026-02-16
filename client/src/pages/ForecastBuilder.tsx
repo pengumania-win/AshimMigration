@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +16,6 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -40,7 +39,11 @@ import {
   DollarSign,
   Loader2,
   CircleDot,
-  MessageSquare,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Filter,
+  X,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -107,6 +110,15 @@ interface AccountRow {
   flaggedByName: string;
 }
 
+interface FlowBucket {
+  label: string;
+  dealCount: number;
+  totalAmount: number;
+  closedAmount: number;
+  conversionRate: number;
+  convertedToGo: number;
+}
+
 interface CategorySummary {
   accounts: AccountRow[];
   totalClosed: number;
@@ -119,6 +131,7 @@ interface CategorySummary {
   convertedToGo?: number;
   toGoPerDayNeeded?: number;
   runRatePerDay?: number;
+  buckets?: FlowBucket[];
 }
 
 interface BuilderData {
@@ -134,9 +147,75 @@ interface BuilderData {
     pctElapsed: number;
     pctRemaining: number;
   };
+  filters: {
+    geos: string[];
+    areas: string[];
+    regions: string[];
+  };
   largeDeals: CategorySummary;
   flow: CategorySummary;
   largeDsc: CategorySummary;
+}
+
+type SortField = "name" | "region" | "closed" | "toGo" | "handicap" | "adjToGo" | "total";
+type SortDir = "asc" | "desc";
+
+function useSortableAccounts(accounts: AccountRow[], defaultField: SortField = "total", defaultDir: SortDir = "desc") {
+  const [sortField, setSortField] = useState<SortField>(defaultField);
+  const [sortDir, setSortDir] = useState<SortDir>(defaultDir);
+
+  const toggleSort = useCallback((field: SortField) => {
+    if (sortField === field) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortDir("desc");
+    }
+  }, [sortField]);
+
+  const sorted = useMemo(() => {
+    const arr = [...accounts];
+    const getValue = (a: AccountRow): number | string => {
+      switch (sortField) {
+        case "name": return a.name.toLowerCase();
+        case "region": return a.region.toLowerCase();
+        case "closed": return a.closed;
+        case "toGo": return a.commit + a.probable;
+        case "handicap": return a.handicapAmount;
+        case "adjToGo": return (a.commit + a.probable) + a.handicapAmount;
+        case "total": return a.closed + (a.commit + a.probable) + a.handicapAmount;
+        default: return 0;
+      }
+    };
+    arr.sort((a, b) => {
+      const va = getValue(a);
+      const vb = getValue(b);
+      if (typeof va === "string" && typeof vb === "string") {
+        return sortDir === "asc" ? va.localeCompare(vb) : vb.localeCompare(va);
+      }
+      return sortDir === "asc" ? (va as number) - (vb as number) : (vb as number) - (va as number);
+    });
+    return arr;
+  }, [accounts, sortField, sortDir]);
+
+  return { sorted, sortField, sortDir, toggleSort };
+}
+
+function SortHeader({ label, field, currentField, currentDir, onToggle, align = "right" }: {
+  label: string; field: SortField; currentField: SortField; currentDir: SortDir; onToggle: (f: SortField) => void; align?: "left" | "right" | "center";
+}) {
+  const active = currentField === field;
+  return (
+    <th
+      className={`py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider cursor-pointer hover:text-foreground transition-colors select-none ${align === "right" ? "text-right" : align === "center" ? "text-center" : "text-left"}`}
+      onClick={() => onToggle(field)}
+    >
+      <span className="inline-flex items-center gap-1">
+        {label}
+        {active ? (currentDir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />) : <ArrowUpDown className="size-3 opacity-30" />}
+      </span>
+    </th>
+  );
 }
 
 export default function ForecastBuilder() {
@@ -156,15 +235,26 @@ export default function ForecastBuilder() {
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({
     largeDeals: true, flow: true, largeDsc: true,
   });
+  const [expandedClosed, setExpandedClosed] = useState<Record<string, boolean>>({});
 
-  const [flagDialog, setFlagDialog] = useState<{ open: boolean; account: AccountRow | null; category: string }>({
-    open: false, account: null, category: "",
-  });
-  const [flagNote, setFlagNote] = useState("");
-  const [handicapInput, setHandicapInput] = useState("");
+  const [geoFilter, setGeoFilter] = useState<string[]>([]);
+  const [areaFilter, setAreaFilter] = useState<string[]>([]);
+  const [regionFilter, setRegionFilter] = useState<string[]>([]);
+
+  const [editingHandicap, setEditingHandicap] = useState<{ key: string; category: string } | null>(null);
+  const [handicapValue, setHandicapValue] = useState("");
+
+  const filterParams = useMemo(() => {
+    const parts: string[] = [];
+    if (selectedQuarter) parts.push(`quarter=${selectedQuarter}`);
+    if (geoFilter.length) parts.push(`geo=${geoFilter.join(",")}`);
+    if (areaFilter.length) parts.push(`area=${areaFilter.join(",")}`);
+    if (regionFilter.length) parts.push(`region=${regionFilter.join(",")}`);
+    return parts.join("&");
+  }, [selectedQuarter, geoFilter, areaFilter, regionFilter]);
 
   const { data: builderData, isLoading } = useQuery<BuilderData>({
-    queryKey: [`/api/forecast-builder/data?quarter=${selectedQuarter}`],
+    queryKey: [`/api/forecast-builder/data?${filterParams}`],
     enabled: !!selectedQuarter,
   });
 
@@ -179,7 +269,7 @@ export default function ForecastBuilder() {
   const settingsMutation = useMutation({
     mutationFn: (body: any) => apiRequest("POST", "/api/forecast-builder/settings", body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/forecast-builder/data?quarter=${selectedQuarter}`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/forecast-builder/data?${filterParams}`] });
       setSettingsOpen(false);
       toast({ title: "Settings saved" });
     },
@@ -188,8 +278,8 @@ export default function ForecastBuilder() {
   const adjustmentMutation = useMutation({
     mutationFn: (body: any) => apiRequest("POST", "/api/forecast-builder/adjustment", body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/forecast-builder/data?quarter=${selectedQuarter}`] });
-      setFlagDialog({ open: false, account: null, category: "" });
+      queryClient.invalidateQueries({ queryKey: [`/api/forecast-builder/data?${filterParams}`] });
+      setEditingHandicap(null);
       toast({ title: "Adjustment saved" });
     },
   });
@@ -203,22 +293,16 @@ export default function ForecastBuilder() {
     });
   };
 
-  const openFlagDialog = (account: AccountRow, category: string) => {
-    setFlagNote(account.flagNote || "");
-    setHandicapInput(account.handicapAmount !== 0 ? String(account.handicapAmount) : "");
-    setFlagDialog({ open: true, account, category });
-  };
-
-  const saveFlagAdjustment = () => {
-    if (!flagDialog.account) return;
+  const saveInlineHandicap = (account: AccountRow, category: string) => {
+    const val = parseFloat(handicapValue) || 0;
     adjustmentMutation.mutate({
       quarter: selectedQuarter,
-      category: flagDialog.category,
-      accountKey: flagDialog.account.accountKey,
-      accountName: flagDialog.account.name,
-      handicapAmount: parseFloat(handicapInput) || 0,
-      isFlagged: true,
-      flagNote,
+      category,
+      accountKey: account.accountKey,
+      accountName: account.name,
+      handicapAmount: val,
+      isFlagged: account.isFlagged || val !== 0,
+      flagNote: account.flagNote || undefined,
     });
   };
 
@@ -226,113 +310,291 @@ export default function ForecastBuilder() {
     setExpandedCategories(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
+  const toggleClosed = (key: string) => {
+    setExpandedClosed(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const timing = builderData?.quarterTiming;
 
-  const grandClosed = (builderData?.largeDeals?.totalClosed ?? 0) + (builderData?.flow?.totalClosed ?? 0) + (builderData?.largeDsc?.totalClosed ?? 0);
-  const grandToGo = (builderData?.largeDeals?.adjustedToGo ?? 0) + (builderData?.flow?.adjustedToGo ?? 0) + (builderData?.largeDsc?.adjustedToGo ?? 0);
-  const grandTotal = grandClosed + grandToGo;
+  const ldTotal = builderData?.largeDeals?.total ?? 0;
+  const flowTotal = (builderData?.flow?.totalClosed ?? 0) + (builderData?.flow?.convertedToGo ?? builderData?.flow?.adjustedToGo ?? 0);
+  const dscTotal = builderData?.largeDsc?.total ?? 0;
+  const grandTotal = ldTotal + flowTotal + dscTotal;
 
-  const renderSummaryRow = (label: string, closed: number, toGo: number, total: number, accent: string) => (
-    <div className={`flex items-center gap-3 px-4 py-3 rounded-lg border ${accent}`} data-testid={`summary-${label.toLowerCase().replace(/\s/g, "-")}`}>
-      <span className="text-sm font-semibold min-w-[120px]">{label}</span>
-      <div className="flex-1 grid grid-cols-3 gap-4 text-right">
-        <div>
-          <div className="text-xs text-muted-foreground uppercase tracking-wider">Closed</div>
-          <div className="text-lg font-extrabold tabular-nums">{fmt(closed)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground uppercase tracking-wider">To Go</div>
-          <div className="text-lg font-extrabold tabular-nums">{fmt(toGo)}</div>
-        </div>
-        <div>
-          <div className="text-xs text-muted-foreground uppercase tracking-wider">Total</div>
-          <div className="text-lg font-extrabold tabular-nums">{fmt(total)}</div>
-        </div>
-      </div>
+  const hasActiveFilters = geoFilter.length > 0 || areaFilter.length > 0 || regionFilter.length > 0;
+
+  const clearFilters = () => {
+    setGeoFilter([]);
+    setAreaFilter([]);
+    setRegionFilter([]);
+  };
+
+  const renderFilterSelect = (label: string, options: string[], selected: string[], onChange: (v: string[]) => void) => (
+    <div className="relative">
+      <Select
+        value={selected.length === 1 ? selected[0] : selected.length > 1 ? "__multi__" : "__all__"}
+        onValueChange={(v) => {
+          if (v === "__all__") onChange([]);
+          else if (v === "__multi__") return;
+          else onChange([v]);
+        }}
+      >
+        <SelectTrigger className="h-8 text-xs w-36" data-testid={`filter-${label.toLowerCase()}`}>
+          <SelectValue placeholder={`All ${label}`}>
+            {selected.length === 0 ? `All ${label}` : selected.length === 1 ? selected[0] : `${selected.length} ${label}`}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__all__">All {label}</SelectItem>
+          {options.map(o => (
+            <SelectItem key={o} value={o}>{o}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 
-  const renderAccountTable = (accounts: AccountRow[], category: string, isDsc: boolean = false) => {
+  const AccountTable = ({ accounts, category, isDsc = false }: { accounts: AccountRow[]; category: string; isDsc?: boolean }) => {
+    const { sorted, sortField, sortDir, toggleSort } = useSortableAccounts(accounts, "total", isDsc ? "asc" : "desc");
+    const closedAccounts = sorted.filter(a => a.closed !== 0);
+    const openAccounts = sorted.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0);
+    const closedKey = `${category}_closed`;
+    const isClosedExpanded = expandedClosed[closedKey] ?? false;
+    const totalClosedAmount = closedAccounts.reduce((s, a) => s + a.closed, 0);
+    const hasFlaggedBelow = accounts.some(a => a.isFlagged);
+
     if (accounts.length === 0) {
       return <div className="text-sm text-muted-foreground py-4 text-center">No accounts in this category</div>;
     }
+
+    const renderRow = (acct: AccountRow, showClosed: boolean) => {
+      const toGo = acct.commit + acct.probable;
+      const adjToGo = toGo + acct.handicapAmount;
+      const total = acct.closed + adjToGo;
+      const isEditing = editingHandicap?.key === acct.accountKey && editingHandicap?.category === category;
+
+      return (
+        <tr
+          key={acct.accountKey}
+          className={`border-b border-border/30 hover:bg-accent/30 transition-colors ${acct.isFlagged ? "bg-amber-500/5" : ""}`}
+          data-testid={`row-account-${acct.accountKey}`}
+        >
+          <td className="py-2 px-3">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-sm">{acct.name}</span>
+              {acct.isFlagged && (
+                <Tooltip>
+                  <TooltipTrigger>
+                    <Flag className="size-3.5 text-amber-500 fill-amber-500" />
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-xs">
+                    <div className="text-xs space-y-1">
+                      <div className="font-semibold">Risk flagged by {acct.flaggedByName}</div>
+                      {acct.flagNote && <div>{acct.flagNote}</div>}
+                      <div>Handicap: {fmtFull(acct.handicapAmount)}</div>
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              )}
+            </div>
+          </td>
+          <td className="py-2 px-3 text-muted-foreground text-sm">{acct.region}</td>
+          <td className="py-2 px-3 text-right tabular-nums text-sm font-medium">{showClosed ? fmtFull(acct.closed) : "—"}</td>
+          <td className="py-2 px-3 text-right tabular-nums text-sm font-medium">{fmtFull(toGo)}</td>
+          <td className="py-2 px-3 text-right tabular-nums text-sm">
+            {isEditing ? (
+              <div className="flex items-center gap-1 justify-end">
+                <Input
+                  type="number"
+                  className="h-7 w-24 text-xs text-right"
+                  value={handicapValue}
+                  onChange={e => setHandicapValue(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Enter") saveInlineHandicap(acct, category);
+                    if (e.key === "Escape") setEditingHandicap(null);
+                  }}
+                  autoFocus
+                  data-testid={`input-handicap-${acct.accountKey}`}
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 p-0"
+                  onClick={() => saveInlineHandicap(acct, category)}
+                  data-testid={`btn-save-handicap-${acct.accountKey}`}
+                >
+                  ✓
+                </Button>
+              </div>
+            ) : (
+              <span
+                className={`cursor-pointer hover:underline ${acct.handicapAmount < 0 ? "text-red-500" : acct.handicapAmount > 0 ? "text-green-600" : "text-muted-foreground"}`}
+                onClick={() => {
+                  setEditingHandicap({ key: acct.accountKey, category });
+                  setHandicapValue(acct.handicapAmount !== 0 ? String(acct.handicapAmount) : "");
+                }}
+                data-testid={`handicap-${acct.accountKey}`}
+              >
+                {acct.handicapAmount !== 0 ? fmtFull(acct.handicapAmount) : "—"}
+              </span>
+            )}
+          </td>
+          <td className="py-2 px-3 text-right tabular-nums text-sm font-semibold">{fmtFull(adjToGo)}</td>
+          <td className={`py-2 px-3 text-right tabular-nums text-sm font-bold ${isDsc ? "text-red-500" : ""}`}>{fmtFull(total)}</td>
+        </tr>
+      );
+    };
+
     return (
       <div className="overflow-x-auto">
         <table className="w-full text-sm" data-testid={`table-${category}`}>
           <thead>
             <tr className="border-b border-border/50">
-              <th className="text-left py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Account</th>
-              <th className="text-left py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Region</th>
-              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Closed</th>
-              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Commit+Probable</th>
-              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Handicap</th>
-              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Adj. To Go</th>
-              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Total</th>
-              <th className="text-center py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Risk</th>
+              <SortHeader label="Account" field="name" currentField={sortField} currentDir={sortDir} onToggle={toggleSort} align="left" />
+              <SortHeader label="Region" field="region" currentField={sortField} currentDir={sortDir} onToggle={toggleSort} align="left" />
+              <SortHeader label="Closed" field="closed" currentField={sortField} currentDir={sortDir} onToggle={toggleSort} />
+              <SortHeader label="To Go" field="toGo" currentField={sortField} currentDir={sortDir} onToggle={toggleSort} />
+              <SortHeader label="Handicap" field="handicap" currentField={sortField} currentDir={sortDir} onToggle={toggleSort} />
+              <SortHeader label="Adj. To Go" field="adjToGo" currentField={sortField} currentDir={sortDir} onToggle={toggleSort} />
+              <SortHeader label="Total" field="total" currentField={sortField} currentDir={sortDir} onToggle={toggleSort} />
             </tr>
           </thead>
           <tbody>
-            {accounts.map((acct) => {
-              const toGo = acct.commit + acct.probable;
-              const adjToGo = toGo + acct.handicapAmount;
-              const total = acct.closed + adjToGo;
-              return (
-                <tr
-                  key={acct.accountKey}
-                  className={`border-b border-border/30 hover:bg-accent/30 transition-colors ${acct.isFlagged ? "bg-amber-500/5" : ""}`}
-                  data-testid={`row-account-${acct.accountKey}`}
-                >
-                  <td className="py-2.5 px-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-medium">{acct.name}</span>
-                      {acct.isFlagged && (
-                        <Tooltip>
-                          <TooltipTrigger>
-                            <Flag className="size-3.5 text-amber-500 fill-amber-500" />
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-xs">
-                            <div className="text-xs space-y-1">
-                              <div className="font-semibold">Flagged by {acct.flaggedByName}</div>
-                              {acct.flagNote && <div>{acct.flagNote}</div>}
-                              <div>Handicap: {fmtFull(acct.handicapAmount)}</div>
-                            </div>
-                          </TooltipContent>
-                        </Tooltip>
-                      )}
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-3 text-muted-foreground">{acct.region}</td>
-                  <td className="py-2.5 px-3 text-right tabular-nums font-medium">{fmtFull(acct.closed)}</td>
-                  <td className="py-2.5 px-3 text-right tabular-nums font-medium">{fmtFull(toGo)}</td>
-                  <td className="py-2.5 px-3 text-right tabular-nums">
-                    {acct.handicapAmount !== 0 ? (
-                      <span className={acct.handicapAmount < 0 ? "text-red-500" : "text-green-600"}>
-                        {fmtFull(acct.handicapAmount)}
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-3 text-right tabular-nums font-semibold">{fmtFull(adjToGo)}</td>
-                  <td className={`py-2.5 px-3 text-right tabular-nums font-bold ${isDsc ? "text-red-500" : ""}`}>{fmtFull(total)}</td>
-                  <td className="py-2.5 px-3 text-center">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 w-7 p-0"
-                      onClick={() => openFlagDialog(acct, category)}
-                      data-testid={`btn-flag-${acct.accountKey}`}
-                    >
-                      {acct.isFlagged ? (
-                        <Flag className="size-3.5 text-amber-500 fill-amber-500" />
-                      ) : (
-                        <Flag className="size-3.5 text-muted-foreground" />
-                      )}
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
+            {hasFlaggedBelow && (
+              <tr className="bg-amber-500/5 border-b border-amber-500/10">
+                <td colSpan={7} className="py-1.5 px-3">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="size-3.5 text-amber-500" />
+                    <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                      {accounts.filter(a => a.isFlagged).length} account(s) flagged with risk adjustments
+                    </span>
+                  </div>
+                </td>
+              </tr>
+            )}
+            <tr
+              className="border-b border-border/50 bg-muted/30 cursor-pointer hover:bg-muted/50 transition-colors"
+              onClick={() => toggleClosed(closedKey)}
+              data-testid={`row-closed-${category}`}
+            >
+              <td className="py-2 px-3" colSpan={2}>
+                <div className="flex items-center gap-2">
+                  {isClosedExpanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                  <span className="font-semibold text-sm">Closed Won</span>
+                  <Badge variant="secondary" className="text-xs tabular-nums">{closedAccounts.length}</Badge>
+                </div>
+              </td>
+              <td className="py-2 px-3 text-right tabular-nums text-sm font-bold">{fmtFull(totalClosedAmount)}</td>
+              <td className="py-2 px-3" colSpan={4}></td>
+            </tr>
+            {isClosedExpanded && closedAccounts.map(acct => renderRow(acct, true))}
+            {openAccounts.map(acct => renderRow(acct, false))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
+
+  const FlowSection = ({ flow }: { flow: CategorySummary }) => {
+    const buckets = flow.buckets ?? [];
+    const closedKey = "flow_closed";
+    const isClosedExpanded = expandedClosed[closedKey] ?? false;
+    const closedAccounts = flow.accounts.filter(a => a.closed !== 0);
+
+    return (
+      <div className="overflow-x-auto">
+        <div className="px-5 py-3 border-b border-border/40 bg-accent/20">
+          <div className="grid grid-cols-4 gap-6">
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                <DollarSign className="size-3" /> Open Pipeline
+              </div>
+              <div className="text-lg font-extrabold tabular-nums">{fmt(flow.openPipeline ?? 0)}</div>
+            </div>
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                <Percent className="size-3" /> Conversion Rate
+              </div>
+              <div className="text-lg font-extrabold tabular-nums">{flow.conversionRate ?? 0}%</div>
+            </div>
+            <div className="space-y-1">
+              <div className="text-xs text-muted-foreground uppercase tracking-wider">Converted To Go</div>
+              <div className="text-lg font-extrabold tabular-nums">{fmt(flow.convertedToGo ?? 0)}</div>
+            </div>
+            {timing && (
+              <div className="space-y-1">
+                <div className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1">
+                  <Timer className="size-3" /> Run Rate
+                </div>
+                <div className="text-sm">
+                  <span className="font-bold">{fmt(flow.runRatePerDay ?? 0)}</span>
+                  <span className="text-muted-foreground">/day</span>
+                  <span className="mx-1 text-muted-foreground">vs</span>
+                  <span className="font-bold">{fmt(flow.toGoPerDayNeeded ?? 0)}</span>
+                  <span className="text-muted-foreground">/day needed</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <table className="w-full text-sm" data-testid="table-flow">
+          <thead>
+            <tr className="border-b border-border/50">
+              <th className="text-left py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Bucket</th>
+              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider"># Deals</th>
+              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Open Amount</th>
+              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Conv. Rate</th>
+              <th className="text-right py-2 px-3 font-semibold text-muted-foreground text-xs uppercase tracking-wider">Converted To Go</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              className="border-b border-border/50 bg-muted/30 cursor-pointer hover:bg-muted/50 transition-colors"
+              onClick={() => toggleClosed(closedKey)}
+              data-testid="row-flow-closed"
+            >
+              <td className="py-2 px-3">
+                <div className="flex items-center gap-2">
+                  {isClosedExpanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                  <span className="font-semibold">Closed Won</span>
+                  <Badge variant="secondary" className="text-xs tabular-nums">{closedAccounts.length}</Badge>
+                </div>
+              </td>
+              <td className="py-2 px-3 text-right tabular-nums font-bold">{closedAccounts.length}</td>
+              <td className="py-2 px-3 text-right tabular-nums font-bold">{fmtFull(flow.totalClosed)}</td>
+              <td className="py-2 px-3 text-right tabular-nums font-bold">—</td>
+              <td className="py-2 px-3 text-right tabular-nums font-bold">—</td>
+            </tr>
+            {isClosedExpanded && closedAccounts.map(acct => (
+              <tr key={acct.accountKey} className="border-b border-border/30 hover:bg-accent/30 text-sm" data-testid={`row-flow-closed-${acct.accountKey}`}>
+                <td className="py-1.5 px-3 pl-8 font-medium">{acct.name}</td>
+                <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                <td className="py-1.5 px-3 text-right tabular-nums">{fmtFull(acct.closed)}</td>
+                <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+              </tr>
+            ))}
+            {buckets.map((b, i) => (
+              <tr key={i} className="border-b border-border/30 hover:bg-accent/30" data-testid={`row-flow-bucket-${i}`}>
+                <td className="py-2 px-3 font-medium">{b.label}</td>
+                <td className="py-2 px-3 text-right tabular-nums font-semibold">{b.dealCount}</td>
+                <td className="py-2 px-3 text-right tabular-nums font-semibold">{fmtFull(b.totalAmount)}</td>
+                <td className="py-2 px-3 text-right tabular-nums">
+                  <Badge variant="secondary" className="text-xs tabular-nums">{b.conversionRate}%</Badge>
+                </td>
+                <td className="py-2 px-3 text-right tabular-nums font-semibold">{fmtFull(b.convertedToGo)}</td>
+              </tr>
+            ))}
+            <tr className="bg-muted/20 font-bold border-t border-border/50">
+              <td className="py-2 px-3">Total Open</td>
+              <td className="py-2 px-3 text-right tabular-nums">{buckets.reduce((s, b) => s + b.dealCount, 0)}</td>
+              <td className="py-2 px-3 text-right tabular-nums">{fmtFull(flow.openPipeline ?? 0)}</td>
+              <td className="py-2 px-3 text-right tabular-nums">
+                <Badge variant="secondary" className="text-xs">{flow.conversionRate ?? 0}%</Badge>
+              </td>
+              <td className="py-2 px-3 text-right tabular-nums">{fmtFull(flow.convertedToGo ?? 0)}</td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -366,6 +628,20 @@ export default function ForecastBuilder() {
         </div>
       </div>
 
+      {builderData?.filters && (
+        <div className="flex items-center gap-2 flex-wrap" data-testid="builder-filters">
+          <Filter className="size-3.5 text-muted-foreground" />
+          {renderFilterSelect("Geo", builderData.filters.geos, geoFilter, setGeoFilter)}
+          {renderFilterSelect("Area", builderData.filters.areas, areaFilter, setAreaFilter)}
+          {renderFilterSelect("Region", builderData.filters.regions, regionFilter, setRegionFilter)}
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" className="h-8 text-xs gap-1" onClick={clearFilters} data-testid="btn-clear-filters">
+              <X className="size-3" /> Clear
+            </Button>
+          )}
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="size-6 animate-spin text-muted-foreground" />
@@ -386,26 +662,22 @@ export default function ForecastBuilder() {
                   <div className="flex items-center gap-4 text-sm">
                     <span className="tabular-nums">
                       <span className="font-bold">{timing.daysElapsed}</span>
-                      <span className="text-muted-foreground"> days elapsed</span>
+                      <span className="text-muted-foreground"> elapsed</span>
                     </span>
                     <span className="text-border">|</span>
                     <span className="tabular-nums">
                       <span className="font-bold">{timing.daysRemaining}</span>
-                      <span className="text-muted-foreground"> days remaining</span>
+                      <span className="text-muted-foreground"> remaining</span>
                     </span>
                     <span className="text-border">|</span>
                     <Badge variant="secondary" className="tabular-nums font-bold">
-                      {Math.round(timing.pctElapsed * 100)}% complete
+                      {Math.round(timing.pctElapsed * 100)}%
                     </Badge>
                   </div>
                 </div>
               </CardContent>
             </Card>
           )}
-
-          <div className="grid grid-cols-3 gap-4" data-testid="builder-summary-grid">
-            {renderSummaryRow("Grand Total", grandClosed, grandToGo, grandTotal, "bg-foreground/[0.03] border-foreground/10")}
-          </div>
 
           <div className="grid grid-cols-1 gap-5">
             <Card className="border-border/60 overflow-hidden" data-testid="card-large-deals">
@@ -422,7 +694,7 @@ export default function ForecastBuilder() {
                   <Badge variant="secondary" className="text-xs tabular-nums">
                     {builderData.largeDeals.accounts.length} accounts
                   </Badge>
-                  <span className="text-xs text-muted-foreground">Threshold: {fmt(localDealThreshold)}</span>
+                  <span className="text-xs text-muted-foreground">≥ {fmt(localDealThreshold)}</span>
                 </div>
                 <div className="flex items-center gap-6 text-sm">
                   <div className="text-right">
@@ -443,15 +715,7 @@ export default function ForecastBuilder() {
               </div>
               {expandedCategories.largeDeals && (
                 <CardContent className="p-0">
-                  {builderData.largeDeals.accounts.some(a => a.isFlagged) && (
-                    <div className="px-5 py-2.5 bg-amber-500/5 border-b border-amber-500/10 flex items-center gap-2">
-                      <AlertTriangle className="size-3.5 text-amber-500" />
-                      <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                        {builderData.largeDeals.accounts.filter(a => a.isFlagged).length} deal(s) flagged with risk adjustments totaling {fmtFull(builderData.largeDeals.handicapTotal)}
-                      </span>
-                    </div>
-                  )}
-                  {renderAccountTable(builderData.largeDeals.accounts, "large_deals")}
+                  <AccountTable accounts={builderData.largeDeals.accounts} category="large_deals" />
                 </CardContent>
               )}
             </Card>
@@ -470,7 +734,7 @@ export default function ForecastBuilder() {
                   <Badge variant="secondary" className="text-xs tabular-nums">
                     {builderData.flow.accounts.length} accounts
                   </Badge>
-                  <span className="text-xs text-muted-foreground">Conv. Rate: {localConversionRate}%</span>
+                  <span className="text-xs text-muted-foreground">Conv: {localConversionRate}%</span>
                 </div>
                 <div className="flex items-center gap-6 text-sm">
                   <div className="text-right">
@@ -493,57 +757,7 @@ export default function ForecastBuilder() {
               </div>
               {expandedCategories.flow && (
                 <CardContent className="p-0">
-                  <div className="px-5 py-4 border-b border-border/40 bg-accent/20">
-                    <div className="grid grid-cols-4 gap-6">
-                      <div className="space-y-1">
-                        <div className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                          <DollarSign className="size-3" /> Open Pipeline
-                        </div>
-                        <div className="text-lg font-extrabold tabular-nums">{fmt(builderData.flow.openPipeline ?? 0)}</div>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-xs text-muted-foreground uppercase tracking-wider flex items-center gap-1">
-                          <Percent className="size-3" /> Conversion Rate
-                        </div>
-                        <div className="text-lg font-extrabold tabular-nums">{localConversionRate}%</div>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-xs text-muted-foreground uppercase tracking-wider">Converted To Go</div>
-                        <div className="text-lg font-extrabold tabular-nums">{fmt(builderData.flow.convertedToGo ?? 0)}</div>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="text-xs text-muted-foreground uppercase tracking-wider">Run Rate vs Need</div>
-                        <div className="flex items-center gap-2">
-                          {(builderData.flow.runRatePerDay ?? 0) > 0 && (builderData.flow.toGoPerDayNeeded ?? 0) > 0 ? (
-                            <>
-                              <span className={`text-lg font-extrabold tabular-nums ${
-                                (builderData.flow.runRatePerDay ?? 0) >= (builderData.flow.toGoPerDayNeeded ?? 0) ? "text-green-600" : "text-red-500"
-                              }`}>
-                                {fmt(builderData.flow.runRatePerDay ?? 0)}/day
-                              </span>
-                              <span className="text-xs text-muted-foreground">
-                                vs {fmt(builderData.flow.toGoPerDayNeeded ?? 0)}/day needed
-                              </span>
-                            </>
-                          ) : (
-                            <span className="text-sm text-muted-foreground">—</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    {timing && builderData.flow.convertedToGo != null && (
-                      <div className="mt-3 pt-3 border-t border-border/30">
-                        <div className="flex items-center gap-2 text-xs">
-                          <Timer className="size-3 text-muted-foreground" />
-                          <span className="text-muted-foreground">
-                            Counting on <span className="font-bold text-foreground">{fmt(builderData.flow.convertedToGo)}</span> to close with{" "}
-                            <span className="font-bold text-foreground">{timing.daysRemaining} days</span> remaining ({Math.round(timing.pctRemaining * 100)}% of quarter)
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  {renderAccountTable(builderData.flow.accounts, "flow")}
+                  <FlowSection flow={builderData.flow} />
                 </CardContent>
               )}
             </Card>
@@ -562,7 +776,7 @@ export default function ForecastBuilder() {
                   <Badge variant="secondary" className="text-xs tabular-nums">
                     {builderData.largeDsc.accounts.length} accounts
                   </Badge>
-                  <span className="text-xs text-muted-foreground">Threshold: {fmt(localDscThreshold)}</span>
+                  <span className="text-xs text-muted-foreground">≥ {fmt(localDscThreshold)}</span>
                 </div>
                 <div className="flex items-center gap-6 text-sm">
                   <div className="text-right">
@@ -583,51 +797,33 @@ export default function ForecastBuilder() {
               </div>
               {expandedCategories.largeDsc && (
                 <CardContent className="p-0">
-                  {builderData.largeDsc.accounts.some(a => a.isFlagged) && (
-                    <div className="px-5 py-2.5 bg-amber-500/5 border-b border-amber-500/10 flex items-center gap-2">
-                      <AlertTriangle className="size-3.5 text-amber-500" />
-                      <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
-                        {builderData.largeDsc.accounts.filter(a => a.isFlagged).length} account(s) flagged with risk adjustments totaling {fmtFull(builderData.largeDsc.handicapTotal)}
-                      </span>
-                    </div>
-                  )}
-                  {renderAccountTable(builderData.largeDsc.accounts, "large_dsc", true)}
+                  <AccountTable accounts={builderData.largeDsc.accounts} category="large_dsc" isDsc />
                 </CardContent>
               )}
             </Card>
           </div>
 
-          <Card className="border-border/60 bg-foreground/[0.02]" data-testid="card-forecast-summary">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-bold">Forecast Summary</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {renderSummaryRow(
-                "Large Deals",
-                builderData.largeDeals.totalClosed,
-                builderData.largeDeals.adjustedToGo,
-                builderData.largeDeals.total,
-                "bg-green-500/5 border-green-500/20"
-              )}
-              {renderSummaryRow(
-                "Flow Business",
-                builderData.flow.totalClosed,
-                builderData.flow.convertedToGo ?? builderData.flow.adjustedToGo,
-                builderData.flow.totalClosed + (builderData.flow.convertedToGo ?? builderData.flow.adjustedToGo),
-                "bg-blue-500/5 border-blue-500/20"
-              )}
-              {renderSummaryRow(
-                "Large DSC",
-                builderData.largeDsc.totalClosed,
-                builderData.largeDsc.adjustedToGo,
-                builderData.largeDsc.total,
-                "bg-red-500/5 border-red-500/20"
-              )}
-              <div className="pt-2">
-                {renderSummaryRow("Grand Total", grandClosed, grandToGo, grandTotal, "bg-foreground/5 border-foreground/15")}
+          <div className="flex items-center gap-3 px-5 py-4 rounded-lg border-2 border-foreground/10 bg-foreground/[0.03]" data-testid="grand-total-row">
+            <span className="text-base font-extrabold min-w-[160px]">Grand Total</span>
+            <div className="flex-1 grid grid-cols-3 gap-4 text-right">
+              <div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider">Large Deals</div>
+                <div className="text-lg font-extrabold tabular-nums">{fmt(ldTotal)}</div>
               </div>
-            </CardContent>
-          </Card>
+              <div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider">Flow</div>
+                <div className="text-lg font-extrabold tabular-nums">{fmt(flowTotal)}</div>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground uppercase tracking-wider">Large DSC</div>
+                <div className="text-lg font-extrabold tabular-nums text-red-500">{fmt(dscTotal)}</div>
+              </div>
+            </div>
+            <div className="text-right pl-6 border-l border-border">
+              <div className="text-xs text-muted-foreground uppercase tracking-wider">Total</div>
+              <div className="text-2xl font-black tabular-nums">{fmt(grandTotal)}</div>
+            </div>
+          </div>
         </>
       ) : null}
 
@@ -681,52 +877,6 @@ export default function ForecastBuilder() {
             <Button onClick={saveSettings} disabled={settingsMutation.isPending} data-testid="btn-save-settings">
               {settingsMutation.isPending ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
               Save
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={flagDialog.open} onOpenChange={(o) => !o && setFlagDialog({ open: false, account: null, category: "" })}>
-        <DialogContent className="max-w-md" data-testid="dialog-flag-account">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Flag className="size-4 text-amber-500" />
-              Flag Risk — {flagDialog.account?.name}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="text-sm text-muted-foreground">
-              Current forecast: {fmtFull(flagDialog.account?.totalForecast ?? 0)} | Commit+Probable: {fmtFull((flagDialog.account?.commit ?? 0) + (flagDialog.account?.probable ?? 0))}
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-semibold">Handicap Amount ($)</label>
-              <Input
-                type="number"
-                placeholder="e.g. -50000 to reduce, 25000 to add"
-                value={handicapInput}
-                onChange={e => setHandicapInput(e.target.value)}
-                data-testid="input-handicap"
-              />
-              <p className="text-xs text-muted-foreground">Negative = reduce forecast (risk), positive = uplift</p>
-            </div>
-            <div className="space-y-2">
-              <label className="text-sm font-semibold flex items-center gap-1.5">
-                <MessageSquare className="size-3.5" /> Risk Note
-              </label>
-              <Textarea
-                placeholder="Why is this deal being flagged? What's the risk?"
-                value={flagNote}
-                onChange={e => setFlagNote(e.target.value)}
-                rows={3}
-                data-testid="input-flag-note"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setFlagDialog({ open: false, account: null, category: "" })}>Cancel</Button>
-            <Button onClick={saveFlagAdjustment} disabled={adjustmentMutation.isPending} data-testid="btn-save-flag">
-              {adjustmentMutation.isPending ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
-              Save Adjustment
             </Button>
           </DialogFooter>
         </DialogContent>
