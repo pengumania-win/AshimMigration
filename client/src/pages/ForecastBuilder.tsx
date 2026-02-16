@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -162,7 +162,13 @@ export default function ForecastBuilder() {
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
   const currentQ = quarters.find(q => q.isCurrent);
-  const [selectedQuarter, setSelectedQuarter] = useState<string>(currentQ?.value || quarters[0]?.value || "");
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+
+  useEffect(() => {
+    if (currentQ && !selectedQuarter) {
+      setSelectedQuarter(currentQ.value);
+    }
+  }, [currentQ, selectedQuarter]);
 
   const [localDealThreshold, setLocalDealThreshold] = useState(100000);
   const [localDscThreshold, setLocalDscThreshold] = useState(100000);
