@@ -1718,6 +1718,44 @@ export default function Forecast() {
                   viewMode={viewMode === "account_sales" ? "account" : "opportunity"}
                 />
               ))}
+              {sortedRoots.length > 0 && (() => {
+                const totals = sortedRoots.reduce((acc, item) => ({
+                  quota: acc.quota + (item.quota ?? 0),
+                  closedWonBooked: acc.closedWonBooked + (item.closedWonBooked ?? 0),
+                  cwp: acc.cwp + (item.cwp ?? 0),
+                  committed: acc.committed + (item.committed ?? 0),
+                  probable: acc.probable + (item.probable ?? 0),
+                  upside: acc.upside + (item.upside ?? 0),
+                  discovery: acc.discovery + (item.discovery ?? 0),
+                  totalPipeline: acc.totalPipeline + (item.totalPipeline ?? 0),
+                  mathForecast: acc.mathForecast + (item.mathForecast ?? 0),
+                }), { quota: 0, closedWonBooked: 0, cwp: 0, committed: 0, probable: 0, upside: 0, discovery: 0, totalPipeline: 0, mathForecast: 0 });
+                const totalMyCall = sortedRoots.reduce((sum, item) => sum + collectChildCalls(item, manualForecasts), 0);
+                const totalVariance = totalMyCall - totals.mathForecast;
+                return (
+                  <TableRow className="bg-muted/60 border-t-2 border-border font-bold text-sm" data-testid="row-grand-total">
+                    <TableCell className="w-[220px]">
+                      <div className="flex items-center gap-2 pl-2">
+                        <DollarSign className="h-4 w-4 text-primary" />
+                        <span className="text-base">Grand Total</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">{formatCurrency(totals.quota)}</TableCell>
+                    <TableCell className="text-right">{formatCallValue(totalMyCall)}</TableCell>
+                    <TableCell className="text-right text-primary">{formatCurrency(totals.mathForecast)}</TableCell>
+                    <TableCell className="text-right text-emerald-600">{formatCurrency(totals.closedWonBooked)}</TableCell>
+                    <TableCell className="text-right text-emerald-500">{formatCurrency(totals.cwp)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(totals.committed)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(totals.probable)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(totals.upside)}</TableCell>
+                    <TableCell className="text-right">{formatCurrency(totals.discovery)}</TableCell>
+                    <TableCell className="text-right font-semibold">{formatCurrency(totals.totalPipeline)}</TableCell>
+                    <TableCell className={`text-right ${totalVariance >= 0 ? "text-emerald-600" : "text-destructive"}`}>
+                      {totalVariance > 0 ? "+" : ""}{formatCurrency(totalVariance)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })()}
             </TableBody>
           </Table>
         </div>
