@@ -46,7 +46,11 @@ import {
   ChevronsDownUp,
   Building2,
   LayoutList,
-  Globe
+  Globe,
+  DollarSign,
+  TrendingDown,
+  TrendingUp,
+  Coins,
 } from "lucide-react";
 
 const formatCurrency = (val: number) => {
@@ -855,9 +859,96 @@ const SortableHeader = ({ field, label, currentSort, currentDir, onSort, classNa
   );
 };
 
+interface FinanceCategoryRowProps {
+  node: any;
+  level?: number;
+  collapseKey: number;
+}
+
+const FinanceCategoryRow = ({ node, level = 0, collapseKey }: FinanceCategoryRowProps) => {
+  const [expanded, setExpanded] = useState(false);
+  const isAccount = !!node.accountIdLong;
+  const hasChildren = node.children && node.children.length > 0;
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [collapseKey]);
+
+  return (
+    <>
+      <TableRow className={`hover:bg-muted/30 ${level === 0 ? "font-semibold bg-muted/20" : ""}`}>
+        <TableCell style={{ paddingLeft: `${12 + level * 20}px` }}>
+          <div className="flex items-center gap-2">
+            {hasChildren && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-5 w-5 p-0"
+                onClick={() => setExpanded(!expanded)}
+              >
+                {expanded ? <ChevronDown className="h-3.5 w-3.5 text-primary" /> : <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />}
+              </Button>
+            )}
+            {!hasChildren && <div className="w-5" />}
+            {isAccount ? (
+              <Building2 className="h-4 w-4 text-primary/70" />
+            ) : level === 0 ? (
+              <Globe className="h-4 w-4 text-muted-foreground" />
+            ) : (
+              <Users className="h-4 w-4 text-muted-foreground" />
+            )}
+            <span className={level === 0 ? "text-sm font-semibold" : "text-sm"}>{node.name}</span>
+            {isAccount && node.oppCount != null && (
+              <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {node.oppCount} opp{node.oppCount !== 1 ? "s" : ""}
+              </span>
+            )}
+          </div>
+        </TableCell>
+        <TableCell className={`text-right font-medium ${node.totalIarr >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+          {formatCurrency(node.totalIarr)}
+        </TableCell>
+      </TableRow>
+      {expanded && hasChildren && node.children.map((child: any) => (
+        <FinanceCategoryRow key={child.territoryId} node={child} level={level + 1} collapseKey={collapseKey} />
+      ))}
+    </>
+  );
+};
+
+const FINANCE_CATEGORIES = [
+  { key: "large_deals", label: "Large Deals", icon: TrendingUp, color: "text-emerald-600", bgColor: "bg-emerald-50", borderColor: "border-emerald-200" },
+  { key: "flow_deals", label: "Flow Deals", icon: Coins, color: "text-blue-600", bgColor: "bg-blue-50", borderColor: "border-blue-200" },
+  { key: "large_dsc", label: "Large DSC", icon: TrendingDown, color: "text-rose-600", bgColor: "bg-rose-50", borderColor: "border-rose-200" },
+  { key: "small_dsc", label: "Small DSC", icon: DollarSign, color: "text-amber-600", bgColor: "bg-amber-50", borderColor: "border-amber-200" },
+];
+
+function buildFinanceTree(nodes: any[]): any[] {
+  const map = new Map<string, any>();
+  const roots: any[] = [];
+
+  for (const n of nodes) {
+    map.set(n.territoryId, { ...n, children: [] });
+  }
+
+  for (const n of nodes) {
+    const node = map.get(n.territoryId)!;
+    if (n.parentTerritoryId && map.has(n.parentTerritoryId)) {
+      map.get(n.parentTerritoryId)!.children.push(node);
+    } else if (!n.parentTerritoryId) {
+      roots.push(node);
+    }
+  }
+
+  return roots;
+}
+
 export default function Forecast() {
   const queryClient = useQueryClient();
   const [viewMode, setViewMode] = useState<"opportunity" | "account">("opportunity");
+  const [financeSubView, setFinanceSubView] = useState<"sales" | "finance">("sales");
+  const [dealThreshold, setDealThreshold] = useState(100000);
+  const [dscThreshold, setDscThreshold] = useState(100000);
 
   const { data: tenant } = useQuery<any>({
     queryKey: ["/api/tenant"],
@@ -954,7 +1045,25 @@ export default function Forecast() {
 
   const { data: flatAccountView = [], isLoading: accountViewLoading } = useQuery<any[]>({
     queryKey: [accountViewUrl],
-    enabled: !!activeQuarter && viewMode === "account",
+    enabled: !!activeQuarter && viewMode === "account" && financeSubView === "sales",
+  });
+
+  const financeModelUrl = useMemo(() => {
+    if (!activeQuarter) return "";
+    const params = new URLSearchParams();
+    params.set("quarter", activeQuarter);
+    params.set("dealThreshold", dealThreshold.toString());
+    params.set("dscThreshold", dscThreshold.toString());
+    if (filterQueryString) {
+      const fp = new URLSearchParams(filterQueryString);
+      fp.forEach((v, k) => params.set(k, v));
+    }
+    return `/api/forecast/finance-model-view?${params.toString()}`;
+  }, [activeQuarter, filterQueryString, dealThreshold, dscThreshold]);
+
+  const { data: financeModelData, isLoading: financeModelLoading } = useQuery<Record<string, { totalIarr: number; accountCount: number; nodes: any[] }>>({
+    queryKey: [financeModelUrl],
+    enabled: !!activeQuarter && viewMode === "account" && financeSubView === "finance",
   });
 
   const { data: forecastEntriesData = [], isLoading: entriesLoading } = useQuery<any[]>({
@@ -974,7 +1083,7 @@ export default function Forecast() {
     }
   }, [sortField]);
 
-  const activeData = viewMode === "account" ? flatAccountView : flatTerritories;
+  const activeData = viewMode === "account" && financeSubView === "sales" ? flatAccountView : flatTerritories;
   const forecastTree = useMemo(() => buildTree(activeData), [activeData]);
 
   const serverForecasts: Record<string, number> = {};
@@ -1031,7 +1140,7 @@ export default function Forecast() {
     return sortItems(forecastTree, sortField, sortDir, manualForecasts);
   }, [forecastTree, sortField, sortDir, manualForecasts]);
 
-  const isLoading = (viewMode === "opportunity" ? territoriesLoading : accountViewLoading) || entriesLoading;
+  const isLoading = (viewMode === "opportunity" ? territoriesLoading : financeSubView === "finance" ? financeModelLoading : accountViewLoading) || entriesLoading;
 
   if (isLoading) {
     return (
@@ -1050,10 +1159,12 @@ export default function Forecast() {
             <p className="text-muted-foreground">
               {viewMode === "opportunity" 
                 ? "Territory view with pipeline breakdown" 
-                : "Account view — Region \u2192 Account \u2192 Opportunity drill-down"}
+                : financeSubView === "finance"
+                ? "Finance model — Large Deals, Flow, Large DSC, Small DSC"
+                : "Account view — Geo \u2192 Area \u2192 Region \u2192 Account drill-down"}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
               <Button
                 variant={viewMode === "opportunity" ? "default" : "ghost"}
@@ -1076,6 +1187,28 @@ export default function Forecast() {
                 Account
               </Button>
             </div>
+            {viewMode === "account" && (
+              <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-finance-sub-view">
+                <Button
+                  variant={financeSubView === "sales" ? "default" : "ghost"}
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs rounded-md"
+                  onClick={() => { setFinanceSubView("sales"); setCollapseKey(k => k + 1); }}
+                  data-testid="button-sales-view"
+                >
+                  Sales View
+                </Button>
+                <Button
+                  variant={financeSubView === "finance" ? "default" : "ghost"}
+                  size="sm"
+                  className="h-7 gap-1.5 text-xs rounded-md"
+                  onClick={() => { setFinanceSubView("finance"); setCollapseKey(k => k + 1); }}
+                  data-testid="button-finance-view"
+                >
+                  Finance Model
+                </Button>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-muted-foreground" />
@@ -1161,42 +1294,123 @@ export default function Forecast() {
         )}
       </div>
 
-      <div className="rounded-md border border-border bg-card shadow-sm overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow className="bg-muted/50 hover:bg-muted/50 text-xs uppercase tracking-wider">
-              <SortableHeader field="name" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[220px] text-left" />
-              <SortableHeader field="ownerName" label="Manager" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-              <SortableHeader field="quota" label="Quota" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-              <SortableHeader field="closedWon" label="Closed Won" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-700" />
-              <SortableHeader field="committed" label="Commit" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-              <SortableHeader field="probable" label="Best Case" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-              <SortableHeader field="upside" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-              <SortableHeader field="totalPipeline" label="Total Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-semibold" />
-              <SortableHeader field="mathForecast" label="Math Forecast" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-bold text-primary" />
-              <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>
-              <SortableHeader field="variance" label="Variance" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {sortedRoots.map((item) => (
-              <ForecastRow 
-                key={item.territoryId} 
-                item={item} 
-                manualForecasts={manualForecasts}
-                onManualForecastChange={handleManualForecastChange}
-                onBlurSave={handleBlurSave}
-                sortField={sortField}
-                sortDir={sortDir}
-                selectedQuarter={activeQuarter}
-                filterParams={filterQueryString}
-                collapseKey={collapseKey}
-                viewMode={viewMode}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      {viewMode === "account" && financeSubView === "finance" ? (
+        <div className="space-y-4">
+          <div className="flex items-center gap-4 p-3 rounded-lg border bg-muted/30">
+            <span className="text-sm font-medium text-muted-foreground">Thresholds:</span>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-muted-foreground">Deals</label>
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-muted-foreground">$</span>
+                <Input
+                  type="number"
+                  value={dealThreshold}
+                  onChange={(e) => setDealThreshold(Number(e.target.value) || 0)}
+                  className="w-28 h-8 text-sm"
+                  data-testid="input-deal-threshold"
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-muted-foreground">DSC</label>
+              <div className="flex items-center gap-1">
+                <span className="text-xs text-muted-foreground">$</span>
+                <Input
+                  type="number"
+                  value={dscThreshold}
+                  onChange={(e) => setDscThreshold(Number(e.target.value) || 0)}
+                  className="w-28 h-8 text-sm"
+                  data-testid="input-dsc-threshold"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {FINANCE_CATEGORIES.map(cat => {
+              const catData = financeModelData?.[cat.key];
+              const tree = catData ? buildFinanceTree(catData.nodes) : [];
+              const Icon = cat.icon;
+              return (
+                <div key={cat.key} className={`rounded-lg border ${cat.borderColor} overflow-hidden`} data-testid={`finance-category-${cat.key}`}>
+                  <div className={`flex items-center justify-between px-4 py-3 ${cat.bgColor}`}>
+                    <div className="flex items-center gap-2">
+                      <Icon className={`h-5 w-5 ${cat.color}`} />
+                      <span className="font-semibold text-sm">{cat.label}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <Badge variant="secondary" className="text-xs">
+                        {catData?.accountCount ?? 0} accounts
+                      </Badge>
+                      <span className={`font-bold text-sm ${cat.color}`}>
+                        {formatCurrency(catData?.totalIarr ?? 0)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="max-h-[400px] overflow-y-auto">
+                    {tree.length === 0 ? (
+                      <div className="text-center py-8 text-sm text-muted-foreground">
+                        No accounts in this category
+                      </div>
+                    ) : (
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-muted/30 text-xs">
+                            <TableHead className="text-left">Name</TableHead>
+                            <TableHead className="text-right w-[120px]">iARR</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {tree.map((node: any) => (
+                            <FinanceCategoryRow key={node.territoryId} node={node} collapseKey={collapseKey} />
+                          ))}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-md border border-border bg-card shadow-sm overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/50 hover:bg-muted/50 text-xs uppercase tracking-wider">
+                <SortableHeader field="name" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[220px] text-left" />
+                <SortableHeader field="ownerName" label="Manager" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="quota" label="Quota" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="closedWon" label="Closed Won" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-700" />
+                <SortableHeader field="committed" label="Commit" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="probable" label="Best Case" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="upside" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="totalPipeline" label="Total Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-semibold" />
+                <SortableHeader field="mathForecast" label="Math Forecast" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-bold text-primary" />
+                <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>
+                <SortableHeader field="variance" label="Variance" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sortedRoots.map((item) => (
+                <ForecastRow 
+                  key={item.territoryId} 
+                  item={item} 
+                  manualForecasts={manualForecasts}
+                  onManualForecastChange={handleManualForecastChange}
+                  onBlurSave={handleBlurSave}
+                  sortField={sortField}
+                  sortDir={sortDir}
+                  selectedQuarter={activeQuarter}
+                  filterParams={filterQueryString}
+                  collapseKey={collapseKey}
+                  viewMode={viewMode}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }

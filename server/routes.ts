@@ -791,6 +791,151 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/forecast/finance-model-view", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const quarterParam = req.query.quarter as string | undefined;
+      const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
+      const dscThreshold = parseFloat(req.query.dscThreshold as string) || 100000;
+      const tenant = await storage.getTenant(tenantId);
+      const fiscalStart = tenant?.fiscalYearStart || "jan";
+      let opps = await storage.getOpportunities(tenantId);
+
+      if (quarterParam) {
+        const range = getFiscalQuarterRange(quarterParam, fiscalStart);
+        if (range) {
+          opps = opps.filter(o => oppInQuarterRange(o, range));
+        }
+      }
+
+      opps = applyOppFilters(opps, req.query as Record<string, any>);
+
+      const getAmount = (o: any) => {
+        if (o.iArr != null && o.iArr !== 0) return o.iArr;
+        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
+        return 0;
+      };
+
+      const accountMap = new Map<string, { name: string; geo: string; area: string; region: string; opps: any[] }>();
+
+      for (const o of opps) {
+        const accountKey = o.ultimateParentIdLong || o.accountIdLong;
+        const accountName = o.ultimateParentName || o.accountName;
+        if (!accountMap.has(accountKey)) {
+          accountMap.set(accountKey, {
+            name: accountName,
+            geo: o.territoryUltimateGeo || "Unassigned",
+            area: o.territoryArea || "Unassigned",
+            region: o.territoryRegion || "Unassigned",
+            opps: [],
+          });
+        }
+        accountMap.get(accountKey)!.opps.push({ ...o, _amount: getAmount(o) });
+      }
+
+      const categories: Record<string, { accounts: Map<string, { name: string; geo: string; area: string; region: string; totalIarr: number; oppCount: number }> }> = {
+        large_deals: { accounts: new Map() },
+        flow_deals: { accounts: new Map() },
+        large_dsc: { accounts: new Map() },
+        small_dsc: { accounts: new Map() },
+      };
+
+      for (const [accountKey, acctData] of accountMap.entries()) {
+        const closedIarr = acctData.opps
+          .filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed")
+          .reduce((s, o) => s + o._amount, 0);
+        const openCommitProbable = acctData.opps
+          .filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit" || o.forecastCategory === "Best Case" || o.forecastCategory === "Probable"))
+          .reduce((s, o) => s + o._amount, 0);
+        const totalIarr = closedIarr + openCommitProbable;
+
+        let category: string;
+        if (totalIarr >= 0) {
+          category = totalIarr >= dealThreshold ? "large_deals" : "flow_deals";
+        } else {
+          category = Math.abs(totalIarr) >= dscThreshold ? "large_dsc" : "small_dsc";
+        }
+
+        categories[category].accounts.set(accountKey, {
+          name: acctData.name,
+          geo: acctData.geo,
+          area: acctData.area,
+          region: acctData.region,
+          totalIarr,
+          oppCount: acctData.opps.length,
+        });
+      }
+
+      const buildHierarchy = (catKey: string, catAccounts: Map<string, any>) => {
+        const geoMap = new Map<string, Map<string, Map<string, Map<string, any>>>>();
+
+        for (const [accountKey, acct] of catAccounts.entries()) {
+          if (!geoMap.has(acct.geo)) geoMap.set(acct.geo, new Map());
+          const gd = geoMap.get(acct.geo)!;
+          if (!gd.has(acct.area)) gd.set(acct.area, new Map());
+          const ad = gd.get(acct.area)!;
+          if (!ad.has(acct.region)) ad.set(acct.region, new Map());
+          ad.get(acct.region)!.set(accountKey, acct);
+        }
+
+        const nodes: any[] = [];
+
+        for (const [geo, geoAreas] of geoMap.entries()) {
+          const geoId = `fm-${catKey}-geo-${geo}`;
+          let geoTotal = 0;
+
+          for (const [area, areaRegions] of geoAreas.entries()) {
+            const areaId = `fm-${catKey}-area-${geo}-${area}`;
+            let areaTotal = 0;
+
+            for (const [region, regionAccounts] of areaRegions.entries()) {
+              const regionId = `fm-${catKey}-region-${geo}-${area}-${region}`;
+              let regionTotal = 0;
+
+              for (const [accountKey, acct] of regionAccounts.entries()) {
+                regionTotal += acct.totalIarr;
+                nodes.push({
+                  territoryId: `fm-${catKey}-account-${accountKey}`,
+                  name: acct.name,
+                  parentTerritoryId: regionId,
+                  accountIdLong: accountKey,
+                  totalIarr: acct.totalIarr,
+                  oppCount: acct.oppCount,
+                });
+              }
+
+              nodes.push({ territoryId: regionId, name: region, parentTerritoryId: areaId, totalIarr: regionTotal });
+              areaTotal += regionTotal;
+            }
+
+            nodes.push({ territoryId: areaId, name: area, parentTerritoryId: geoId, totalIarr: areaTotal });
+            geoTotal += areaTotal;
+          }
+
+          nodes.push({ territoryId: geoId, name: geo, parentTerritoryId: null, totalIarr: geoTotal });
+        }
+
+        return nodes;
+      };
+
+      const result: Record<string, { totalIarr: number; accountCount: number; nodes: any[] }> = {};
+      for (const [catKey, catData] of Object.entries(categories)) {
+        let totalIarr = 0;
+        for (const acct of catData.accounts.values()) totalIarr += acct.totalIarr;
+        result[catKey] = {
+          totalIarr,
+          accountCount: catData.accounts.size,
+          nodes: buildHierarchy(catKey, catData.accounts),
+        };
+      }
+
+      res.json(result);
+    } catch (err) {
+      console.error("Finance model view error:", err);
+      res.status(500).json({ message: "Failed to load finance model view" });
+    }
+  });
+
   app.get("/api/forecast/territories/:territoryId/opportunities", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
