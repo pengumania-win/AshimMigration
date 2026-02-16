@@ -68,6 +68,8 @@ interface AccountEntry {
   totalArr: number;
   pipelineSum: number;
   territory: string;
+  geo: string;
+  area: string;
   csm: string;
   actionPlanId: number | null;
   actionPlan: string;
@@ -95,6 +97,8 @@ type RubySortField = "ultimateParentName" | "totalArr" | "pipelineSum" | "territ
 type RubySortDir = "asc" | "desc";
 
 const RUBY_FILTER_COLUMNS = [
+  { key: "geo", label: "Geo" },
+  { key: "area", label: "Area" },
   { key: "territory", label: "Territory" },
   { key: "status", label: "Status" },
   { key: "csm", label: "CSM" },
@@ -432,16 +436,22 @@ export default function RubyAccounts() {
   const filterOptionValues = useMemo(() => {
     const opts: Record<string, string[]> = {};
     const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : topazAccounts;
+    const geos = new Set<string>();
+    const areas = new Set<string>();
     const territories = new Set<string>();
     const statuses = new Set<string>();
     const csms = new Set<string>();
     const tiers = new Set<string>();
     tabAccounts.forEach(a => {
+      if (a.geo) geos.add(a.geo);
+      if (a.area) areas.add(a.area);
       if (a.territory) territories.add(a.territory);
       if (a.status) statuses.add(STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status);
       if (a.csm) csms.add(a.csm);
       tiers.add(a.tier);
     });
+    opts.geo = Array.from(geos).sort();
+    opts.area = Array.from(areas).sort();
     opts.territory = Array.from(territories).sort();
     opts.status = Array.from(statuses).sort();
     opts.csm = Array.from(csms).sort();
@@ -483,6 +493,12 @@ export default function RubyAccounts() {
   const displayAccounts = useMemo(() => {
     let accounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : topazAccounts;
 
+    if (activeFilters.geo?.length) {
+      accounts = accounts.filter(a => activeFilters.geo.includes(a.geo));
+    }
+    if (activeFilters.area?.length) {
+      accounts = accounts.filter(a => activeFilters.area.includes(a.area));
+    }
     if (activeFilters.territory?.length) {
       accounts = accounts.filter(a => activeFilters.territory.includes(a.territory));
     }

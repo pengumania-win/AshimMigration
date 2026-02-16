@@ -1715,7 +1715,7 @@ export async function registerRoutes(
 
       const planMap = new Map(actionPlans.map(p => [p.ultimateParentIdLong, p]));
 
-      const accountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null }>();
+      const accountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; territoryGeo: string | null; territoryArea: string | null }>();
       for (const opp of filteredOpps) {
         const parentId = opp.ultimateParentIdLong || opp.accountIdLong;
         const amt = (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.bookedArr != null && opp.bookedArr !== 0) ? opp.bookedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
@@ -1731,6 +1731,8 @@ export async function registerRoutes(
             totalArr: amt,
             pipelineSum: pipelineAmt,
             territoryRegion: opp.territoryRegion,
+            territoryGeo: (opp as any).territoryUltimateGeo || null,
+            territoryArea: (opp as any).territoryArea || null,
           });
         }
       }
@@ -1747,6 +1749,8 @@ export async function registerRoutes(
           totalArr: a.totalArr,
           pipelineSum: a.pipelineSum,
           territory: a.territoryRegion || "Unassigned",
+          geo: a.territoryGeo || "Unassigned",
+          area: a.territoryArea || "Unassigned",
           csm: plan?.csmName || "",
           actionPlanId: plan?.id || null,
           actionPlan: plan?.actionPlan || "",
@@ -1778,7 +1782,7 @@ export async function registerRoutes(
         .map(a => mapAccount(a, "topaz"));
 
       const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
-      const largeDealsAccountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; closed: number; commit: number; probable: number; totalForecast: number }>();
+      const largeDealsAccountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; territoryGeo: string | null; territoryArea: string | null; closed: number; commit: number; probable: number; totalForecast: number }>();
       for (const opp of filteredOpps) {
         const parentId = opp.ultimateParentIdLong || opp.accountIdLong;
         const amt = opp.iArr ?? 0;
@@ -1804,6 +1808,8 @@ export async function registerRoutes(
             totalArr: Math.abs(amt),
             pipelineSum: pipelineAmt,
             territoryRegion: opp.territoryRegion,
+            territoryGeo: (opp as any).territoryUltimateGeo || null,
+            territoryArea: (opp as any).territoryArea || null,
             closed: closedAmt,
             commit: commitAmt,
             probable: probableAmt,
@@ -1822,6 +1828,8 @@ export async function registerRoutes(
             totalArr: a.totalForecast,
             pipelineSum: a.pipelineSum,
             territory: a.territoryRegion || "Unassigned",
+            geo: a.territoryGeo || "Unassigned",
+            area: a.territoryArea || "Unassigned",
             csm: plan?.csmName || "",
             actionPlanId: plan?.id || null,
             actionPlan: plan?.actionPlan || "",
