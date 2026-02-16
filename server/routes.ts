@@ -1786,6 +1786,8 @@ export async function registerRoutes(
         bookedArr: o.bookedArr,
         totalAmount: o.totalAmount,
         forecastCategory: o.forecastCategory,
+        territoryUltimateGeo: o.territoryUltimateGeo,
+        territoryArea: o.territoryArea,
         territoryRegion: o.territoryRegion,
         closeDate: o.closeDate,
         riskScore: o.riskScore,
@@ -1824,6 +1826,10 @@ export async function registerRoutes(
       const fromId = parseInt(req.query.from as string);
       const toId = parseInt(req.query.to as string);
       const viewMode = (req.query.view as string) || "opportunities";
+      const filterGeo = req.query.geo as string | undefined;
+      const filterArea = req.query.area as string | undefined;
+      const filterRegion = req.query.region as string | undefined;
+      const filterQuarter = req.query.quarter as string | undefined;
       if (isNaN(fromId) || isNaN(toId)) {
         return res.status(400).json({ message: "from and to snapshot IDs are required" });
       }
@@ -1839,8 +1845,34 @@ export async function registerRoutes(
         return res.status(403).json({ message: "Forbidden" });
       }
 
-      const fromOpps = fromSnap.data as any[];
-      const toOpps = toSnap.data as any[];
+      const tenant = await storage.getTenant(tenantId);
+      const fyStartMonth = MONTH_ABBR_TO_NUM[(tenant?.fiscalYearStart || "jan").toLowerCase()] ?? 0;
+
+      const getQuarterForDate = (dateStr: string | null | undefined): string | null => {
+        if (!dateStr) return null;
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return null;
+        const m = d.getMonth();
+        const y = d.getFullYear();
+        const monthsSinceFYStart = m >= fyStartMonth ? m - fyStartMonth : 12 - fyStartMonth + m;
+        const qNum = Math.floor(monthsSinceFYStart / 3) + 1;
+        const fy = m >= fyStartMonth ? (fyStartMonth === 0 ? y : y + 1) : (fyStartMonth === 0 ? y : y);
+        return `Q${qNum}-FY${fy}`;
+      };
+
+      const filterOpp = (o: any): boolean => {
+        if (filterGeo && (o.territoryUltimateGeo || "") !== filterGeo) return false;
+        if (filterArea && (o.territoryArea || "") !== filterArea) return false;
+        if (filterRegion && (o.territoryRegion || "") !== filterRegion) return false;
+        if (filterQuarter) {
+          const q = getQuarterForDate(o.closeDate);
+          if (q !== filterQuarter) return false;
+        }
+        return true;
+      };
+
+      const fromOpps = (fromSnap.data as any[]).filter(filterOpp);
+      const toOpps = (toSnap.data as any[]).filter(filterOpp);
 
       const getAmt = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
@@ -2054,6 +2086,81 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Bridge error:", err);
       res.status(500).json({ message: "Failed to compute bridge" });
+    }
+  });
+
+  app.get("/api/forecast/bridge/filters", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const fromId = parseInt(req.query.from as string);
+      const toId = parseInt(req.query.to as string);
+      if (isNaN(fromId) || isNaN(toId)) {
+        return res.json({ geos: [], areas: [], regions: [], quarters: [] });
+      }
+      const [fromSnap, toSnap] = await Promise.all([
+        storage.getForecastSnapshot(fromId),
+        storage.getForecastSnapshot(toId),
+      ]);
+      if (!fromSnap || !toSnap || fromSnap.tenantId !== tenantId || toSnap.tenantId !== tenantId) {
+        return res.json({ geos: [], areas: [], regions: [], quarters: [] });
+      }
+      const allOpps = [...(fromSnap.data as any[]), ...(toSnap.data as any[])];
+      const geos = new Set<string>();
+      const areasByGeo = new Map<string, Set<string>>();
+      const regionsByArea = new Map<string, Set<string>>();
+      const quarters = new Set<string>();
+
+      const tenant = await storage.getTenant(tenantId);
+      const fyStart = MONTH_ABBR_TO_NUM[(tenant?.fiscalYearStart || "jan").toLowerCase()] ?? 0;
+
+      for (const o of allOpps) {
+        const geo = o.territoryUltimateGeo || "";
+        const area = o.territoryArea || "";
+        const region = o.territoryRegion || "";
+        if (geo) {
+          geos.add(geo);
+          if (area) {
+            if (!areasByGeo.has(geo)) areasByGeo.set(geo, new Set());
+            areasByGeo.get(geo)!.add(area);
+            if (region) {
+              const key = `${geo}|${area}`;
+              if (!regionsByArea.has(key)) regionsByArea.set(key, new Set());
+              regionsByArea.get(key)!.add(region);
+            }
+          }
+        }
+        if (o.closeDate) {
+          const d = new Date(o.closeDate);
+          if (!isNaN(d.getTime())) {
+            const m = d.getMonth();
+            const y = d.getFullYear();
+            const mSince = m >= fyStart ? m - fyStart : 12 - fyStart + m;
+            const qNum = Math.floor(mSince / 3) + 1;
+            const fy = m >= fyStart ? (fyStart === 0 ? y : y + 1) : (fyStart === 0 ? y : y);
+            quarters.add(`Q${qNum}-FY${fy}`);
+          }
+        }
+      }
+
+      const areasFlat: { geo: string; area: string }[] = [];
+      for (const [geo, areaSet] of areasByGeo) {
+        for (const area of areaSet) areasFlat.push({ geo, area });
+      }
+      const regionsFlat: { geo: string; area: string; region: string }[] = [];
+      for (const [key, regionSet] of regionsByArea) {
+        const [geo, area] = key.split("|");
+        for (const region of regionSet) regionsFlat.push({ geo, area, region });
+      }
+
+      res.json({
+        geos: [...geos].sort(),
+        areas: areasFlat.sort((a, b) => a.geo.localeCompare(b.geo) || a.area.localeCompare(b.area)),
+        regions: regionsFlat.sort((a, b) => a.geo.localeCompare(b.geo) || a.area.localeCompare(b.area) || a.region.localeCompare(b.region)),
+        quarters: [...quarters].sort(),
+      });
+    } catch (err) {
+      console.error("Bridge filters error:", err);
+      res.json({ geos: [], areas: [], regions: [], quarters: [] });
     }
   });
 
