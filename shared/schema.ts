@@ -560,6 +560,27 @@ export const insertOpportunitySplitSchema = createInsertSchema(opportunitySplits
 export const insertOpportunityLineItemSchema = createInsertSchema(opportunityLineItems).omit({ id: true });
 export const insertServicesBudgetSchema = createInsertSchema(servicesBudgets).omit({ id: true });
 
+export const accountArrData = pgTable("account_arr_data", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  sfdcUltimateParentAccountId: text("sfdc_ultimate_parent_account_id"),
+  accountUltimateParentName: text("account_ultimate_parent_name"),
+  accountSfdcId: text("account_sfdc_id"),
+  accountName: text("account_name"),
+  opportunityId: text("opportunity_id"),
+  geo: text("geo"),
+  area: text("area"),
+  region: text("region"),
+  territoryName: text("territory_name"),
+  arrCc: real("arr_cc"),
+  ae: text("ae"),
+  csm: text("csm"),
+  tam: text("tam"),
+  execSponsor: text("exec_sponsor"),
+});
+
+export const insertAccountArrDataSchema = createInsertSchema(accountArrData).omit({ id: true });
+
 // Types
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -611,3 +632,5 @@ export type HistoricalQuarterCurve = typeof historicalQuarterCurve.$inferSelect;
 export type InsertHistoricalQuarterCurve = z.infer<typeof insertHistoricalQuarterCurveSchema>;
 export type OpportunitySnapshot = typeof opportunitySnapshots.$inferSelect;
 export type InsertOpportunitySnapshot = z.infer<typeof insertOpportunitySnapshotSchema>;
+export type AccountArrData = typeof accountArrData.$inferSelect;
+export type InsertAccountArrData = z.infer<typeof insertAccountArrDataSchema>;

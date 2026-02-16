@@ -28,12 +28,13 @@ import {
   type HistoricalCloseData, type InsertHistoricalCloseData,
   type HistoricalQuarterCurve, type InsertHistoricalQuarterCurve,
   type OpportunitySnapshot, type InsertOpportunitySnapshot,
+  type AccountArrData, type InsertAccountArrData,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
   forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
-  historicalCloseData, historicalQuarterCurve, opportunitySnapshots,
+  historicalCloseData, historicalQuarterCurve, opportunitySnapshots, accountArrData,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -133,6 +134,9 @@ export interface IStorage {
   getOpportunitySnapshots(tenantId: number): Promise<OpportunitySnapshot[]>;
   getOpportunitySnapshot(id: number, tenantId: number): Promise<OpportunitySnapshot | undefined>;
   deleteOpportunitySnapshot(id: number, tenantId: number): Promise<void>;
+  getAccountArrData(tenantId: number): Promise<AccountArrData[]>;
+  bulkInsertAccountArrData(records: InsertAccountArrData[]): Promise<number>;
+  deleteAccountArrDataByTenant(tenantId: number): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -954,6 +958,27 @@ export class DatabaseStorage implements IStorage {
     await db.delete(opportunitySnapshots).where(
       and(eq(opportunitySnapshots.id, id), eq(opportunitySnapshots.tenantId, tenantId))
     );
+  }
+
+  async getAccountArrData(tenantId: number): Promise<AccountArrData[]> {
+    return db.select().from(accountArrData).where(eq(accountArrData.tenantId, tenantId));
+  }
+
+  async bulkInsertAccountArrData(records: InsertAccountArrData[]): Promise<number> {
+    if (records.length === 0) return 0;
+    const BATCH = 500;
+    let count = 0;
+    for (let i = 0; i < records.length; i += BATCH) {
+      const batch = records.slice(i, i + BATCH);
+      await db.insert(accountArrData).values(batch);
+      count += batch.length;
+    }
+    return count;
+  }
+
+  async deleteAccountArrDataByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(accountArrData).where(eq(accountArrData.tenantId, tenantId)).returning();
+    return result.length;
   }
 }
 

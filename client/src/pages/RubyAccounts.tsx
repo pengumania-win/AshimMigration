@@ -80,11 +80,15 @@ interface AccountEntry {
   geo: string;
   area: string;
   csm: string;
+  ae?: string;
+  tam?: string;
+  execSponsor?: string;
   actionPlanId: number | null;
   actionPlan: string;
   status: string;
   tier: "ruby" | "emerald" | "topaz" | "large_deals";
   closed?: number;
+  cwp?: number;
   commit?: number;
   probable?: number;
   totalForecast?: number;

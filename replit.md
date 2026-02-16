@@ -43,6 +43,10 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-16: Updated iARR calculation to prioritize reportingQuarterIarr
 - 2026-02-16: Fixed Account Dashboard routing to use query parameters instead of path parameters
 
+- 2026-02-16: Added `accountArrData` table for separate Account ARR uploads (fields: Sfdc_UltimateParentAccountID, AccountUltimateParentName, AccountSfdcID, AccountName, OpportunityID, Geo, Area, Region, TerritoryName, ARR_CC_4Q26, AE, CSM, TAM, Exec Sponsor)
+- 2026-02-16: Added "Account ARR Data" upload option in Admin Center Data Upload tab
+- 2026-02-16: Updated Account Management (/api/ruby/accounts): ARR now sourced from accountArrData table, pipeline from opportunities table, joined by account/parent ID (union of both datasets)
+
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
 - **OpenAI**: Utilized for AI-powered NLP theme summarization in account functional assignments (specifically gpt-5.1).
