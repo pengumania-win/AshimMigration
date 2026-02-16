@@ -1463,7 +1463,11 @@ export default function Forecast() {
                 const clickedCol = selectedFinanceNode.column;
                 const node = selectedFinanceNode.node;
                 const catMeta = FINANCE_CATEGORIES.find(c => c.key === selectedFinanceNode.categoryKey);
-                const accountList = collectFinanceAccounts(node);
+                const allAccounts = collectFinanceAccounts(node);
+                const accountList = allAccounts.filter((a: any) => {
+                  const val = clickedCol === "total" ? (a.totalForecast ?? 0) : (a[clickedCol] ?? 0);
+                  return val !== 0;
+                });
                 const colTotal = accountList.reduce((s: number, a: any) => {
                   if (clickedCol === "total") return s + (a.totalForecast ?? 0);
                   return s + (a[clickedCol] ?? 0);
