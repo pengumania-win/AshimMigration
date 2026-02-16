@@ -269,8 +269,6 @@ export async function registerRoutes(
       const getAmount = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
         if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        if (o.bookedArr != null && o.bookedArr !== 0) return o.bookedArr;
-        if (o.totalAmount != null && o.totalAmount !== 0) return o.totalAmount;
         return 0;
       };
       const closedWon = opps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + getAmount(o), 0);
@@ -422,8 +420,6 @@ export async function registerRoutes(
       const getAmount = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
         if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        if (o.bookedArr != null && o.bookedArr !== 0) return o.bookedArr;
-        if (o.totalAmount != null && o.totalAmount !== 0) return o.totalAmount;
         return 0;
       };
 
@@ -533,8 +529,6 @@ export async function registerRoutes(
       const getAmount = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
         if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        if (o.bookedArr != null && o.bookedArr !== 0) return o.bookedArr;
-        if (o.totalAmount != null && o.totalAmount !== 0) return o.totalAmount;
         return 0;
       };
 
@@ -1058,8 +1052,6 @@ export async function registerRoutes(
       const getAmt = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
         if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
-        if (o.bookedArr != null && o.bookedArr !== 0) return o.bookedArr;
-        if (o.totalAmount != null && o.totalAmount !== 0) return o.totalAmount;
         return 0;
       };
       const calcForecast = (o: any) => {
