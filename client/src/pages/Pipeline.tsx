@@ -76,7 +76,7 @@ export default function Pipeline() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground" data-testid="text-pipeline-title">Pipeline Inspection</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-pipeline-title">Pipeline Inspection</h1>
           <p className="text-muted-foreground">Manage and review all opportunities</p>
         </div>
         <div className="flex items-center gap-2">

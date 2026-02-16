@@ -191,7 +191,7 @@ export default function Dashboard() {
       <div className="flex-1 space-y-6 overflow-y-auto pr-2" style={{ flex: "3" }}>
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground">Executive Overview</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Executive Overview</h1>
           <p className="text-muted-foreground">Q1 2026 Forecast Performance</p>
         </div>
         <div className="flex items-center gap-2">

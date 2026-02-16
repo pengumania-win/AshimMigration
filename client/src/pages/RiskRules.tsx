@@ -28,7 +28,7 @@ export default function RiskRules() {
           </Button>
         </Link>
         <div>
-          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground">Risk Rules</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Risk Rules</h1>
           <p className="text-muted-foreground">Configure AI scoring logic</p>
         </div>
       </div>

@@ -93,7 +93,7 @@ export default function DealDetail() {
             {deal.accountName}
             <span className="text-xs">({deal.accountIdLong})</span>
           </div>
-          <h1 className="text-2xl font-bold font-heading tracking-tight" data-testid="text-deal-name">{deal.name}</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-deal-name">{deal.name}</h1>
           <span className="text-xs font-mono text-muted-foreground" data-testid="text-deal-oppid">{deal.opportunityId}</span>
         </div>
         <div className="flex items-center gap-2">

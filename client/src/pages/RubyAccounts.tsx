@@ -578,7 +578,7 @@ export default function RubyAccounts() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground flex items-center gap-2" data-testid="text-ruby-title">
+          <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2" data-testid="text-ruby-title">
             <Gem className="h-8 w-8 text-rose-500" />
             Ruby, Emerald & Topaz Accounts
           </h1>

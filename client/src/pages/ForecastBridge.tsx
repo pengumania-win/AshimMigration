@@ -278,7 +278,7 @@ export default function ForecastBridge() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight font-['Outfit']" data-testid="text-bridge-title">
+          <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-bridge-title">
             Forecast Bridge
           </h1>
           <p className="text-muted-foreground text-sm mt-1">

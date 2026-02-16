@@ -50,7 +50,7 @@ export default function Onboarding() {
                <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
              </svg>
           </div>
-          <h2 className="text-2xl font-bold font-heading">Welcome to RevPulse</h2>
+          <h2 className="text-2xl font-extrabold">Welcome to RevPulse</h2>
           <p className="text-muted-foreground mt-2">Let's get your revenue engine running.</p>
         </div>
 
@@ -170,11 +170,11 @@ export default function Onboarding() {
               <CardContent>
                  <div className="grid grid-cols-2 gap-4 mb-2">
                     <div className="bg-muted/30 p-4 rounded-lg text-center">
-                       <div className="text-2xl font-bold font-heading">12</div>
+                       <div className="text-2xl font-extrabold">12</div>
                        <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Risks Found</div>
                     </div>
                     <div className="bg-muted/30 p-4 rounded-lg text-center">
-                       <div className="text-2xl font-bold font-heading">94%</div>
+                       <div className="text-2xl font-extrabold">94%</div>
                        <div className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Data Health</div>
                     </div>
                  </div>

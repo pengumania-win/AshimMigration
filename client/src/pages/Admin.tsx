@@ -155,7 +155,7 @@ export default function Admin() {
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground" data-testid="text-admin-title">Admin Settings</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-admin-title">Admin Settings</h1>
           <p className="text-muted-foreground">Manage permissions, personas, data, and integrations</p>
         </div>
       </div>

@@ -65,7 +65,7 @@ export default function Quotas() {
           </Button>
         </Link>
         <div className="flex-1">
-          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground">Quota Management</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Quota Management</h1>
           <p className="text-muted-foreground">Set targets for FY 2026</p>
         </div>
         <div className="flex items-center gap-2">

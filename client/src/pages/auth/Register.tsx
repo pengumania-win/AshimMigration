@@ -61,14 +61,12 @@ export default function Register() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/20 p-4 relative">
-       {/* Background decoration */}
+    <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
       <div className="absolute inset-0 overflow-hidden z-0">
-        <div className="absolute -bottom-[20%] -right-[10%] w-[50%] h-[50%] rounded-full bg-primary/5 blur-3xl" />
-        <div className="absolute top-[20%] left-[10%] w-[30%] h-[30%] rounded-full bg-indigo-500/5 blur-3xl" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-accent via-transparent to-transparent opacity-40"></div>
       </div>
 
-      <Card className="w-full max-w-md relative z-10 border-border/50 shadow-xl">
+      <Card className="w-full max-w-md relative z-10 border-border/60 shadow-lg">
         <div className="absolute top-4 left-4">
           <Link href="/">
             <Button variant="ghost" size="icon" className="h-8 w-8">
@@ -78,12 +76,12 @@ export default function Register() {
         </div>
 
         <CardHeader className="space-y-1 text-center pt-12">
-          <div className="mx-auto size-12 rounded-xl bg-primary flex items-center justify-center text-primary-foreground mb-4 shadow-lg shadow-primary/20">
-             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <div className="mx-auto size-10 rounded-xl bg-foreground flex items-center justify-center text-background mb-4">
+             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
              </svg>
           </div>
-          <CardTitle className="text-2xl font-heading font-bold">Create an account</CardTitle>
+          <CardTitle className="text-2xl font-extrabold">Create an account</CardTitle>
           <CardDescription>
             Enter your details below to create your account
           </CardDescription>
@@ -165,7 +163,7 @@ export default function Register() {
                   </FormItem>
                 )}
               />
-              <Button type="submit" className="w-full h-11 text-base shadow-lg shadow-primary/10" disabled={isSubmitting}>
+              <Button type="submit" className="w-full h-11 text-sm font-semibold rounded-lg" disabled={isSubmitting}>
                 {isSubmitting ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
