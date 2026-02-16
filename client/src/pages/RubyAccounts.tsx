@@ -332,7 +332,7 @@ export default function RubyAccounts() {
   const [editValues, setEditValues] = useState<Record<string, { csm: string; actionPlan: string; status: string }>>({});
   const [savingRow, setSavingRow] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz">("ruby");
-  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("all");
   const [sortField, setSortField] = useState<RubySortField>("totalArr");
   const [sortDir, setSortDir] = useState<RubySortDir>("desc");
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadRubyVisibleFilters);
@@ -344,16 +344,9 @@ export default function RubyAccounts() {
 
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
-  const defaultQuarter = useMemo(() => quarters.find(q => q.isCurrent)?.value || quarters[0]?.value || "", [quarters]);
 
-  useEffect(() => {
-    if (defaultQuarter && !selectedQuarter) {
-      setSelectedQuarter(defaultQuarter);
-    }
-  }, [defaultQuarter, selectedQuarter]);
-
-  const activeQuarter = selectedQuarter || defaultQuarter;
-  const selectedQ = quarters.find(q => q.value === activeQuarter);
+  const activeQuarter = selectedQuarter || "all";
+  const selectedQ = activeQuarter !== "all" ? quarters.find(q => q.value === activeQuarter) : null;
 
   const queryKey = selectedQ
     ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end }]
@@ -552,6 +545,7 @@ export default function RubyAccounts() {
               <SelectValue placeholder="Select quarter" />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="all">All Quarters</SelectItem>
               {quarters.map(q => (
                 <SelectItem key={q.value} value={q.value}>
                   <span className="flex items-center gap-2">
