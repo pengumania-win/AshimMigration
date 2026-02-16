@@ -354,30 +354,20 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
     queryKey: [queryUrl],
   });
 
-  const isClosedStage = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
-  const isClosedWonStage = (o: any) => o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending";
-
   const getOppSortVal = useCallback((o: any, field: SortField): any => {
+    const cat = o.forecastCategory;
     switch (field) {
       case "name": return (o.name || "").toLowerCase();
       case "ownerName": return (o.ownerName || "").toLowerCase();
-      case "quota": return o.forecastCategory || "";
-      case "closedWonBooked": return (o.stage === "Closed Won Booked" || (!isClosedWonStage(o) && o.forecastCategory === "Closed")) ? o.amount : 0;
-      case "cwp": return o.stage === "Closed Won Pending" ? o.amount : 0;
-      case "committed": return !isClosedStage(o) && o.forecastCategory === "Commit" ? o.amount : 0;
-      case "probable": return !isClosedStage(o) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") ? o.amount : 0;
-      case "upside": return !isClosedStage(o) && (o.forecastCategory === "Upside" || o.forecastCategory === "Pipeline") ? o.amount : 0;
-      case "discovery": return !isClosedStage(o) && o.forecastCategory === "Discovery" ? o.amount : 0;
-      case "totalPipeline": {
-        if (isClosedStage(o)) return 0;
-        const cat = o.forecastCategory;
-        return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Upside" || cat === "Pipeline" || cat === "Discovery") ? o.amount : 0;
-      }
-      case "mathForecast": {
-        if (isClosedStage(o)) return o.amount;
-        const cat = o.forecastCategory;
-        return (cat === "Commit" || cat === "Best Case" || cat === "Probable") ? o.amount : 0;
-      }
+      case "quota": return cat || "";
+      case "closedWonBooked": return (cat === "Closed" && o.stage !== "Closed Won Pending") || (o.stage === "Closed Won Booked" && !cat) ? o.amount : 0;
+      case "cwp": return cat === "Closed" && o.stage === "Closed Won Pending" ? o.amount : 0;
+      case "committed": return cat === "Commit" ? o.amount : 0;
+      case "probable": return (cat === "Best Case" || cat === "Probable") ? o.amount : 0;
+      case "upside": return (cat === "Upside" || cat === "Pipeline") ? o.amount : 0;
+      case "discovery": return cat === "Discovery" ? o.amount : 0;
+      case "totalPipeline": return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Upside" || cat === "Pipeline" || cat === "Discovery") ? o.amount : 0;
+      case "mathForecast": return (cat === "Closed" || cat === "Commit" || cat === "Best Case" || cat === "Probable" || (!cat && (o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending"))) ? o.amount : 0;
       case "variance": return o.amount ?? 0;
       default: return o.amount ?? 0;
     }
@@ -421,13 +411,14 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
   return (
     <>
       {sorted.map((opp) => {
-        const cwbAmt = (opp.stage === "Closed Won Booked" || (!isClosedWonStage(opp) && opp.forecastCategory === "Closed")) ? opp.amount : 0;
-        const cwpAmt = opp.stage === "Closed Won Pending" ? opp.amount : 0;
+        const cat = opp.forecastCategory;
+        const cwbAmt = (cat === "Closed" && opp.stage !== "Closed Won Pending") || (opp.stage === "Closed Won Booked" && !cat) ? opp.amount : 0;
+        const cwpAmt = cat === "Closed" && opp.stage === "Closed Won Pending" ? opp.amount : 0;
         const closedWon = cwbAmt + cwpAmt;
-        const commit = !isClosedStage(opp) && opp.forecastCategory === "Commit" ? opp.amount : 0;
-        const probable = !isClosedStage(opp) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable") ? opp.amount : 0;
-        const upsideAmt = !isClosedStage(opp) && (opp.forecastCategory === "Upside" || opp.forecastCategory === "Pipeline") ? opp.amount : 0;
-        const discoveryAmt = !isClosedStage(opp) && opp.forecastCategory === "Discovery" ? opp.amount : 0;
+        const commit = cat === "Commit" ? opp.amount : 0;
+        const probable = (cat === "Best Case" || cat === "Probable") ? opp.amount : 0;
+        const upsideAmt = (cat === "Upside" || cat === "Pipeline") ? opp.amount : 0;
+        const discoveryAmt = cat === "Discovery" ? opp.amount : 0;
         const totalPipeline = commit + probable + upsideAmt + discoveryAmt;
         const mathForecast = closedWon + commit + probable;
 
@@ -500,30 +491,20 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
     queryKey: [queryUrl],
   });
 
-  const isClosedStage2 = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
-  const isClosedWonStage2 = (o: any) => o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending";
-
-  const getOppSortVal = useCallback((o: any, field: SortField): any => {
+  const getOppSortVal2 = useCallback((o: any, field: SortField): any => {
+    const cat = o.forecastCategory;
     switch (field) {
       case "name": return (o.name || "").toLowerCase();
       case "ownerName": return (o.ownerName || "").toLowerCase();
-      case "quota": return o.forecastCategory || "";
-      case "closedWonBooked": return (o.stage === "Closed Won Booked" || (!isClosedWonStage2(o) && o.forecastCategory === "Closed")) ? o.amount : 0;
-      case "cwp": return o.stage === "Closed Won Pending" ? o.amount : 0;
-      case "committed": return !isClosedStage2(o) && o.forecastCategory === "Commit" ? o.amount : 0;
-      case "probable": return !isClosedStage2(o) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") ? o.amount : 0;
-      case "upside": return !isClosedStage2(o) && (o.forecastCategory === "Upside" || o.forecastCategory === "Pipeline") ? o.amount : 0;
-      case "discovery": return !isClosedStage2(o) && o.forecastCategory === "Discovery" ? o.amount : 0;
-      case "totalPipeline": {
-        if (isClosedStage2(o)) return 0;
-        const cat = o.forecastCategory;
-        return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Upside" || cat === "Pipeline" || cat === "Discovery") ? o.amount : 0;
-      }
-      case "mathForecast": {
-        if (isClosedStage2(o)) return o.amount;
-        const cat = o.forecastCategory;
-        return (cat === "Commit" || cat === "Best Case" || cat === "Probable") ? o.amount : 0;
-      }
+      case "quota": return cat || "";
+      case "closedWonBooked": return (cat === "Closed" && o.stage !== "Closed Won Pending") || (o.stage === "Closed Won Booked" && !cat) ? o.amount : 0;
+      case "cwp": return cat === "Closed" && o.stage === "Closed Won Pending" ? o.amount : 0;
+      case "committed": return cat === "Commit" ? o.amount : 0;
+      case "probable": return (cat === "Best Case" || cat === "Probable") ? o.amount : 0;
+      case "upside": return (cat === "Upside" || cat === "Pipeline") ? o.amount : 0;
+      case "discovery": return cat === "Discovery" ? o.amount : 0;
+      case "totalPipeline": return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Upside" || cat === "Pipeline" || cat === "Discovery") ? o.amount : 0;
+      case "mathForecast": return (cat === "Closed" || cat === "Commit" || cat === "Best Case" || cat === "Probable" || (!cat && (o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending"))) ? o.amount : 0;
       case "variance": return o.amount ?? 0;
       default: return o.amount ?? 0;
     }
@@ -531,13 +512,13 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
 
   const sorted = useMemo(() => {
     return [...opportunities].sort((a, b) => {
-      const aVal = getOppSortVal(a, sortField);
-      const bVal = getOppSortVal(b, sortField);
+      const aVal = getOppSortVal2(a, sortField);
+      const bVal = getOppSortVal2(b, sortField);
       if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
       if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
       return 0;
     });
-  }, [opportunities, sortField, sortDir, getOppSortVal]);
+  }, [opportunities, sortField, sortDir, getOppSortVal2]);
 
   if (isLoading) {
     return (
@@ -567,13 +548,14 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
   return (
     <>
       {sorted.map((opp) => {
-        const cwbAmt = (opp.stage === "Closed Won Booked" || (!isClosedWonStage2(opp) && opp.forecastCategory === "Closed")) ? opp.amount : 0;
-        const cwpAmt = opp.stage === "Closed Won Pending" ? opp.amount : 0;
+        const cat = opp.forecastCategory;
+        const cwbAmt = (cat === "Closed" && opp.stage !== "Closed Won Pending") || (opp.stage === "Closed Won Booked" && !cat) ? opp.amount : 0;
+        const cwpAmt = cat === "Closed" && opp.stage === "Closed Won Pending" ? opp.amount : 0;
         const closedWon = cwbAmt + cwpAmt;
-        const commit = !isClosedStage2(opp) && opp.forecastCategory === "Commit" ? opp.amount : 0;
-        const probable = !isClosedStage2(opp) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable") ? opp.amount : 0;
-        const upsideAmt = !isClosedStage2(opp) && (opp.forecastCategory === "Upside" || opp.forecastCategory === "Pipeline") ? opp.amount : 0;
-        const discoveryAmt = !isClosedStage2(opp) && opp.forecastCategory === "Discovery" ? opp.amount : 0;
+        const commit = cat === "Commit" ? opp.amount : 0;
+        const probable = (cat === "Best Case" || cat === "Probable") ? opp.amount : 0;
+        const upsideAmt = (cat === "Upside" || cat === "Pipeline") ? opp.amount : 0;
+        const discoveryAmt = cat === "Discovery" ? opp.amount : 0;
         const totalPipeline = commit + probable + upsideAmt + discoveryAmt;
         const mathForecast = closedWon + commit + probable;
 
@@ -680,6 +662,13 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
     return item.children.reduce((sum: number, child: any) => sum + collectChildCalls(child, manualForecasts), 0);
   }, [item.children, hasChildren, manualForecasts]);
 
+  const directChildrenCallTotal = useMemo(() => {
+    if (!hasChildren) return 0;
+    return item.children.reduce((sum: number, child: any) => {
+      return sum + (manualForecasts[child.territoryId] ?? child.mathForecast);
+    }, 0);
+  }, [item.children, hasChildren, manualForecasts]);
+
   const sortedChildren = useMemo(() => {
     if (!hasChildren) return [];
     return sortItems(item.children, sortField, sortDir, manualForecasts);
@@ -759,25 +748,32 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
         </TableCell>
 
         <TableCell className="text-right p-2" onClick={(e) => e.stopPropagation()}>
-          {isEditingCall ? (
-            <Input 
-              className="h-8 w-32 ml-auto text-right font-medium"
-              data-testid={`input-forecast-${item.territoryId}`}
-              value={editCallValue}
-              onChange={(e) => setEditCallValue(e.target.value)}
-              onBlur={handleFinishEdit}
-              onKeyDown={(e) => { if (e.key === "Enter") handleFinishEdit(); }}
-              autoFocus
-            />
-          ) : (
-            <div
-              className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 rounded-md border border-transparent hover:border-border cursor-text tabular-nums"
-              data-testid={`input-forecast-${item.territoryId}`}
-              onClick={handleStartEdit}
-            >
-              {formatCallValue(manualValue)}
-            </div>
-          )}
+          <div className="flex flex-col items-end">
+            {isEditingCall ? (
+              <Input 
+                className="h-8 w-32 ml-auto text-right font-medium"
+                data-testid={`input-forecast-${item.territoryId}`}
+                value={editCallValue}
+                onChange={(e) => setEditCallValue(e.target.value)}
+                onBlur={handleFinishEdit}
+                onKeyDown={(e) => { if (e.key === "Enter") handleFinishEdit(); }}
+                autoFocus
+              />
+            ) : (
+              <div
+                className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 rounded-md border border-transparent hover:border-border cursor-text tabular-nums"
+                data-testid={`input-forecast-${item.territoryId}`}
+                onClick={handleStartEdit}
+              >
+                {formatCallValue(manualValue)}
+              </div>
+            )}
+            {hasChildren && (
+              <div className="text-[10px] text-muted-foreground tabular-nums pr-3 mt-0.5" data-testid={`text-child-calls-${item.territoryId}`}>
+                {formatCallValue(directChildrenCallTotal)}
+              </div>
+            )}
+          </div>
         </TableCell>
 
         <TableCell className="text-right font-bold text-primary" data-testid={`text-forecast-${item.territoryId}`}>
