@@ -1021,11 +1021,64 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
   });
 
   const parseCSV = (text: string): Record<string, string>[] => {
-    const lines = text.trim().split("\n");
+    const parseCSVRow = (line: string): string[] => {
+      const fields: string[] = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (inQuotes) {
+          if (ch === '"') {
+            if (i + 1 < line.length && line[i + 1] === '"') {
+              current += '"';
+              i++;
+            } else {
+              inQuotes = false;
+            }
+          } else {
+            current += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ',') {
+            fields.push(current.trim());
+            current = "";
+          } else {
+            current += ch;
+          }
+        }
+      }
+      fields.push(current.trim());
+      return fields;
+    };
+
+    const splitCSVLines = (raw: string): string[] => {
+      const rows: string[] = [];
+      let current = "";
+      let inQuotes = false;
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (ch === '"') {
+          inQuotes = !inQuotes;
+          current += ch;
+        } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+          if (ch === '\r' && i + 1 < raw.length && raw[i + 1] === '\n') i++;
+          if (current.trim()) rows.push(current);
+          current = "";
+        } else {
+          current += ch;
+        }
+      }
+      if (current.trim()) rows.push(current);
+      return rows;
+    };
+
+    const lines = splitCSVLines(text.trim());
     if (lines.length < 2) throw new Error("CSV must have a header row and at least one data row");
-    const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
-    return lines.slice(1).filter(l => l.trim()).map(line => {
-      const values = line.split(",").map(v => v.trim().replace(/^"|"$/g, ""));
+    const headers = parseCSVRow(lines[0]);
+    return lines.slice(1).map(line => {
+      const values = parseCSVRow(line);
       const row: Record<string, string> = {};
       headers.forEach((h, i) => { row[h] = values[i] || ""; });
       return row;
