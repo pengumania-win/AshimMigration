@@ -11,7 +11,7 @@ import OpenAI from "openai";
 const scryptAsync = promisify(scrypt);
 
 const isClosedWon = (stage: string) => stage === "Closed Won Booked" || stage === "Closed Won Pending";
-const isChurn = (stage: string) => stage === "Closed Lost" || stage === "Closed Merged";
+const isChurn = (stage: string) => stage === "Closed Lost" || stage === "Closed Merged" || stage === "Closed Ripped" || stage === "Closed" || stage === "Declined";
 const isClosed = (stage: string) => isClosedWon(stage) || isChurn(stage);
 const isOpen = (stage: string) => !isClosed(stage);
 
@@ -2099,6 +2099,7 @@ export async function registerRoutes(
       }
 
       const getAmt = (o: any) => {
+        if (o.reportingQuarterIarr != null && o.reportingQuarterIarr !== 0) return o.reportingQuarterIarr;
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
         if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
         return 0;
@@ -2413,8 +2414,8 @@ export async function registerRoutes(
       for (const opp of filteredOpps) {
         const parentId = groupBy === "account" ? (opp.accountIdLong || opp.ultimateParentIdLong) : (opp.ultimateParentIdLong || opp.accountIdLong);
         const parentName = groupBy === "account" ? (opp.accountName || opp.ultimateParentName) : (opp.ultimateParentName || opp.accountName);
-        const amt = (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.bookedArr != null && opp.bookedArr !== 0) ? opp.bookedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
-        const pipelineAmt = isOpen(opp.stage) ? (opp.iArr ?? 0) : 0;
+        const amt = (opp.reportingQuarterIarr != null && opp.reportingQuarterIarr !== 0) ? opp.reportingQuarterIarr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
+        const pipelineAmt = isOpen(opp.stage) ? ((opp.reportingQuarterIarr != null && opp.reportingQuarterIarr !== 0) ? opp.reportingQuarterIarr : (opp.iArr ?? 0)) : 0;
         const existing = accountMap.get(parentId);
         if (existing) {
           existing.totalArr += amt;
@@ -2491,15 +2492,15 @@ export async function registerRoutes(
       for (const opp of filteredOpps) {
         const parentId = groupBy === "account" ? (opp.accountIdLong || opp.ultimateParentIdLong) : (opp.ultimateParentIdLong || opp.accountIdLong);
         const parentName = groupBy === "account" ? (opp.accountName || opp.ultimateParentName) : (opp.ultimateParentName || opp.accountName);
-        const amt = opp.iArr ?? 0;
+        const amt = (opp.reportingQuarterIarr != null && opp.reportingQuarterIarr !== 0) ? opp.reportingQuarterIarr : (opp.iArr ?? 0);
         const existing = largeDealsAccountMap.get(parentId);
-        const isClosed = isClosedWon(opp.stage) || opp.forecastCategory === "Closed";
-        const isCommit = isOpen(opp.stage) && opp.forecastCategory === "Commit";
-        const isProbable = isOpen(opp.stage) && opp.forecastCategory === "Probable";
-        const closedAmt = isClosed ? amt : 0;
-        const commitAmt = isCommit ? amt : 0;
-        const probableAmt = isProbable ? amt : 0;
-        const pipelineAmt = isOpen(opp.stage) ? (opp.iArr ?? 0) : 0;
+        const oppIsClosed = isClosedWon(opp.stage) || opp.forecastCategory === "Closed";
+        const oppIsCommit = isOpen(opp.stage) && opp.forecastCategory === "Commit";
+        const oppIsProbable = isOpen(opp.stage) && opp.forecastCategory === "Probable";
+        const closedAmt = oppIsClosed ? amt : 0;
+        const commitAmt = oppIsCommit ? amt : 0;
+        const probableAmt = oppIsProbable ? amt : 0;
+        const pipelineAmt = isOpen(opp.stage) ? amt : 0;
         if (existing) {
           existing.totalArr += Math.abs(amt);
           existing.pipelineSum += pipelineAmt;
@@ -3017,17 +3018,18 @@ export async function registerRoutes(
       const closedWonOpps = opps.filter(o => isClosedWon(o.stage));
       const churnOpps = opps.filter(o => isChurn(o.stage));
 
-      const totalPipeline = openOpps.reduce((s, o) => s + (o.iArr ?? 0), 0);
-      const totalClosedWon = closedWonOpps.reduce((s, o) => s + (o.iArr ?? 0), 0);
-      const totalChurn = churnOpps.reduce((s, o) => s + (o.iArr ?? 0), 0);
-      const committed = openOpps.filter(o => o.forecastCategory === "Committed").reduce((s, o) => s + (o.iArr ?? 0), 0);
-      const probable = openOpps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + (o.iArr ?? 0), 0);
-      const upside = openOpps.filter(o => o.forecastCategory === "Upside").reduce((s, o) => s + (o.iArr ?? 0), 0);
+      const getOppAmt = (o: any) => (o.reportingQuarterIarr != null && o.reportingQuarterIarr !== 0) ? o.reportingQuarterIarr : (o.iArr ?? 0);
+      const totalPipeline = openOpps.reduce((s, o) => s + getOppAmt(o), 0);
+      const totalClosedWon = closedWonOpps.reduce((s, o) => s + getOppAmt(o), 0);
+      const totalChurn = churnOpps.reduce((s, o) => s + getOppAmt(o), 0);
+      const committed = openOpps.filter(o => o.forecastCategory === "Committed" || o.forecastCategory === "Commit").reduce((s, o) => s + getOppAmt(o), 0);
+      const probable = openOpps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getOppAmt(o), 0);
+      const upside = openOpps.filter(o => o.forecastCategory === "Upside").reduce((s, o) => s + getOppAmt(o), 0);
 
       const geoBreakdown: Record<string, number> = {};
       openOpps.forEach(o => {
         const geo = o.territoryUltimateGeo || "Unassigned";
-        geoBreakdown[geo] = (geoBreakdown[geo] || 0) + (o.iArr ?? 0);
+        geoBreakdown[geo] = (geoBreakdown[geo] || 0) + getOppAmt(o);
       });
 
       const stageBreakdown: Record<string, number> = {};
@@ -3035,8 +3037,8 @@ export async function registerRoutes(
         stageBreakdown[o.stage] = (stageBreakdown[o.stage] || 0) + 1;
       });
 
-      const topDeals = [...openOpps].sort((a, b) => (b.iArr ?? 0) - (a.iArr ?? 0)).slice(0, 20);
-      const topDealsText = topDeals.map(d => `- ${d.name} (${d.accountName}): $${(d.iArr ?? 0).toLocaleString()} | ${d.forecastCategory} | ${d.stage} | ${d.territoryUltimateGeo || 'N/A'} > ${d.territoryArea || 'N/A'} > ${d.territoryRegion || 'N/A'}`).join("\n");
+      const topDeals = [...openOpps].sort((a, b) => getOppAmt(b) - getOppAmt(a)).slice(0, 20);
+      const topDealsText = topDeals.map(d => `- ${d.name} (${d.accountName}): $${getOppAmt(d).toLocaleString()} | ${d.forecastCategory} | ${d.stage} | ${d.territoryUltimateGeo || 'N/A'} > ${d.territoryArea || 'N/A'} > ${d.territoryRegion || 'N/A'}`).join("\n");
 
       const dataContext = `
 REVENUE DATA SUMMARY (Segment Reporting Quarter iARR converted):
@@ -3467,7 +3469,7 @@ Guidelines:
 
       const oppDetails: any[] = [];
       for (const o of opps) {
-        const iArr = o.iArr ?? 0;
+        const iArr = (o.reportingQuarterIarr != null && o.reportingQuarterIarr !== 0) ? o.reportingQuarterIarr : (o.iArr ?? 0);
         const tag = (o.forecastCategory || "pipeline").toLowerCase();
 
         if (tag === "closed" || tag === "closed won") {
