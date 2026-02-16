@@ -12,6 +12,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { 
   ChevronRight, 
   ChevronDown, 
@@ -23,7 +30,8 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowUpDown,
-  FileText
+  FileText,
+  Calendar
 } from "lucide-react";
 
 const formatCurrency = (val: number) => {
@@ -33,6 +41,46 @@ const formatCurrency = (val: number) => {
     maximumFractionDigits: 0 
   }).format(val);
 };
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_ABBR_TO_NUM: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { value: string; label: string; isCurrent: boolean }[] {
+  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+
+  const currentFY = currentMonth >= fyStartMonth
+    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
+    : (fyStartMonth === 0 ? currentYear : currentYear);
+  const monthsSinceFYStart = currentMonth >= fyStartMonth
+    ? currentMonth - fyStartMonth
+    : 12 - fyStartMonth + currentMonth;
+  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
+
+  const quarters: { value: string; label: string; isCurrent: boolean }[] = [];
+  const startOffset = -2;
+  for (let i = startOffset; i < startOffset + count; i++) {
+    const qIndex = currentQ - 1 + i;
+    let qNum = ((qIndex % 4) + 4) % 4 + 1;
+    let fyYear = currentFY + Math.floor(qIndex / 4);
+
+    const qStartMonth = fyStartMonth + (qNum - 1) * 3;
+    const m1 = qStartMonth % 12;
+    const m2 = (qStartMonth + 1) % 12;
+    const m3 = (qStartMonth + 2) % 12;
+
+    const value = `Q${qNum}-FY${fyYear}`;
+    const label = `Q${qNum} FY${fyYear} (${MONTH_NAMES[m1]}-${MONTH_NAMES[m3]})`;
+    const isCurrent = i === 0;
+    quarters.push({ value, label, isCurrent });
+  }
+  return quarters;
+}
 
 type SortField = "name" | "ownerName" | "quota" | "closedWon" | "committed" | "probable" | "upside" | "totalPipeline" | "mathForecast" | "variance";
 type SortDir = "asc" | "desc";
@@ -89,11 +137,15 @@ interface OpportunityRowsProps {
   level: number;
   sortField: SortField;
   sortDir: SortDir;
+  selectedQuarter?: string;
 }
 
-const OpportunityRows = ({ territoryId, level, sortField, sortDir }: OpportunityRowsProps) => {
+const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuarter }: OpportunityRowsProps) => {
+  const queryUrl = selectedQuarter 
+    ? `/api/forecast/territories/${territoryId}/opportunities?quarter=${encodeURIComponent(selectedQuarter)}`
+    : `/api/forecast/territories/${territoryId}/opportunities`;
   const { data: opportunities = [], isLoading } = useQuery<any[]>({
-    queryKey: [`/api/forecast/territories/${territoryId}/opportunities`],
+    queryKey: [queryUrl],
   });
 
   const isClosed = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
@@ -234,9 +286,10 @@ interface ForecastRowProps {
   onBlurSave: (id: string) => void;
   sortField: SortField;
   sortDir: SortDir;
+  selectedQuarter?: string;
 }
 
-const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir }: ForecastRowProps) => {
+const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir, selectedQuarter }: ForecastRowProps) => {
   const [isOpen, setIsOpen] = useState(level < 1);
   const [showOpps, setShowOpps] = useState(false);
   const hasChildren = item.children && item.children.length > 0;
@@ -359,6 +412,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           onBlurSave={onBlurSave}
           sortField={sortField}
           sortDir={sortDir}
+          selectedQuarter={selectedQuarter}
         />
       ))}
 
@@ -368,6 +422,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           level={level} 
           sortField={sortField}
           sortDir={sortDir}
+          selectedQuarter={selectedQuarter}
         />
       )}
     </>
@@ -406,12 +461,37 @@ const SortableHeader = ({ field, label, currentSort, currentDir, onSort, classNa
 export default function Forecast() {
   const queryClient = useQueryClient();
 
+  const { data: tenant } = useQuery<any>({
+    queryKey: ["/api/tenant"],
+  });
+
+  const fiscalYearStart = tenant?.fiscalYearStart || "jan";
+
+  const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
+  const defaultQuarter = useMemo(() => quarters.find(q => q.isCurrent)?.value || quarters[0]?.value || "", [quarters]);
+
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+
+  useEffect(() => {
+    if (defaultQuarter && !selectedQuarter) {
+      setSelectedQuarter(defaultQuarter);
+    }
+  }, [defaultQuarter, selectedQuarter]);
+
+  const activeQuarter = selectedQuarter || defaultQuarter;
+
+  const territoriesUrl = activeQuarter 
+    ? `/api/forecast/territories?quarter=${encodeURIComponent(activeQuarter)}`
+    : "/api/forecast/territories";
+
   const { data: flatTerritories = [], isLoading: territoriesLoading } = useQuery<any[]>({
-    queryKey: ["/api/forecast/territories"],
+    queryKey: [territoriesUrl],
+    enabled: !!activeQuarter,
   });
 
   const { data: forecastEntriesData = [], isLoading: entriesLoading } = useQuery<any[]>({
-    queryKey: ["/api/forecast/entries"],
+    queryKey: [`/api/forecast/entries?quarter=${encodeURIComponent(activeQuarter)}`],
+    enabled: !!activeQuarter,
   });
 
   const [sortField, setSortField] = useState<SortField>("closedWon");
@@ -447,8 +527,8 @@ export default function Forecast() {
 
   const saveForecast = useMutation({
     mutationFn: (data: { territoryId: string; manualForecast: number }) =>
-      apiRequest("POST", "/api/forecast/entries", { ...data, quarter: "Q1-2026" }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/forecast/entries"] }),
+      apiRequest("POST", "/api/forecast/entries", { ...data, quarter: activeQuarter }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: [`/api/forecast/entries?quarter=${encodeURIComponent(activeQuarter)}`] }),
   });
 
   const handleManualForecastChange = (id: string, value: number) => {
@@ -495,9 +575,29 @@ export default function Forecast() {
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground" data-testid="text-forecast-title">Forecast Rollup</h1>
-          <p className="text-muted-foreground">Territory view with pipeline breakdown &middot; Click any row to drill down to opportunities</p>
+        <div className="flex items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground" data-testid="text-forecast-title">Forecast Rollup</h1>
+            <p className="text-muted-foreground">Territory view with pipeline breakdown &middot; Click any row to drill down to opportunities</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-muted-foreground" />
+            <Select value={activeQuarter} onValueChange={setSelectedQuarter} data-testid="select-quarter">
+              <SelectTrigger className="w-[220px] h-9" data-testid="select-quarter-trigger">
+                <SelectValue placeholder="Select quarter" />
+              </SelectTrigger>
+              <SelectContent>
+                {quarters.map(q => (
+                  <SelectItem key={q.value} value={q.value} data-testid={`select-quarter-${q.value}`}>
+                    <span className="flex items-center gap-2">
+                      {q.label}
+                      {q.isCurrent && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Current</Badge>}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={handleReset} data-testid="button-reset">
@@ -546,6 +646,7 @@ export default function Forecast() {
                 onBlurSave={handleBlurSave}
                 sortField={sortField}
                 sortDir={sortDir}
+                selectedQuarter={activeQuarter}
               />
             ))}
           </TableBody>

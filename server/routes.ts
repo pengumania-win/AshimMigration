@@ -14,6 +14,44 @@ const isChurn = (stage: string) => stage === "Closed Lost" || stage === "Closed 
 const isClosed = (stage: string) => isClosedWon(stage) || isChurn(stage);
 const isOpen = (stage: string) => !isClosed(stage);
 
+const MONTH_ABBR_TO_NUM: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function excelSerialToDate(serial: number | string): Date | null {
+  const num = typeof serial === "string" ? parseFloat(serial) : serial;
+  if (isNaN(num) || num < 1) return null;
+  return new Date(Date.UTC(1899, 11, 30 + num));
+}
+
+function getFiscalQuarterRange(quarterLabel: string, fiscalYearStart: string): { start: Date; end: Date } | null {
+  const match = quarterLabel.match(/^Q(\d)-FY(\d{4})$/);
+  if (!match) return null;
+  const qNum = parseInt(match[1]);
+  const fy = parseInt(match[2]);
+  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
+  const quarterStartMonth = fyStartMonth + (qNum - 1) * 3;
+  const startYear = fyStartMonth === 0 ? fy : fy - 1;
+  const start = new Date(Date.UTC(startYear, quarterStartMonth, 1));
+  const end = new Date(Date.UTC(startYear, quarterStartMonth + 3, 0, 23, 59, 59, 999));
+  return { start, end };
+}
+
+function oppInQuarterRange(o: any, range: { start: Date; end: Date }): boolean {
+  const raw = o.closeDate;
+  if (raw == null) return false;
+  let d: Date | null = null;
+  const numVal = parseFloat(raw);
+  if (!isNaN(numVal) && numVal > 30000 && numVal < 70000) {
+    d = excelSerialToDate(numVal);
+  } else {
+    d = new Date(raw);
+  }
+  if (!d || isNaN(d.getTime())) return false;
+  return d >= range.start && d <= range.end;
+}
+
 const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Opportunity Id Long": "opportunityId",
   "Opportunity Name": "name",
@@ -411,9 +449,20 @@ export async function registerRoutes(
   app.get("/api/forecast/territories", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const quarterParam = req.query.quarter as string | undefined;
+      const tenant = await storage.getTenant(tenantId);
+      const fiscalStart = tenant?.fiscalYearStart || "jan";
+
       const territories = await storage.getForecastTerritories(tenantId);
-      const opps = await storage.getOpportunities(tenantId);
+      let opps = await storage.getOpportunities(tenantId);
       const allQuotas = await storage.getQuotas(tenantId);
+
+      if (quarterParam) {
+        const range = getFiscalQuarterRange(quarterParam, fiscalStart);
+        if (range) {
+          opps = opps.filter(o => oppInQuarterRange(o, range));
+        }
+      }
 
       function getDescendantIds(tid: string): string[] {
         const children = territories.filter(t => t.parentTerritoryId === tid);
@@ -531,7 +580,17 @@ export async function registerRoutes(
     try {
       const tenantId = req.session.tenantId!;
       const { territoryId } = req.params;
-      const opps = await storage.getOpportunities(tenantId);
+      const quarterParam = req.query.quarter as string | undefined;
+      const tenant = await storage.getTenant(tenantId);
+      const fiscalStart = tenant?.fiscalYearStart || "jan";
+      let opps = await storage.getOpportunities(tenantId);
+
+      if (quarterParam) {
+        const range = getFiscalQuarterRange(quarterParam, fiscalStart);
+        if (range) {
+          opps = opps.filter(o => oppInQuarterRange(o, range));
+        }
+      }
 
       const getAmount = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
