@@ -1504,9 +1504,14 @@ export async function registerRoutes(
               lostReason: row.lostReason || row.lost_reason || null,
             };
           });
-          console.log(`[upload] Mapped ${mappedOpps.length} opportunities, starting bulk upsert...`);
-          recordCount = await storage.bulkUpsertOpportunities(mappedOpps);
-          console.log(`[upload] Bulk upsert completed: ${recordCount} records`);
+          const deduped = new Map<string, typeof mappedOpps[0]>();
+          for (const opp of mappedOpps) {
+            deduped.set(opp.opportunityId, opp);
+          }
+          const uniqueOpps = Array.from(deduped.values());
+          console.log(`[upload] Mapped ${mappedOpps.length} rows, deduplicated to ${uniqueOpps.length} unique opportunities, starting bulk insert...`);
+          recordCount = await storage.bulkUpsertOpportunities(uniqueOpps);
+          console.log(`[upload] Bulk insert completed: ${recordCount} records`);
         } else if (dataType === "territories") {
           if (replaceExisting) {
             await storage.deleteForecastTerritoriesByTenant(tenantId);
