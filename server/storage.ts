@@ -310,7 +310,7 @@ export class DatabaseStorage implements IStorage {
 
   async bulkUpsertOpportunities(opps: InsertOpportunity[]): Promise<number> {
     if (opps.length === 0) return 0;
-    const BATCH_SIZE = 500;
+    const BATCH_SIZE = 200;
     let total = 0;
     for (let i = 0; i < opps.length; i += BATCH_SIZE) {
       const batch = opps.slice(i, i + BATCH_SIZE);
@@ -422,6 +422,54 @@ export class DatabaseStorage implements IStorage {
             valueDrivers: sql`excluded.value_drivers`,
             valueDriversOther: sql`excluded.value_drivers_other`,
             lostReason: sql`excluded.lost_reason`,
+            reportingQuarterIarr: sql`excluded.reporting_quarter_iarr`,
+            billedIarrBestCaseIncremental: sql`excluded.billed_iarr_best_case_incremental`,
+            executiveOpportunitySponsor: sql`excluded.executive_opportunity_sponsor`,
+            renewalSpecialist: sql`excluded.renewal_specialist`,
+            renewalAtRisk: sql`excluded.renewal_at_risk`,
+            renewalNotes: sql`excluded.renewal_notes`,
+            equityQuarterChurn: sql`excluded.equity_quarter_churn`,
+            futureArrToRenew: sql`excluded.future_arr_to_renew`,
+            lateArrToRenew: sql`excluded.late_arr_to_renew`,
+            isPartnerSourced: sql`excluded.is_partner_sourced`,
+            renewalRiskAmount: sql`excluded.renewal_risk_amount`,
+            newLogo: sql`excluded.new_logo`,
+            primaryCampaignSource: sql`excluded.primary_campaign_source`,
+            forecastNotes: sql`excluded.forecast_notes`,
+            endorsedDealReg: sql`excluded.endorsed_deal_reg`,
+            renewalStatus: sql`excluded.renewal_status`,
+            preSalesRisksNextSteps: sql`excluded.pre_sales_risks_next_steps`,
+            fullChurnAmount: sql`excluded.full_churn_amount`,
+            contractDurationMonths: sql`excluded.contract_duration_months`,
+            testingFlag: sql`excluded.testing_flag`,
+            mitigationStatus: sql`excluded.mitigation_status`,
+            preSalesRagStatus: sql`excluded.pre_sales_rag_status`,
+            reportingQuarterUpsell: sql`excluded.reporting_quarter_upsell`,
+            reportingQuarterChurnDownsell: sql`excluded.reporting_quarter_churn_downsell`,
+            mfiTcv: sql`excluded.mfi_tcv`,
+            bestCaseRiskAmount: sql`excluded.best_case_risk_amount`,
+            pipelineQualityInspection: sql`excluded.pipeline_quality_inspection`,
+            managerForecastJudgement: sql`excluded.manager_forecast_judgement`,
+            clariScore: sql`excluded.clari_score`,
+            probabilityClose: sql`excluded.probability_close`,
+            opportunityAge: sql`excluded.opportunity_age`,
+            createdDate: sql`excluded.created_date`,
+            createdById: sql`excluded.created_by_id`,
+            dealRegStatus: sql`excluded.deal_reg_status`,
+            ultimateParentId: sql`excluded.ultimate_parent_id`,
+            partnerCompanyName: sql`excluded.partner_company_name`,
+            implementationPartner: sql`excluded.implementation_partner`,
+            focusSalesHealthScore: sql`excluded.focus_sales_health_score`,
+            territory: sql`excluded.territory`,
+            ownerRole: sql`excluded.owner_role`,
+            directVsPartner: sql`excluded.direct_vs_partner`,
+            recordType: sql`excluded.record_type`,
+            renewedArr: sql`excluded.renewed_arr`,
+            opportunityNextSteps: sql`excluded.opportunity_next_steps`,
+            executiveComments: sql`excluded.executive_comments`,
+            upsidePotential: sql`excluded.upside_potential`,
+            opportunityCurrency: sql`excluded.opportunity_currency`,
+            mustWin: sql`excluded.must_win`,
           },
         });
       total += batch.length;
