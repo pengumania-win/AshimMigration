@@ -396,7 +396,7 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
   if (isLoading) {
     return (
       <TableRow>
-        <TableCell colSpan={13}>
+        <TableCell colSpan={12}>
           <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2 py-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span className="text-sm">Loading opportunities...</span>
@@ -409,7 +409,7 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
   if (sorted.length === 0) {
     return (
       <TableRow>
-        <TableCell colSpan={13}>
+        <TableCell colSpan={12}>
           <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="py-2 text-sm text-muted-foreground italic">
             No opportunities in this territory
           </div>
@@ -449,13 +449,14 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
                 </a>
               </div>
             </TableCell>
-            <TableCell className="text-right text-xs text-muted-foreground truncate max-w-[120px]">
-              {opp.ownerName || "-"}
-            </TableCell>
             <TableCell className="text-right text-xs text-muted-foreground">
               <Badge variant="outline" className={`text-[10px] ${forecastCategoryColors[opp.forecastCategory] || "bg-gray-100 text-gray-600"}`}>
                 {opp.forecastCategory || "N/A"}
               </Badge>
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+            <TableCell className="text-right font-medium text-primary">
+              {formatCurrency(mathForecast)}
             </TableCell>
             <TableCell className="text-right font-medium text-emerald-600">
               {cwbAmt !== 0 ? formatCurrency(cwbAmt) : "-"}
@@ -478,15 +479,7 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
             <TableCell className="text-right font-medium">
               {totalPipeline !== 0 ? formatCurrency(totalPipeline) : "-"}
             </TableCell>
-            <TableCell className="text-right font-medium text-primary">
-              {formatCurrency(mathForecast)}
-            </TableCell>
-            <TableCell className="text-right text-xs text-muted-foreground">
-              {opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "-"}
-            </TableCell>
-            <TableCell className="text-right text-xs text-muted-foreground">
-              {opp.probability != null ? `${opp.probability}%` : "-"}
-            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
           </TableRow>
         );
       })}
@@ -549,7 +542,7 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
   if (isLoading) {
     return (
       <TableRow>
-        <TableCell colSpan={13}>
+        <TableCell colSpan={12}>
           <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2 py-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span className="text-sm">Loading opportunities...</span>
@@ -562,7 +555,7 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
   if (sorted.length === 0) {
     return (
       <TableRow>
-        <TableCell colSpan={13}>
+        <TableCell colSpan={12}>
           <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="py-2 text-sm text-muted-foreground italic">
             No opportunities for this account
           </div>
@@ -602,13 +595,14 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
                 </a>
               </div>
             </TableCell>
-            <TableCell className="text-right text-xs text-muted-foreground truncate max-w-[120px]">
-              {opp.ownerName || "-"}
-            </TableCell>
             <TableCell className="text-right text-xs text-muted-foreground">
               <Badge variant="outline" className={`text-[10px] ${forecastCategoryColors[opp.forecastCategory] || "bg-gray-100 text-gray-600"}`}>
                 {opp.forecastCategory || "N/A"}
               </Badge>
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+            <TableCell className="text-right font-medium text-primary">
+              {formatCurrency(mathForecast)}
             </TableCell>
             <TableCell className="text-right font-medium text-emerald-600">
               {cwbAmt !== 0 ? formatCurrency(cwbAmt) : "-"}
@@ -631,15 +625,7 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
             <TableCell className="text-right font-medium">
               {totalPipeline !== 0 ? formatCurrency(totalPipeline) : "-"}
             </TableCell>
-            <TableCell className="text-right font-medium text-primary">
-              {formatCurrency(mathForecast)}
-            </TableCell>
-            <TableCell className="text-right text-xs text-muted-foreground">
-              {opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "-"}
-            </TableCell>
-            <TableCell className="text-right text-xs text-muted-foreground">
-              {opp.probability != null ? `${opp.probability}%` : "-"}
-            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
           </TableRow>
         );
       })}
@@ -768,12 +754,34 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           </div>
         </TableCell>
 
-        <TableCell className="text-right text-sm text-muted-foreground" data-testid={`text-owner-${item.territoryId}`}>
-          {item.ownerName || ""}
-        </TableCell>
-
         <TableCell className="text-right font-medium" data-testid={`text-quota-${item.territoryId}`}>
           {formatCurrency(item.quota)}
+        </TableCell>
+
+        <TableCell className="text-right p-2" onClick={(e) => e.stopPropagation()}>
+          {isEditingCall ? (
+            <Input 
+              className="h-8 w-32 ml-auto text-right font-medium"
+              data-testid={`input-forecast-${item.territoryId}`}
+              value={editCallValue}
+              onChange={(e) => setEditCallValue(e.target.value)}
+              onBlur={handleFinishEdit}
+              onKeyDown={(e) => { if (e.key === "Enter") handleFinishEdit(); }}
+              autoFocus
+            />
+          ) : (
+            <div
+              className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 rounded-md border border-transparent hover:border-border cursor-text tabular-nums"
+              data-testid={`input-forecast-${item.territoryId}`}
+              onClick={handleStartEdit}
+            >
+              {formatCallValue(manualValue)}
+            </div>
+          )}
+        </TableCell>
+
+        <TableCell className="text-right font-bold text-primary" data-testid={`text-forecast-${item.territoryId}`}>
+          {formatCurrency(item.mathForecast)}
         </TableCell>
 
         <TableCell className="text-right font-medium text-emerald-600" data-testid={`text-closedwonbooked-${item.territoryId}`}>
@@ -802,32 +810,6 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
 
         <TableCell className="text-right font-semibold" data-testid={`text-pipeline-${item.territoryId}`}>
           {formatCurrency(item.totalPipeline)}
-        </TableCell>
-
-        <TableCell className="text-right font-bold text-primary" data-testid={`text-forecast-${item.territoryId}`}>
-          {formatCurrency(item.mathForecast)}
-        </TableCell>
-
-        <TableCell className="text-right p-2" onClick={(e) => e.stopPropagation()}>
-          {isEditingCall ? (
-            <Input 
-              className="h-8 w-32 ml-auto text-right font-medium"
-              data-testid={`input-forecast-${item.territoryId}`}
-              value={editCallValue}
-              onChange={(e) => setEditCallValue(e.target.value)}
-              onBlur={handleFinishEdit}
-              onKeyDown={(e) => { if (e.key === "Enter") handleFinishEdit(); }}
-              autoFocus
-            />
-          ) : (
-            <div
-              className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 rounded-md border border-transparent hover:border-border cursor-text tabular-nums"
-              data-testid={`input-forecast-${item.territoryId}`}
-              onClick={handleStartEdit}
-            >
-              {formatCallValue(manualValue)}
-            </div>
-          )}
         </TableCell>
 
         <TableCell className={`text-right font-medium ${variance >= 0 ? "text-emerald-600" : "text-destructive"}`} data-testid={`text-variance-${item.territoryId}`}>
@@ -859,13 +841,13 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
               <span>Roll-up of calls below</span>
             </div>
           </TableCell>
-          <TableCell colSpan={10}></TableCell>
+          <TableCell></TableCell>
           <TableCell className="text-right p-2">
             <div className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 text-xs text-muted-foreground tabular-nums">
               {formatCallValue(childCallTotal)}
             </div>
           </TableCell>
-          <TableCell></TableCell>
+          <TableCell colSpan={9}></TableCell>
         </TableRow>
       )}
 
@@ -1707,8 +1689,9 @@ export default function Forecast() {
             <TableHeader>
               <TableRow className="bg-muted/50 hover:bg-muted/50 text-xs uppercase tracking-wider">
                 <SortableHeader field="name" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[220px] text-left" />
-                <SortableHeader field="ownerName" label="Manager" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
                 <SortableHeader field="quota" label="Quota" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>
+                <SortableHeader field="mathForecast" label="Math Forecast" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-bold text-primary" />
                 <SortableHeader field="closedWonBooked" label="Closed Won" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-700" />
                 <SortableHeader field="cwp" label="CWP" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-600" />
                 <SortableHeader field="committed" label="Commit" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
@@ -1716,8 +1699,6 @@ export default function Forecast() {
                 <SortableHeader field="upside" label="Upside" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
                 <SortableHeader field="discovery" label="Discovery" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
                 <SortableHeader field="totalPipeline" label="Total Open Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-semibold" />
-                <SortableHeader field="mathForecast" label="Math Forecast" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-bold text-primary" />
-                <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>
                 <SortableHeader field="variance" label="Variance" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
               </TableRow>
             </TableHeader>
