@@ -117,6 +117,7 @@ export default function Admin() {
   const [riskMedium, setRiskMedium] = useState<string | undefined>(undefined);
   const [riskHigh, setRiskHigh] = useState<string | undefined>(undefined);
   const [rubyThreshold, setRubyThreshold] = useState<string | undefined>(undefined);
+  const [emeraldThreshold, setEmeraldThreshold] = useState<string | undefined>(undefined);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -127,6 +128,7 @@ export default function Admin() {
       if (riskMedium !== undefined) body.riskThresholdMedium = Number(riskMedium);
       if (riskHigh !== undefined) body.riskThresholdHigh = Number(riskHigh);
       if (rubyThreshold !== undefined) body.rubyAccountThreshold = Number(rubyThreshold);
+      if (emeraldThreshold !== undefined) body.emeraldAccountThreshold = Number(emeraldThreshold);
       await apiRequest("PATCH", "/api/tenant", body);
     },
     onSuccess: () => {
@@ -289,7 +291,7 @@ export default function Admin() {
               <div className="space-y-2">
                 <Label>Ruby Account Threshold</Label>
                 <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">Minimum $ARR to qualify as a Ruby account</Label>
+                  <Label className="text-xs text-muted-foreground">Minimum iARR pipeline to qualify as a Ruby account</Label>
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted-foreground">$</span>
                     <Input
@@ -299,6 +301,24 @@ export default function Admin() {
                       key={tenant?.rubyAccountThreshold}
                       className="w-36"
                       onChange={(e) => setRubyThreshold(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Emerald Account Threshold</Label>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Minimum iARR pipeline to qualify as an Emerald account</Label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">$</span>
+                    <Input
+                      type="number"
+                      data-testid="input-emerald-threshold"
+                      defaultValue={tenant?.emeraldAccountThreshold ?? 10000}
+                      key={tenant?.emeraldAccountThreshold}
+                      className="w-36"
+                      onChange={(e) => setEmeraldThreshold(e.target.value)}
                     />
                   </div>
                 </div>

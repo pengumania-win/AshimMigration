@@ -1371,7 +1371,8 @@ export async function registerRoutes(
     try {
       const tenantId = req.session.tenantId!;
       const tenant = await storage.getTenant(tenantId);
-      const threshold = tenant?.rubyAccountThreshold ?? 100000;
+      const rubyThreshold = tenant?.rubyAccountThreshold ?? 100000;
+      const emeraldThreshold = tenant?.emeraldAccountThreshold ?? 10000;
       const opps = await storage.getOpportunities(tenantId);
       const actionPlans = await storage.getRubyActionPlans(tenantId);
 
@@ -1422,7 +1423,7 @@ export async function registerRoutes(
         .sort((a, b) => b.pipelineSum - a.pipelineSum);
 
       const rubyAccounts = allAccounts
-        .filter(a => a.pipelineSum >= threshold)
+        .filter(a => a.pipelineSum >= rubyThreshold)
         .map(a => {
           const plan = planMap.get(a.ultimateParentIdLong);
           return {
@@ -1440,7 +1441,7 @@ export async function registerRoutes(
         });
 
       const emeraldAccounts = allAccounts
-        .filter(a => a.pipelineSum > 0 && a.pipelineSum < threshold)
+        .filter(a => a.pipelineSum >= emeraldThreshold && a.pipelineSum < rubyThreshold)
         .map(a => {
           const plan = planMap.get(a.ultimateParentIdLong);
           return {
@@ -1457,7 +1458,7 @@ export async function registerRoutes(
           };
         });
 
-      res.json({ threshold, accounts: rubyAccounts, emeraldAccounts });
+      res.json({ threshold: rubyThreshold, emeraldThreshold, accounts: rubyAccounts, emeraldAccounts });
     } catch (err) {
       console.error("Ruby accounts error:", err);
       res.status(500).json({ message: "Failed to load ruby accounts" });
