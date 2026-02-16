@@ -224,14 +224,14 @@ function ClosedDealTicker() {
 
   if (deals.length === 0) {
     return (
-      <div className="shrink-0 h-14 bg-foreground text-background overflow-hidden relative z-50 flex items-center justify-center" data-testid="ticker-bar">
+      <div className="shrink-0 h-[68px] bg-foreground text-background overflow-hidden relative z-50 flex items-center justify-center" data-testid="ticker-bar">
         <span className="text-[12px] text-background/60 font-medium">No closed deals in the last {tf || "7d"}</span>
       </div>
     );
   }
 
   return (
-    <div className="shrink-0 h-14 bg-foreground text-background overflow-hidden relative z-50 flex items-center" data-testid="ticker-bar">
+    <div className="shrink-0 h-[68px] bg-foreground text-background overflow-hidden relative z-50 flex items-center" data-testid="ticker-bar">
       <div className="absolute left-0 top-0 bottom-0 w-20 bg-gradient-to-r from-foreground to-transparent z-10 pointer-events-none" />
       <div className="absolute right-0 top-0 bottom-0 w-20 bg-gradient-to-l from-foreground to-transparent z-10 pointer-events-none" />
 
@@ -244,7 +244,7 @@ function ClosedDealTicker() {
         {[...Array(2)].map((_, dup) => (
           <span key={dup} className="flex items-center">
             {deals.map((deal, i) => (
-              <span key={`${dup}-${i}`} className="inline-flex items-center gap-4 px-6 border-r border-background/10 h-14">
+              <span key={`${dup}-${i}`} className="inline-flex items-center gap-4 px-6 border-r border-background/10 h-[68px]">
                 <span className="flex flex-col leading-tight">
                   <span className="text-[12px] font-bold truncate max-w-[180px]">{deal.accountName}</span>
                   <span className="text-[10px] text-background/60 truncate max-w-[180px]">
