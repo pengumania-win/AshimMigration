@@ -9,6 +9,60 @@ import { z } from "zod";
 
 const scryptAsync = promisify(scrypt);
 
+const isClosedWon = (stage: string) => stage === "Closed Won Booked" || stage === "Closed Won Pending";
+const isChurn = (stage: string) => stage === "Closed Lost" || stage === "Closed Merged";
+const isClosed = (stage: string) => isClosedWon(stage) || isChurn(stage);
+const isOpen = (stage: string) => !isClosed(stage);
+
+const UPLOAD_HEADER_MAP: Record<string, string> = {
+  "Opportunity Id Long": "opportunityId",
+  "Opportunity Name": "name",
+  "Account Name: Account ID Long": "accountIdLong",
+  "Account Name: Account Name": "accountName",
+  "Ultimate Parent Id Long": "ultimateParentIdLong",
+  "Account Name: Ultimate Parent Name": "ultimateParentName",
+  "Territory: Ultimate Geo": "territoryUltimateGeo",
+  "Territory: Area": "territoryArea",
+  "Territory: Region": "territoryRegion",
+  "Close Date": "closeDate",
+  "Stage": "stage",
+  "Type": "type",
+  "Deal Type": "dealType",
+  "Deal SubType": "dealSubType",
+  "Forecast Category": "forecastCategory",
+  "Segment Reporting Quarter iARR (converted) Currency": "iArrCurrency",
+  "Segment Reporting Quarter iARR (converted)": "iArr",
+  "Billed ARR (converted) Currency": "billedArrCurrency",
+  "Billed ARR (converted)": "billedArr",
+  "Total Amount (converted) Currency": "totalAmountCurrency",
+  "Total Amount (converted)": "totalAmount",
+  "Total Amount - TCV (converted) Currency": "tcvCurrency",
+  "Total Amount - TCV (converted)": "tcv",
+  "Period1 Billing Amount (converted) Currency": "period1BillingCurrency",
+  "Period1 Billing Amount (converted)": "period1BillingAmount",
+  "Booked ARR (converted) Currency": "bookedArrCurrency",
+  "Booked ARR (converted)": "bookedArr",
+  "ARR to Renew (converted) Currency": "arrToRenewCurrency",
+  "ARR to Renew (converted)": "arrToRenew",
+  "Renewal Expiry Date": "renewalExpiryDate",
+  "Duration": "duration",
+  "Contract Start Date": "contractStartDate",
+  "Contract End Date": "contractEndDate",
+  "Reporting Date": "reportingDate",
+  "Billing Cycle": "billingCycle",
+  "Forecast Amount (converted) Currency": "forecastAmountCurrency",
+  "Forecast Amount (converted)": "forecastAmount",
+};
+
+function mapUploadHeaders(row: Record<string, any>): Record<string, any> {
+  const mapped: Record<string, any> = {};
+  for (const [key, value] of Object.entries(row)) {
+    const mappedKey = UPLOAD_HEADER_MAP[key] || key;
+    mapped[mappedKey] = value;
+  }
+  return mapped;
+}
+
 async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("hex");
   const buf = (await scryptAsync(password, salt, 64)) as Buffer;
@@ -197,11 +251,11 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const opps = await storage.getOpportunities(tenantId);
 
-      const closedWon = opps.filter(o => o.status === "closed").reduce((s, o) => s + o.iArr, 0);
-      const commit = opps.filter(o => o.status === "open" && o.forecastTag === "committed").reduce((s, o) => s + o.iArr, 0);
-      const probable = opps.filter(o => o.status === "open" && o.forecastTag === "probable").reduce((s, o) => s + o.iArr, 0);
-      const upside = opps.filter(o => o.status === "open" && o.forecastTag === "upside").reduce((s, o) => s + o.iArr, 0);
-      const pipeline = opps.filter(o => o.status === "open").reduce((s, o) => s + o.iArr, 0);
+      const closedWon = opps.filter(o => isClosedWon(o.stage)).reduce((s, o) => s + o.iArr, 0);
+      const commit = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o.iArr, 0);
+      const probable = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Best Case").reduce((s, o) => s + o.iArr, 0);
+      const upside = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o.iArr, 0);
+      const pipeline = opps.filter(o => isOpen(o.stage)).reduce((s, o) => s + o.iArr, 0);
 
       const quotas = await storage.getQuotas(tenantId);
       const totalQuota = quotas.reduce((s, q) => s + q.q1, 0) || 2500000;
@@ -240,7 +294,7 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const opps = await storage.getOpportunities(tenantId);
       const atRisk = opps
-        .filter(o => o.riskScore > 60 && o.status === "open")
+        .filter(o => o.riskScore > 60 && isOpen(o.stage))
         .sort((a, b) => b.riskScore - a.riskScore)
         .slice(0, 5);
       res.json(atRisk);
@@ -345,11 +399,11 @@ export async function registerRoutes(
 
       const enriched = territories.map(t => {
         const descendantIds = getDescendantIds(t.territoryId);
-        const tOpps = opps.filter(o => o.territoryId && descendantIds.includes(o.territoryId));
-        const closedWon = tOpps.filter(o => o.status === "closed").reduce((s, o) => s + o.iArr, 0);
-        const committed = tOpps.filter(o => o.status === "open" && o.forecastTag === "committed").reduce((s, o) => s + o.iArr, 0);
-        const probable = tOpps.filter(o => o.status === "open" && o.forecastTag === "probable").reduce((s, o) => s + o.iArr, 0);
-        const upside = tOpps.filter(o => o.status === "open" && o.forecastTag === "upside").reduce((s, o) => s + o.iArr, 0);
+        const tOpps = opps.filter(o => o.territoryRegion && descendantIds.includes(o.territoryRegion));
+        const closedWon = tOpps.filter(o => isClosedWon(o.stage)).reduce((s, o) => s + o.iArr, 0);
+        const committed = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o.iArr, 0);
+        const probable = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Best Case").reduce((s, o) => s + o.iArr, 0);
+        const upside = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o.iArr, 0);
         const totalPipeline = committed + probable + upside;
         const mathForecast = closedWon + committed + probable;
 
@@ -618,19 +672,47 @@ export async function registerRoutes(
           if (replaceExisting) {
             await storage.deleteOpportunitiesByTenant(tenantId);
           }
-          for (const row of data) {
+          for (const rawRow of data) {
+            const row = mapUploadHeaders(rawRow);
             await storage.createOpportunity({
               tenantId,
               opportunityId: row.opportunityId || row.opportunity_id || `OPP-${String(recordCount + 1).padStart(3, "0")}`,
               name: row.name || "Unnamed Deal",
-              customerName: row.customerName || row.customer_name || "Unknown",
-              customerNumber: row.customerNumber || row.customer_number || "CUST-000",
-              status: row.status || "open",
+              accountIdLong: row.accountIdLong || row.account_id_long || "ACCT-000",
+              accountName: row.accountName || row.account_name || "Unknown",
+              ultimateParentIdLong: row.ultimateParentIdLong || row.ultimate_parent_id_long || null,
+              ultimateParentName: row.ultimateParentName || row.ultimate_parent_name || null,
+              territoryUltimateGeo: row.territoryUltimateGeo || row.territory_ultimate_geo || null,
+              territoryArea: row.territoryArea || row.territory_area || null,
+              territoryRegion: row.territoryRegion || row.territory_region || null,
+              stage: row.stage || "Pipeline",
+              forecastCategory: row.forecastCategory || row.forecast_category || "Pipeline",
+              type: row.type || null,
+              dealType: row.dealType || row.deal_type || null,
+              dealSubType: row.dealSubType || row.deal_sub_type || null,
               iArr: parseFloat(row.iArr || row.i_arr) || 0,
-              forecastTag: row.forecastTag || row.forecast_tag || "upside",
-              ownerName: row.ownerName || row.owner_name || "Unknown",
-              territoryId: row.territoryId || row.territory_id || null,
+              iArrCurrency: row.iArrCurrency || row.i_arr_currency || "USD",
+              billedArr: parseFloat(row.billedArr || row.billed_arr) || null,
+              billedArrCurrency: row.billedArrCurrency || row.billed_arr_currency || null,
+              totalAmount: parseFloat(row.totalAmount || row.total_amount) || null,
+              totalAmountCurrency: row.totalAmountCurrency || row.total_amount_currency || null,
+              tcv: parseFloat(row.tcv) || null,
+              tcvCurrency: row.tcvCurrency || row.tcv_currency || null,
+              period1BillingAmount: parseFloat(row.period1BillingAmount || row.period1_billing_amount) || null,
+              period1BillingCurrency: row.period1BillingCurrency || row.period1_billing_currency || null,
+              bookedArr: parseFloat(row.bookedArr || row.booked_arr) || null,
+              bookedArrCurrency: row.bookedArrCurrency || row.booked_arr_currency || null,
+              arrToRenew: parseFloat(row.arrToRenew || row.arr_to_renew) || null,
+              arrToRenewCurrency: row.arrToRenewCurrency || row.arr_to_renew_currency || null,
+              forecastAmount: parseFloat(row.forecastAmount || row.forecast_amount) || null,
+              forecastAmountCurrency: row.forecastAmountCurrency || row.forecast_amount_currency || null,
               closeDate: row.closeDate || row.close_date || new Date().toISOString().split("T")[0],
+              renewalExpiryDate: row.renewalExpiryDate || row.renewal_expiry_date || null,
+              duration: parseInt(row.duration) || null,
+              contractStartDate: row.contractStartDate || row.contract_start_date || null,
+              contractEndDate: row.contractEndDate || row.contract_end_date || null,
+              reportingDate: row.reportingDate || row.reporting_date || null,
+              billingCycle: row.billingCycle || row.billing_cycle || null,
               riskScore: parseInt(row.riskScore || row.risk_score) || 0,
               riskFactors: row.riskFactors || row.risk_factors || [],
               lastActivityDate: row.lastActivityDate || row.last_activity_date || null,
@@ -748,13 +830,14 @@ export async function registerRoutes(
         id: o.id,
         opportunityId: o.opportunityId,
         name: o.name,
-        customerName: o.customerName,
-        customerNumber: o.customerNumber,
-        status: o.status,
+        accountIdLong: o.accountIdLong,
+        accountName: o.accountName,
+        ultimateParentIdLong: o.ultimateParentIdLong,
+        ultimateParentName: o.ultimateParentName,
+        stage: o.stage,
         iArr: o.iArr,
-        forecastTag: o.forecastTag,
-        ownerName: o.ownerName,
-        territoryId: o.territoryId,
+        forecastCategory: o.forecastCategory,
+        territoryRegion: o.territoryRegion,
         closeDate: o.closeDate,
         riskScore: o.riskScore,
       }));
@@ -798,8 +881,8 @@ export async function registerRoutes(
       toOpps.forEach((o) => toMap.set(o.opportunityId, o));
 
       const calcForecast = (o: any) => {
-        if (o.status === "closed") return o.iArr;
-        if (o.forecastTag === "committed" || o.forecastTag === "probable") return o.iArr;
+        if (isClosedWon(o.stage || "")) return o.iArr;
+        if (o.forecastCategory === "Commit" || o.forecastCategory === "Best Case") return o.iArr;
         return 0;
       };
 
@@ -817,14 +900,13 @@ export async function registerRoutes(
               type: "new_deal",
               opportunityId: oppId,
               name: toOpp.name,
-              customerName: toOpp.customerName,
-              ownerName: toOpp.ownerName,
+              accountName: toOpp.accountName,
               fromValue: 0,
               toValue: toOpp.iArr,
-              fromStatus: null,
-              toStatus: toOpp.status,
-              fromForecastTag: null,
-              toForecastTag: toOpp.forecastTag,
+              fromStage: null,
+              toStage: toOpp.stage,
+              fromForecastCategory: null,
+              toForecastCategory: toOpp.forecastCategory,
               impact: calcForecast(toOpp),
             });
           }
@@ -839,14 +921,13 @@ export async function registerRoutes(
             type: "removed_deal",
             opportunityId: oppId,
             name: fromOpp.name,
-            customerName: fromOpp.customerName,
-            ownerName: fromOpp.ownerName,
+            accountName: fromOpp.accountName,
             fromValue: fromOpp.iArr,
             toValue: 0,
-            fromStatus: fromOpp.status,
-            toStatus: null,
-            fromForecastTag: fromOpp.forecastTag,
-            toForecastTag: null,
+            fromStage: fromOpp.stage,
+            toStage: null,
+            fromForecastCategory: fromOpp.forecastCategory,
+            toForecastCategory: null,
             impact,
           });
         }
@@ -863,30 +944,29 @@ export async function registerRoutes(
 
         const fieldChanges: string[] = [];
         if (fromOpp.iArr !== toOpp.iArr) fieldChanges.push("iArr");
-        if (fromOpp.status !== toOpp.status) fieldChanges.push("status");
-        if (fromOpp.forecastTag !== toOpp.forecastTag) fieldChanges.push("forecastTag");
+        if (fromOpp.stage !== toOpp.stage) fieldChanges.push("stage");
+        if (fromOpp.forecastCategory !== toOpp.forecastCategory) fieldChanges.push("forecastCategory");
         if (fromOpp.closeDate !== toOpp.closeDate) fieldChanges.push("closeDate");
         if (fromOpp.riskScore !== toOpp.riskScore) fieldChanges.push("riskScore");
 
         if (fieldChanges.length > 0) {
           let changeType = "modified";
-          if (fromOpp.status !== toOpp.status && toOpp.status === "closed") changeType = "closed_won";
-          else if (fromOpp.status !== toOpp.status && fromOpp.status === "closed") changeType = "reopened";
-          else if (fromOpp.forecastTag !== toOpp.forecastTag) changeType = "category_change";
+          if (fromOpp.stage !== toOpp.stage && isClosedWon(toOpp.stage || "")) changeType = "closed_won";
+          else if (fromOpp.stage !== toOpp.stage && isClosedWon(fromOpp.stage || "")) changeType = "reopened";
+          else if (fromOpp.forecastCategory !== toOpp.forecastCategory) changeType = "category_change";
           else if (fromOpp.iArr !== toOpp.iArr) changeType = "amount_change";
 
           changes.push({
             type: changeType,
             opportunityId: oppId,
             name: toOpp.name,
-            customerName: toOpp.customerName,
-            ownerName: toOpp.ownerName,
+            accountName: toOpp.accountName,
             fromValue: fromOpp.iArr,
             toValue: toOpp.iArr,
-            fromStatus: fromOpp.status,
-            toStatus: toOpp.status,
-            fromForecastTag: fromOpp.forecastTag,
-            toForecastTag: toOpp.forecastTag,
+            fromStage: fromOpp.stage,
+            toStage: toOpp.stage,
+            fromForecastCategory: fromOpp.forecastCategory,
+            toForecastCategory: toOpp.forecastCategory,
             impact,
             fieldChanges,
           });
@@ -938,24 +1018,22 @@ export async function registerRoutes(
       const tenant = await storage.getTenant(tenantId);
       const threshold = tenant?.rubyAccountThreshold ?? 100000;
       const opps = await storage.getOpportunities(tenantId);
-      const territories = await storage.getForecastTerritories(tenantId);
       const actionPlans = await storage.getRubyActionPlans(tenantId);
 
-      const territoryMap = new Map(territories.map(t => [t.territoryId, t.name]));
-      const planMap = new Map(actionPlans.map(p => [p.customerNumber, p]));
+      const planMap = new Map(actionPlans.map(p => [p.ultimateParentIdLong, p]));
 
-      const accountMap = new Map<string, { customerName: string; customerNumber: string; totalArr: number; territoryId: string | null; ownerName: string }>();
+      const accountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; territoryRegion: string | null }>();
       for (const opp of opps) {
-        const existing = accountMap.get(opp.customerNumber);
+        const parentId = opp.ultimateParentIdLong || opp.accountIdLong;
+        const existing = accountMap.get(parentId);
         if (existing) {
-          existing.totalArr += opp.iArr;
+          existing.totalArr += (opp.billedArr ?? opp.iArr);
         } else {
-          accountMap.set(opp.customerNumber, {
-            customerName: opp.customerName,
-            customerNumber: opp.customerNumber,
-            totalArr: opp.iArr,
-            territoryId: opp.territoryId,
-            ownerName: opp.ownerName,
+          accountMap.set(parentId, {
+            ultimateParentName: opp.ultimateParentName || opp.accountName,
+            ultimateParentIdLong: parentId,
+            totalArr: opp.billedArr ?? opp.iArr,
+            territoryRegion: opp.territoryRegion,
           });
         }
       }
@@ -964,13 +1042,13 @@ export async function registerRoutes(
         .filter(a => a.totalArr >= threshold)
         .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => {
-          const plan = planMap.get(a.customerNumber);
+          const plan = planMap.get(a.ultimateParentIdLong);
           return {
-            customerName: a.customerName,
-            customerNumber: a.customerNumber,
+            ultimateParentName: a.ultimateParentName,
+            ultimateParentIdLong: a.ultimateParentIdLong,
             totalArr: a.totalArr,
-            territory: territoryMap.get(a.territoryId || "") || a.territoryId || "Unassigned",
-            csm: plan?.csmName || a.ownerName || "",
+            territory: a.territoryRegion || "Unassigned",
+            csm: plan?.csmName || "",
             actionPlanId: plan?.id || null,
             actionPlan: plan?.actionPlan || "",
             status: plan?.status || "not_started",
@@ -988,8 +1066,8 @@ export async function registerRoutes(
     try {
       const tenantId = req.session.tenantId!;
       const schema = z.object({
-        customerName: z.string().min(1),
-        customerNumber: z.string().min(1),
+        ultimateParentName: z.string().min(1),
+        ultimateParentIdLong: z.string().min(1),
         territoryId: z.string().nullable().optional(),
         csmName: z.string().optional(),
         actionPlan: z.string().optional(),
@@ -998,8 +1076,8 @@ export async function registerRoutes(
       const data = schema.parse(req.body);
       const plan = await storage.upsertRubyActionPlan({
         tenantId,
-        customerName: data.customerName,
-        customerNumber: data.customerNumber,
+        ultimateParentName: data.ultimateParentName,
+        ultimateParentIdLong: data.ultimateParentIdLong,
         territoryId: data.territoryId ?? null,
         csmName: data.csmName || "",
         actionPlan: data.actionPlan || "",
@@ -1033,11 +1111,11 @@ export async function registerRoutes(
 
   const templateData: Record<string, { headers: string[]; rows: string[][] }> = {
     opportunities: {
-      headers: ["opportunityId", "name", "customerName", "customerNumber", "status", "iArr", "forecastTag", "ownerName", "territoryId", "closeDate", "riskScore"],
+      headers: ["opportunityId", "name", "accountIdLong", "accountName", "ultimateParentIdLong", "ultimateParentName", "territoryUltimateGeo", "territoryArea", "territoryRegion", "stage", "forecastCategory", "type", "dealType", "dealSubType", "iArr", "iArrCurrency", "billedArr", "billedArrCurrency", "totalAmount", "totalAmountCurrency", "tcv", "tcvCurrency", "period1BillingAmount", "period1BillingCurrency", "bookedArr", "bookedArrCurrency", "arrToRenew", "arrToRenewCurrency", "forecastAmount", "forecastAmountCurrency", "closeDate", "renewalExpiryDate", "duration", "contractStartDate", "contractEndDate", "reportingDate", "billingCycle", "riskScore"],
       rows: [
-        ["OPP-100", "Acme Corp - Enterprise Expansion", "Acme Corp", "CUST-100", "open", "50000", "committed", "Sarah Jenkins", "rep-1", "2026-06-30", "25"],
-        ["OPP-101", "Globex - Platform Renewal", "Globex Inc", "CUST-101", "open", "75000", "probable", "Mike Torres", "rep-2", "2026-07-15", "40"],
-        ["OPP-102", "Initech - Cloud Migration", "Initech", "CUST-102", "closed", "120000", "committed", "Sarah Jenkins", "rep-1", "2026-03-01", "0"],
+        ["OPP-100", "Acme Corp - Enterprise Expansion", "ACCT-100", "Acme Corp", "PARENT-100", "Acme Corp", "AMER", "North America", "East", "Negotiation", "Commit", "New Business", "Direct", "", "50000", "USD", "48000", "USD", "150000", "USD", "150000", "USD", "50000", "USD", "50000", "USD", "", "", "50000", "USD", "2026-06-30", "", "12", "2026-07-01", "2027-06-30", "2026-01-15", "Annual", "25"],
+        ["OPP-101", "Globex - Platform Renewal", "ACCT-101", "Globex Inc", "PARENT-101", "Globex Inc", "AMER", "North America", "West", "Discovery", "Best Case", "Renewal", "Direct", "", "75000", "USD", "72000", "USD", "225000", "USD", "225000", "USD", "75000", "USD", "75000", "USD", "70000", "USD", "75000", "USD", "2026-07-15", "2026-07-01", "36", "2026-08-01", "2029-07-31", "2026-02-01", "Monthly", "40"],
+        ["OPP-102", "Initech - Cloud Migration", "ACCT-102", "Initech", "PARENT-102", "Initech", "EMEA", "Europe", "UK", "Closed Won Booked", "Closed", "New Business", "Partner", "", "120000", "USD", "120000", "USD", "360000", "USD", "360000", "USD", "120000", "USD", "120000", "USD", "", "", "120000", "USD", "2026-03-01", "", "36", "2026-03-01", "2029-02-28", "2026-01-01", "Annual", "0"],
       ],
     },
     territories: {
@@ -1121,51 +1199,46 @@ export async function registerRoutes(
         return res.json({ message: "Data already seeded", count: existingOpps.length });
       }
 
-      const customers = [
-        { name: "Acme Corp", number: "CUST-001" },
-        { name: "Globex", number: "CUST-002" },
-        { name: "Soylent Corp", number: "CUST-003" },
-        { name: "Initech", number: "CUST-004" },
-        { name: "Umbrella Corp", number: "CUST-005" },
-        { name: "Massive Dynamic", number: "CUST-006" },
-        { name: "Hooli", number: "CUST-007" },
-        { name: "Vehement Capital", number: "CUST-008" },
-        { name: "Stark Industries", number: "CUST-009" },
-        { name: "Wayne Enterprises", number: "CUST-010" },
+      const accounts = [
+        { name: "Acme Corp", accountId: "ACCT-001", parentId: "PARENT-001", parentName: "Acme Corp" },
+        { name: "Globex", accountId: "ACCT-002", parentId: "PARENT-002", parentName: "Globex" },
+        { name: "Soylent Corp", accountId: "ACCT-003", parentId: "PARENT-003", parentName: "Soylent Corp" },
+        { name: "Initech", accountId: "ACCT-004", parentId: "PARENT-004", parentName: "Initech" },
+        { name: "Umbrella Corp", accountId: "ACCT-005", parentId: "PARENT-005", parentName: "Umbrella Corp" },
+        { name: "Massive Dynamic", accountId: "ACCT-006", parentId: "PARENT-006", parentName: "Massive Dynamic" },
+        { name: "Hooli", accountId: "ACCT-007", parentId: "PARENT-007", parentName: "Hooli" },
+        { name: "Vehement Capital", accountId: "ACCT-008", parentId: "PARENT-008", parentName: "Vehement Capital" },
+        { name: "Stark Industries", accountId: "ACCT-009", parentId: "PARENT-009", parentName: "Stark Industries" },
+        { name: "Wayne Enterprises", accountId: "ACCT-010", parentId: "PARENT-010", parentName: "Wayne Enterprises" },
       ];
 
-      const repTerritories = ["rep-1", "rep-2", "rep-3", "rep-4", "rep-5"];
-      const repOwners: Record<string, string> = {
-        "rep-1": "Sarah Jenkins",
-        "rep-2": "Mike Ross",
-        "rep-3": "Jessica Pearson",
-        "rep-4": "Harvey Specter",
-        "rep-5": "Louis Litt",
-      };
+      const territoryRegions = ["East", "West", "Central", "South", "North"];
+      const territoryAreas = ["North America", "North America", "North America", "North America", "North America"];
+      const territoryGeos = ["AMER", "AMER", "AMER", "AMER", "AMER"];
+      const stages = ["Negotiation", "Discovery", "Qualification", "Proposal", "Closed Won Booked", "Closed Won Pending", "Closed Lost"];
 
       const createdOpps = [];
       for (let i = 0; i < 50; i++) {
         const iArr = Math.floor(Math.random() * 105000) + 15000;
         const riskScore = Math.floor(Math.random() * 100);
-        const territoryId = repTerritories[i % 5];
-        const ownerName = repOwners[territoryId];
-        const customer = customers[i % customers.length];
+        const regionIdx = i % 5;
+        const account = accounts[i % accounts.length];
 
         const rand = Math.random();
-        let status: string;
-        let forecastTag: string;
+        let stage: string;
+        let forecastCategory: string;
         if (rand < 0.30) {
-          status = "closed";
-          forecastTag = ["committed", "probable", "upside"][Math.floor(Math.random() * 3)];
+          stage = ["Closed Won Booked", "Closed Won Pending"][Math.floor(Math.random() * 2)];
+          forecastCategory = "Closed";
         } else if (rand < 0.55) {
-          status = "open";
-          forecastTag = "committed";
+          stage = "Negotiation";
+          forecastCategory = "Commit";
         } else if (rand < 0.80) {
-          status = "open";
-          forecastTag = "probable";
+          stage = "Discovery";
+          forecastCategory = "Best Case";
         } else {
-          status = "open";
-          forecastTag = "upside";
+          stage = "Qualification";
+          forecastCategory = "Pipeline";
         }
 
         const riskFactors: string[] = [];
@@ -1180,18 +1253,47 @@ export async function registerRoutes(
         const lastActivityDate = new Date();
         lastActivityDate.setDate(lastActivityDate.getDate() - lastActivityDay);
 
+        const billedArr = Math.round(iArr * 0.95);
+        const totalAmount = iArr * 3;
         const opp = await storage.createOpportunity({
           tenantId,
           opportunityId: `OPP-${String(i + 1).padStart(3, "0")}`,
-          name: `${customer.name} - 2026 Expansion`,
-          customerName: customer.name,
-          customerNumber: customer.number,
-          status,
+          name: `${account.name} - 2026 Expansion`,
+          accountIdLong: account.accountId,
+          accountName: account.name,
+          ultimateParentIdLong: account.parentId,
+          ultimateParentName: account.parentName,
+          territoryUltimateGeo: territoryGeos[regionIdx],
+          territoryArea: territoryAreas[regionIdx],
+          territoryRegion: territoryRegions[regionIdx],
+          stage,
+          forecastCategory,
+          type: ["New Business", "Renewal", "Expansion"][i % 3],
+          dealType: "Direct",
+          dealSubType: null,
           iArr,
-          forecastTag,
-          ownerName,
-          territoryId,
+          iArrCurrency: "USD",
+          billedArr,
+          billedArrCurrency: "USD",
+          totalAmount,
+          totalAmountCurrency: "USD",
+          tcv: totalAmount,
+          tcvCurrency: "USD",
+          period1BillingAmount: Math.round(iArr / 12),
+          period1BillingCurrency: "USD",
+          bookedArr: isClosedWon(stage) ? iArr : null,
+          bookedArrCurrency: "USD",
+          arrToRenew: null,
+          arrToRenewCurrency: null,
+          forecastAmount: iArr,
+          forecastAmountCurrency: "USD",
           closeDate: closeDate.toISOString().split("T")[0],
+          renewalExpiryDate: null,
+          duration: 12,
+          contractStartDate: null,
+          contractEndDate: null,
+          reportingDate: null,
+          billingCycle: "Annual",
           riskScore,
           riskFactors,
           lastActivityDate: lastActivityDate.toISOString().split("T")[0],
@@ -1212,13 +1314,13 @@ export async function registerRoutes(
             opportunityId: opp.id,
             type: actTypes[j],
             subject: subjects[j],
-            userName: opp.ownerName,
+            userName: opp.accountName,
             activityDate: d,
           });
         }
 
         const historyItems = [
-          { field: "Status", oldValue: "open", newValue: opp.status, daysAgo: 5 },
+          { field: "Stage", oldValue: "Discovery", newValue: opp.stage, daysAgo: 5 },
           { field: "Close Date", oldValue: "2026-03-15", newValue: "2026-04-01", daysAgo: 8 },
           { field: "iARR", oldValue: "$45,000", newValue: `$${opp.iArr.toLocaleString()}`, daysAgo: 10 },
         ];
@@ -1231,7 +1333,7 @@ export async function registerRoutes(
             field: h.field,
             oldValue: h.oldValue,
             newValue: h.newValue,
-            changedBy: opp.ownerName,
+            changedBy: opp.accountName,
             changedAt: d,
           });
         }
@@ -1240,7 +1342,7 @@ export async function registerRoutes(
           tenantId,
           opportunityId: opp.id,
           content: "Customer mentioned they are evaluating competitors. Need to emphasize our AI capabilities.",
-          authorName: opp.ownerName,
+          authorName: opp.accountName,
         });
       }
 
@@ -1288,7 +1390,7 @@ export async function registerRoutes(
         const alertTypes = [
           { type: "stalled", severity: "high", title: "Deal Stalled", desc: `No activity for 14 days on ${opp.name}` },
           { type: "pushed", severity: "medium", title: "Close Date Pushed", desc: `${opp.name} pushed from March to April` },
-          { type: "risk_score", severity: "high", title: "Risk Score Spike", desc: `Risk score increased by 20 points for ${opp.customerName}` },
+          { type: "risk_score", severity: "high", title: "Risk Score Spike", desc: `Risk score increased by 20 points for ${opp.accountName}` },
         ];
         const at = alertTypes[i % 3];
         const d = new Date();
@@ -1321,13 +1423,14 @@ export async function registerRoutes(
         id: o.id,
         opportunityId: o.opportunityId,
         name: o.name,
-        customerName: o.customerName,
-        customerNumber: o.customerNumber,
-        status: o.status,
+        accountIdLong: o.accountIdLong,
+        accountName: o.accountName,
+        ultimateParentIdLong: o.ultimateParentIdLong,
+        ultimateParentName: o.ultimateParentName,
+        stage: o.stage,
         iArr: o.iArr,
-        forecastTag: o.forecastTag,
-        ownerName: o.ownerName,
-        territoryId: o.territoryId,
+        forecastCategory: o.forecastCategory,
+        territoryRegion: o.territoryRegion,
         closeDate: o.closeDate,
         riskScore: o.riskScore,
       }));
@@ -1344,23 +1447,24 @@ export async function registerRoutes(
       const snapshot2Data = snapshot1Data.map((o, i) => {
         const modified = { ...o };
         if (i === 0) { modified.iArr = o.iArr * 1.2; }
-        if (i === 1) { modified.forecastTag = "committed"; }
-        if (i === 2) { modified.status = "closed"; }
+        if (i === 1) { modified.forecastCategory = "Commit"; }
+        if (i === 2) { modified.stage = "Closed Won Booked"; }
         if (i === 5) { modified.iArr = o.iArr * 0.7; modified.riskScore = 75; }
-        if (i === 8) { modified.forecastTag = "upside"; }
+        if (i === 8) { modified.forecastCategory = "Pipeline"; }
         return modified;
       });
       snapshot2Data.push({
         id: 999,
         opportunityId: "OPP-051",
         name: "New Corp - Fresh Pipeline",
-        customerName: "New Corp",
-        customerNumber: "CUST-051",
-        status: "open",
+        accountIdLong: "ACCT-051",
+        accountName: "New Corp",
+        ultimateParentIdLong: "PARENT-051",
+        ultimateParentName: "New Corp",
+        stage: "Discovery",
         iArr: 85000,
-        forecastTag: "probable",
-        ownerName: "Sarah Jenkins",
-        territoryId: "rep-1",
+        forecastCategory: "Best Case",
+        territoryRegion: "East",
         closeDate: "2026-08-15",
         riskScore: 10,
       });
@@ -1376,9 +1480,9 @@ export async function registerRoutes(
 
       // Seed ruby action plans for high-value accounts
       const rubyPlans = [
-        { customerName: "Acme Corp", customerNumber: "CUST-001", csmName: "Sarah Jenkins", actionPlan: "Schedule QBR with VP Engineering. Present ROI analysis and expansion options for 2026.", status: "in_progress" as const },
-        { customerName: "Stark Industries", customerNumber: "CUST-009", csmName: "Harvey Specter", actionPlan: "Coordinate with solutions team on custom integration requirements. Target close by end of Q2.", status: "on_track" as const },
-        { customerName: "Wayne Enterprises", customerNumber: "CUST-010", csmName: "Louis Litt", actionPlan: "Renewal at risk - competitor evaluation underway. Executive sponsor meeting needed.", status: "at_risk" as const },
+        { ultimateParentName: "Acme Corp", ultimateParentIdLong: "PARENT-001", csmName: "Sarah Jenkins", actionPlan: "Schedule QBR with VP Engineering. Present ROI analysis and expansion options for 2026.", status: "in_progress" as const },
+        { ultimateParentName: "Stark Industries", ultimateParentIdLong: "PARENT-009", csmName: "Harvey Specter", actionPlan: "Coordinate with solutions team on custom integration requirements. Target close by end of Q2.", status: "on_track" as const },
+        { ultimateParentName: "Wayne Enterprises", ultimateParentIdLong: "PARENT-010", csmName: "Louis Litt", actionPlan: "Renewal at risk - competitor evaluation underway. Executive sponsor meeting needed.", status: "at_risk" as const },
       ];
       for (const rp of rubyPlans) {
         await storage.upsertRubyActionPlan({ tenantId, ...rp, territoryId: null });

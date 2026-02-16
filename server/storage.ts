@@ -73,7 +73,7 @@ export interface IStorage {
   createDataUpload(upload: InsertDataUpload): Promise<DataUpload>;
   updateDataUpload(id: number, data: Partial<DataUpload>): Promise<DataUpload | undefined>;
   getRubyActionPlans(tenantId: number): Promise<RubyActionPlan[]>;
-  getRubyActionPlanByAccount(tenantId: number, customerNumber: string): Promise<RubyActionPlan | undefined>;
+  getRubyActionPlanByAccount(tenantId: number, ultimateParentIdLong: string): Promise<RubyActionPlan | undefined>;
   upsertRubyActionPlan(plan: InsertRubyActionPlan): Promise<RubyActionPlan>;
   updateRubyActionPlan(id: number, data: Partial<RubyActionPlan>): Promise<RubyActionPlan | undefined>;
   deleteRubyActionPlansByTenant(tenantId: number): Promise<number>;
@@ -313,15 +313,15 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(rubyActionPlans).where(eq(rubyActionPlans.tenantId, tenantId));
   }
 
-  async getRubyActionPlanByAccount(tenantId: number, customerNumber: string): Promise<RubyActionPlan | undefined> {
+  async getRubyActionPlanByAccount(tenantId: number, ultimateParentIdLong: string): Promise<RubyActionPlan | undefined> {
     const [plan] = await db.select().from(rubyActionPlans).where(
-      and(eq(rubyActionPlans.tenantId, tenantId), eq(rubyActionPlans.customerNumber, customerNumber))
+      and(eq(rubyActionPlans.tenantId, tenantId), eq(rubyActionPlans.ultimateParentIdLong, ultimateParentIdLong))
     );
     return plan;
   }
 
   async upsertRubyActionPlan(plan: InsertRubyActionPlan): Promise<RubyActionPlan> {
-    const existing = await this.getRubyActionPlanByAccount(plan.tenantId, plan.customerNumber);
+    const existing = await this.getRubyActionPlanByAccount(plan.tenantId, plan.ultimateParentIdLong);
     if (existing) {
       const [updated] = await db.update(rubyActionPlans)
         .set({ ...plan, updatedAt: new Date() })
