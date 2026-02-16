@@ -1862,13 +1862,52 @@ export async function registerRoutes(
 
       const changes: any[] = [];
 
-      // New deals (in "to" but not in "from")
+      for (const [oppId, fromOpp] of fromMap) {
+        const toOpp = toMap.get(oppId);
+        const fromFcVal = calcForecast(fromOpp);
+        if (!toOpp) {
+          if (fromFcVal !== 0) {
+            changes.push({
+              type: "dropped",
+              opportunityId: oppId,
+              name: fromOpp.name,
+              accountName: fromOpp.accountName,
+              fromValue: getAmt(fromOpp),
+              toValue: 0,
+              fromStage: fromOpp.stage,
+              toStage: null,
+              fromForecastCategory: fromOpp.forecastCategory,
+              toForecastCategory: null,
+              impact: -fromFcVal,
+            });
+          }
+        } else {
+          const toFcVal = calcForecast(toOpp);
+          const impact = toFcVal - fromFcVal;
+          if (impact !== 0) {
+            changes.push({
+              type: impact < 0 ? "decreased" : "increased",
+              opportunityId: oppId,
+              name: toOpp.name,
+              accountName: toOpp.accountName,
+              fromValue: getAmt(fromOpp),
+              toValue: getAmt(toOpp),
+              fromStage: fromOpp.stage,
+              toStage: toOpp.stage,
+              fromForecastCategory: fromOpp.forecastCategory,
+              toForecastCategory: toOpp.forecastCategory,
+              impact,
+            });
+          }
+        }
+      }
+
       for (const [oppId, toOpp] of toMap) {
         if (!fromMap.has(oppId)) {
-          const impact = calcForecast(toOpp);
-          if (impact !== 0 || getAmt(toOpp) > 0) {
+          const toFcVal = calcForecast(toOpp);
+          if (toFcVal !== 0) {
             changes.push({
-              type: "new_deal",
+              type: "new",
               opportunityId: oppId,
               name: toOpp.name,
               accountName: toOpp.accountName,
@@ -1878,88 +1917,23 @@ export async function registerRoutes(
               toStage: toOpp.stage,
               fromForecastCategory: null,
               toForecastCategory: toOpp.forecastCategory,
-              impact: calcForecast(toOpp),
+              impact: toFcVal,
             });
           }
         }
       }
 
-      // Removed deals (in "from" but not in "to")
-      for (const [oppId, fromOpp] of fromMap) {
-        if (!toMap.has(oppId)) {
-          const impact = -calcForecast(fromOpp);
-          changes.push({
-            type: "removed_deal",
-            opportunityId: oppId,
-            name: fromOpp.name,
-            accountName: fromOpp.accountName,
-            fromValue: getAmt(fromOpp),
-            toValue: 0,
-            fromStage: fromOpp.stage,
-            toStage: null,
-            fromForecastCategory: fromOpp.forecastCategory,
-            toForecastCategory: null,
-            impact,
-          });
-        }
-      }
-
-      // Changed deals
-      for (const [oppId, toOpp] of toMap) {
-        const fromOpp = fromMap.get(oppId);
-        if (!fromOpp) continue;
-
-        const fromFc = calcForecast(fromOpp);
-        const toFc = calcForecast(toOpp);
-        const impact = toFc - fromFc;
-
-        const fieldChanges: string[] = [];
-        if (getAmt(fromOpp) !== getAmt(toOpp)) fieldChanges.push("iArr");
-        if (fromOpp.stage !== toOpp.stage) fieldChanges.push("stage");
-        if (fromOpp.forecastCategory !== toOpp.forecastCategory) fieldChanges.push("forecastCategory");
-        if (fromOpp.closeDate !== toOpp.closeDate) fieldChanges.push("closeDate");
-        if (fromOpp.riskScore !== toOpp.riskScore) fieldChanges.push("riskScore");
-
-        if (fieldChanges.length > 0) {
-          let changeType = "modified";
-          if (fromOpp.stage !== toOpp.stage && isClosedWon(toOpp.stage || "")) changeType = "closed_won";
-          else if (fromOpp.stage !== toOpp.stage && isClosedWon(fromOpp.stage || "")) changeType = "reopened";
-          else if (fromOpp.forecastCategory !== toOpp.forecastCategory) changeType = "category_change";
-          else if (getAmt(fromOpp) !== getAmt(toOpp)) changeType = "amount_change";
-
-          changes.push({
-            type: changeType,
-            opportunityId: oppId,
-            name: toOpp.name,
-            accountName: toOpp.accountName,
-            fromValue: getAmt(fromOpp),
-            toValue: getAmt(toOpp),
-            fromStage: fromOpp.stage,
-            toStage: toOpp.stage,
-            fromForecastCategory: fromOpp.forecastCategory,
-            toForecastCategory: toOpp.forecastCategory,
-            impact,
-            fieldChanges,
-          });
-        }
-      }
-
-      // Build waterfall bridge buckets
-      const newDealsImpact = changes.filter((c) => c.type === "new_deal").reduce((s, c) => s + c.impact, 0);
-      const removedDealsImpact = changes.filter((c) => c.type === "removed_deal").reduce((s, c) => s + c.impact, 0);
-      const closedWonImpact = changes.filter((c) => c.type === "closed_won").reduce((s, c) => s + c.impact, 0);
-      const categoryChangeImpact = changes.filter((c) => c.type === "category_change").reduce((s, c) => s + c.impact, 0);
-      const amountChangeImpact = changes.filter((c) => c.type === "amount_change").reduce((s, c) => s + c.impact, 0);
-      const otherImpact = changes.filter((c) => c.type === "modified" || c.type === "reopened").reduce((s, c) => s + c.impact, 0);
+      const droppedImpact = changes.filter((c) => c.type === "dropped").reduce((s, c) => s + c.impact, 0);
+      const decreasedImpact = changes.filter((c) => c.type === "decreased").reduce((s, c) => s + c.impact, 0);
+      const increasedImpact = changes.filter((c) => c.type === "increased").reduce((s, c) => s + c.impact, 0);
+      const newImpact = changes.filter((c) => c.type === "new").reduce((s, c) => s + c.impact, 0);
 
       const bridge = [
         { label: fromSnap.snapshotName, value: fromTotal, type: "start" },
-        { label: "New Deals", value: newDealsImpact, type: "delta" },
-        { label: "Removed Deals", value: removedDealsImpact, type: "delta" },
-        { label: "Closed Won", value: closedWonImpact, type: "delta" },
-        { label: "Category Changes", value: categoryChangeImpact, type: "delta" },
-        { label: "Amount Changes", value: amountChangeImpact, type: "delta" },
-        { label: "Other Changes", value: otherImpact, type: "delta" },
+        { label: "Dropped Deals", value: droppedImpact, type: "delta" },
+        { label: "Decreased", value: decreasedImpact, type: "delta" },
+        { label: "Increased", value: increasedImpact, type: "delta" },
+        { label: "New Deals", value: newImpact, type: "delta" },
         { label: toSnap.snapshotName, value: toTotal, type: "end" },
       ];
 
@@ -1970,9 +1944,10 @@ export async function registerRoutes(
         changes: changes.sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact)),
         summary: {
           netChange: toTotal - fromTotal,
-          newDeals: changes.filter((c) => c.type === "new_deal").length,
-          removedDeals: changes.filter((c) => c.type === "removed_deal").length,
-          modifiedDeals: changes.filter((c) => !["new_deal", "removed_deal"].includes(c.type)).length,
+          droppedDeals: changes.filter((c) => c.type === "dropped").length,
+          newDeals: changes.filter((c) => c.type === "new").length,
+          decreasedDeals: changes.filter((c) => c.type === "decreased").length,
+          increasedDeals: changes.filter((c) => c.type === "increased").length,
         },
       });
     } catch (err) {

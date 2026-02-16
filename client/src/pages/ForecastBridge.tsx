@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import {
@@ -38,19 +38,17 @@ import {
 } from "@/components/ui/dialog";
 import {
   ArrowRight,
-  ArrowUpRight,
-  ArrowDownRight,
   Plus,
   Minus,
-  RefreshCw,
   Camera,
   TrendingUp,
   TrendingDown,
-  Equal,
   Loader2,
   GitCompareArrows,
   Info,
   Trash2,
+  ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import {
   BarChart,
@@ -61,7 +59,6 @@ import {
   Tooltip,
   ResponsiveContainer,
   Cell,
-  ReferenceLine,
 } from "recharts";
 import { useAuth } from "@/lib/auth";
 
@@ -86,7 +83,7 @@ interface BridgeItem {
 }
 
 interface ChangeItem {
-  type: string;
+  type: "dropped" | "new" | "decreased" | "increased";
   opportunityId: string;
   name: string;
   accountName: string;
@@ -97,30 +94,26 @@ interface ChangeItem {
   fromForecastCategory: string | null;
   toForecastCategory: string | null;
   impact: number;
-  fieldChanges?: string[];
 }
+
+const CATEGORY_CONFIG: Record<string, { label: string; color: string; bgColor: string; borderColor: string; icon: typeof Minus; badgeVariant: "default" | "destructive" | "outline" | "secondary" }> = {
+  dropped: { label: "Dropped Deals", color: "text-red-600", bgColor: "bg-red-50", borderColor: "border-red-200", icon: Minus, badgeVariant: "destructive" },
+  decreased: { label: "Decreased Deals", color: "text-orange-600", bgColor: "bg-orange-50", borderColor: "border-orange-200", icon: TrendingDown, badgeVariant: "secondary" },
+  increased: { label: "Increased Deals", color: "text-green-600", bgColor: "bg-green-50", borderColor: "border-green-200", icon: TrendingUp, badgeVariant: "default" },
+  new: { label: "New Deals", color: "text-blue-600", bgColor: "bg-blue-50", borderColor: "border-blue-200", icon: Plus, badgeVariant: "default" },
+};
+
+const WATERFALL_ORDER: Array<"dropped" | "decreased" | "increased" | "new"> = ["dropped", "decreased", "increased", "new"];
 
 function WaterfallChart({ bridge }: { bridge: BridgeItem[] }) {
   let runningTotal = 0;
-  const chartData = bridge.map((item, index) => {
+  const chartData = bridge.map((item) => {
     if (item.type === "start") {
       runningTotal = item.value;
-      return {
-        name: item.label,
-        value: item.value,
-        base: 0,
-        fill: "hsl(var(--primary))",
-        isTotal: true,
-      };
+      return { name: item.label, value: item.value, base: 0, fill: "hsl(var(--primary))", isTotal: true };
     }
     if (item.type === "end") {
-      return {
-        name: item.label,
-        value: item.value,
-        base: 0,
-        fill: "hsl(var(--primary))",
-        isTotal: true,
-      };
+      return { name: item.label, value: item.value, base: 0, fill: "hsl(var(--primary))", isTotal: true };
     }
     const base = item.value >= 0 ? runningTotal : runningTotal + item.value;
     runningTotal += item.value;
@@ -128,12 +121,7 @@ function WaterfallChart({ bridge }: { bridge: BridgeItem[] }) {
       name: item.label,
       value: Math.abs(item.value),
       base,
-      fill:
-        item.value > 0
-          ? "hsl(var(--chart-2))"
-          : item.value < 0
-          ? "hsl(var(--destructive))"
-          : "hsl(var(--muted))",
+      fill: item.value > 0 ? "hsl(142, 71%, 45%)" : item.value < 0 ? "hsl(0, 84%, 60%)" : "hsl(var(--muted))",
       isTotal: false,
     };
   });
@@ -142,23 +130,10 @@ function WaterfallChart({ bridge }: { bridge: BridgeItem[] }) {
     <ResponsiveContainer width="100%" height={320}>
       <BarChart data={chartData} margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-        <XAxis
-          dataKey="name"
-          tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-          angle={-20}
-          textAnchor="end"
-          height={60}
-        />
-        <YAxis
-          tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-          tickFormatter={(v) => formatCompact(v)}
-        />
+        <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} angle={-15} textAnchor="end" height={60} />
+        <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => formatCompact(v)} />
         <Tooltip
-          contentStyle={{
-            backgroundColor: "hsl(var(--card))",
-            borderColor: "hsl(var(--border))",
-            borderRadius: "8px",
-          }}
+          contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }}
           formatter={(value: number, name: string, props: any) => {
             const item = props.payload;
             if (item.isTotal) return [formatCurrency(item.value), "Total"];
@@ -176,46 +151,83 @@ function WaterfallChart({ bridge }: { bridge: BridgeItem[] }) {
   );
 }
 
-function ChangeTypeIcon({ type }: { type: string }) {
-  switch (type) {
-    case "new_deal":
-      return <Plus className="h-4 w-4 text-green-600" />;
-    case "removed_deal":
-      return <Minus className="h-4 w-4 text-red-600" />;
-    case "closed_won":
-      return <TrendingUp className="h-4 w-4 text-blue-600" />;
-    case "category_change":
-      return <RefreshCw className="h-4 w-4 text-amber-600" />;
-    case "amount_change":
-      return <TrendingDown className="h-4 w-4 text-purple-600" />;
-    default:
-      return <Equal className="h-4 w-4 text-gray-500" />;
-  }
-}
+function CategorySection({ type, deals, fromName, toName }: { type: string; deals: ChangeItem[]; fromName: string; toName: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const config = CATEGORY_CONFIG[type];
+  if (!config || deals.length === 0) return null;
 
-function ChangeTypeBadge({ type }: { type: string }) {
-  const labels: Record<string, string> = {
-    new_deal: "New Deal",
-    removed_deal: "Removed",
-    closed_won: "Closed Won",
-    category_change: "Category Change",
-    amount_change: "Amount Change",
-    reopened: "Reopened",
-    modified: "Modified",
-  };
-  const variants: Record<string, "default" | "destructive" | "outline" | "secondary"> = {
-    new_deal: "default",
-    removed_deal: "destructive",
-    closed_won: "default",
-    category_change: "secondary",
-    amount_change: "secondary",
-    reopened: "outline",
-    modified: "outline",
-  };
+  const totalImpact = deals.reduce((s, d) => s + d.impact, 0);
+  const Icon = config.icon;
+
   return (
-    <Badge variant={variants[type] || "outline"} className="text-xs">
-      {labels[type] || type}
-    </Badge>
+    <div className={`rounded-lg border ${config.borderColor} overflow-hidden`} data-testid={`section-${type}`}>
+      <button
+        className={`w-full flex items-center justify-between px-4 py-3 ${config.bgColor} hover:opacity-90 transition-opacity`}
+        onClick={() => setIsOpen(!isOpen)}
+        data-testid={`button-toggle-${type}`}
+      >
+        <div className="flex items-center gap-3">
+          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+          <Icon className={`h-5 w-5 ${config.color}`} />
+          <span className="font-semibold text-sm">{config.label}</span>
+          <Badge variant="outline" className="text-xs ml-1">{deals.length} deal{deals.length !== 1 ? "s" : ""}</Badge>
+        </div>
+        <span className={`font-bold text-sm tabular-nums ${config.color}`}>
+          {totalImpact >= 0 ? "+" : ""}{formatCurrency(totalImpact)}
+        </span>
+      </button>
+      {isOpen && (
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/30">
+              <TableHead>Deal</TableHead>
+              <TableHead>Account</TableHead>
+              <TableHead className="text-right">{fromName}</TableHead>
+              <TableHead className="text-center w-[40px]"></TableHead>
+              <TableHead className="text-right">{toName}</TableHead>
+              <TableHead className="text-right">Impact</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {deals.map((deal, i) => (
+              <TableRow key={`${deal.opportunityId}-${i}`} data-testid={`row-${type}-${deal.opportunityId}`}>
+                <TableCell>
+                  <div>
+                    <p className="font-medium text-sm">{deal.name}</p>
+                    <p className="text-xs text-muted-foreground">{deal.opportunityId}</p>
+                  </div>
+                </TableCell>
+                <TableCell className="text-sm">{deal.accountName}</TableCell>
+                <TableCell className="text-right">
+                  <div>
+                    <p className="text-sm font-medium">{deal.fromValue ? formatCurrency(deal.fromValue) : "—"}</p>
+                    {deal.fromForecastCategory && (
+                      <p className="text-xs text-muted-foreground">{deal.fromForecastCategory} / {deal.fromStage}</p>
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell className="text-center">
+                  <ArrowRight className="h-4 w-4 text-muted-foreground mx-auto" />
+                </TableCell>
+                <TableCell className="text-right">
+                  <div>
+                    <p className="text-sm font-medium">{deal.toValue ? formatCurrency(deal.toValue) : "—"}</p>
+                    {deal.toForecastCategory && (
+                      <p className="text-xs text-muted-foreground">{deal.toForecastCategory} / {deal.toStage}</p>
+                    )}
+                  </div>
+                </TableCell>
+                <TableCell className="text-right">
+                  <span className={`font-semibold text-sm ${deal.impact > 0 ? "text-green-600" : deal.impact < 0 ? "text-red-600" : "text-muted-foreground"}`}>
+                    {deal.impact > 0 ? "+" : ""}{formatCurrency(deal.impact)}
+                  </span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
   );
 }
 
@@ -227,7 +239,6 @@ export default function ForecastBridge() {
   const [toId, setToId] = useState<string>("");
   const [snapshotName, setSnapshotName] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [filterType, setFilterType] = useState<string>("all");
 
   const { data: snapshots, isLoading: snapshotsLoading } = useQuery({
     queryKey: ["/api/forecast/snapshots"],
@@ -269,21 +280,21 @@ export default function ForecastBridge() {
     },
   });
 
-  const filteredChanges = bridgeData?.changes?.filter((c: ChangeItem) => {
-    if (filterType === "all") return true;
-    return c.type === filterType;
-  }) || [];
+  const categorizedChanges = useMemo(() => {
+    if (!bridgeData?.changes) return { dropped: [], decreased: [], increased: [], new: [] };
+    const grouped: Record<string, ChangeItem[]> = { dropped: [], decreased: [], increased: [], new: [] };
+    for (const c of bridgeData.changes) {
+      if (grouped[c.type]) grouped[c.type].push(c);
+    }
+    return grouped;
+  }, [bridgeData]);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-bridge-title">
-            Forecast Bridge
-          </h1>
-          <p className="text-muted-foreground text-sm mt-1">
-            Compare any two forecast periods and trace changes at the deal level
-          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-bridge-title">Forecast Bridge</h1>
+          <p className="text-muted-foreground text-sm mt-1">Compare any two forecast periods and trace deal-level changes</p>
         </div>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
@@ -295,25 +306,14 @@ export default function ForecastBridge() {
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Take Forecast Snapshot</DialogTitle>
-              <DialogDescription>
-                Capture the current state of all opportunities. You can compare this snapshot against others later.
-              </DialogDescription>
+              <DialogDescription>Capture the current state of all opportunities. You can compare this snapshot against others later.</DialogDescription>
             </DialogHeader>
             <div className="space-y-2 py-4">
               <Label>Snapshot Name</Label>
-              <Input
-                data-testid="input-snapshot-name"
-                placeholder="e.g., Week 6 Forecast, End of Month"
-                value={snapshotName}
-                onChange={(e) => setSnapshotName(e.target.value)}
-              />
+              <Input data-testid="input-snapshot-name" placeholder="e.g., Week 6 Forecast, End of Month" value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)} />
             </div>
             <DialogFooter>
-              <Button
-                data-testid="button-save-snapshot"
-                onClick={() => createSnapshotMutation.mutate(snapshotName)}
-                disabled={!snapshotName.trim() || createSnapshotMutation.isPending}
-              >
+              <Button data-testid="button-save-snapshot" onClick={() => createSnapshotMutation.mutate(snapshotName)} disabled={!snapshotName.trim() || createSnapshotMutation.isPending}>
                 {createSnapshotMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                 Save Snapshot
               </Button>
@@ -328,15 +328,11 @@ export default function ForecastBridge() {
             <GitCompareArrows className="h-5 w-5 text-primary" />
             Select Periods to Compare
           </CardTitle>
-          <CardDescription>
-            Choose two snapshots to see what changed between them
-          </CardDescription>
+          <CardDescription>Choose two snapshots to see what changed between them</CardDescription>
         </CardHeader>
         <CardContent>
           {snapshotsLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
+            <div className="flex items-center justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
           ) : !snapshots?.length ? (
             <div className="text-center py-8 text-muted-foreground">
               <Camera className="h-10 w-10 mx-auto mb-3 opacity-50" />
@@ -348,14 +344,10 @@ export default function ForecastBridge() {
               <div className="space-y-2 flex-1">
                 <Label>From (Earlier Period)</Label>
                 <Select value={fromId} onValueChange={setFromId}>
-                  <SelectTrigger data-testid="select-from-snapshot">
-                    <SelectValue placeholder="Select starting snapshot..." />
-                  </SelectTrigger>
+                  <SelectTrigger data-testid="select-from-snapshot"><SelectValue placeholder="Select starting snapshot..." /></SelectTrigger>
                   <SelectContent>
                     {snapshots.map((s: any) => (
-                      <SelectItem key={s.id} value={String(s.id)}>
-                        {s.snapshotName} ({new Date(s.snapshotDate).toLocaleString()}) - {s.oppCount} deals
-                      </SelectItem>
+                      <SelectItem key={s.id} value={String(s.id)}>{s.snapshotName} ({new Date(s.snapshotDate).toLocaleString()}) - {s.oppCount} deals</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -364,24 +356,15 @@ export default function ForecastBridge() {
               <div className="space-y-2 flex-1">
                 <Label>To (Later Period)</Label>
                 <Select value={toId} onValueChange={setToId}>
-                  <SelectTrigger data-testid="select-to-snapshot">
-                    <SelectValue placeholder="Select ending snapshot..." />
-                  </SelectTrigger>
+                  <SelectTrigger data-testid="select-to-snapshot"><SelectValue placeholder="Select ending snapshot..." /></SelectTrigger>
                   <SelectContent>
                     {snapshots.map((s: any) => (
-                      <SelectItem key={s.id} value={String(s.id)}>
-                        {s.snapshotName} ({new Date(s.snapshotDate).toLocaleString()}) - {s.oppCount} deals
-                      </SelectItem>
+                      <SelectItem key={s.id} value={String(s.id)}>{s.snapshotName} ({new Date(s.snapshotDate).toLocaleString()}) - {s.oppCount} deals</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-              <Button
-                data-testid="button-compare"
-                onClick={() => refetchBridge()}
-                disabled={!fromId || !toId || fromId === toId || bridgeLoading}
-                className="shrink-0"
-              >
+              <Button data-testid="button-compare" onClick={() => refetchBridge()} disabled={!fromId || !toId || fromId === toId || bridgeLoading} className="shrink-0">
                 {bridgeLoading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <GitCompareArrows className="h-4 w-4 mr-2" />}
                 Compare
               </Button>
@@ -413,22 +396,11 @@ export default function ForecastBridge() {
                     <TableCell data-testid={`text-snapshot-date-${s.id}`}>{new Date(s.snapshotDate).toLocaleString()}</TableCell>
                     <TableCell>{s.oppCount}</TableCell>
                     {isAdmin && (
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        data-testid={`button-delete-snapshot-${s.id}`}
-                        onClick={() => {
-                          if (confirm(`Delete snapshot "${s.snapshotName}"?`)) {
-                            deleteSnapshotMutation.mutate(s.id);
-                          }
-                        }}
-                        disabled={deleteSnapshotMutation.isPending}
-                        className="text-destructive hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
+                      <TableCell>
+                        <Button variant="ghost" size="icon" data-testid={`button-delete-snapshot-${s.id}`} onClick={() => { if (confirm(`Delete snapshot "${s.snapshotName}"?`)) deleteSnapshotMutation.mutate(s.id); }} disabled={deleteSnapshotMutation.isPending} className="text-destructive hover:text-destructive">
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
                     )}
                   </TableRow>
                 ))}
@@ -439,14 +411,12 @@ export default function ForecastBridge() {
       )}
 
       {bridgeLoading && (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </div>
+        <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       )}
 
       {bridgeData && !bridgeLoading && (
         <>
-          <div className="grid grid-cols-4 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <Card>
               <CardContent className="pt-4 pb-4">
                 <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{bridgeData.from.name}</p>
@@ -456,44 +426,54 @@ export default function ForecastBridge() {
             </Card>
             <Card>
               <CardContent className="pt-4 pb-4">
-                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{bridgeData.to.name}</p>
-                <p className="text-2xl font-bold mt-1" data-testid="text-to-total">{formatCurrency(bridgeData.to.total)}</p>
-                <p className="text-xs text-muted-foreground">{new Date(bridgeData.to.date).toLocaleDateString()}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-4 pb-4">
                 <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Net Change</p>
                 <p className={`text-2xl font-bold mt-1 ${bridgeData.summary.netChange >= 0 ? "text-green-600" : "text-red-600"}`} data-testid="text-net-change">
                   {bridgeData.summary.netChange >= 0 ? "+" : ""}{formatCurrency(bridgeData.summary.netChange)}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {bridgeData.from.total > 0
-                    ? `${((bridgeData.summary.netChange / bridgeData.from.total) * 100).toFixed(1)}% change`
-                    : "N/A"}
+                  {bridgeData.from.total > 0 ? `${((bridgeData.summary.netChange / bridgeData.from.total) * 100).toFixed(1)}% change` : "N/A"}
                 </p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="pt-4 pb-4">
-                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Deals Changed</p>
-                <div className="flex items-baseline gap-3 mt-1">
-                  <span className="text-2xl font-bold" data-testid="text-deals-changed">
-                    {bridgeData.summary.newDeals + bridgeData.summary.removedDeals + bridgeData.summary.modifiedDeals}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  +{bridgeData.summary.newDeals} new, -{bridgeData.summary.removedDeals} removed, ~{bridgeData.summary.modifiedDeals} modified
-                </p>
+                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{bridgeData.to.name}</p>
+                <p className="text-2xl font-bold mt-1" data-testid="text-to-total">{formatCurrency(bridgeData.to.total)}</p>
+                <p className="text-xs text-muted-foreground">{new Date(bridgeData.to.date).toLocaleDateString()}</p>
               </CardContent>
             </Card>
           </div>
 
+          <div className="grid grid-cols-4 gap-3">
+            {WATERFALL_ORDER.map(type => {
+              const deals = categorizedChanges[type] || [];
+              const config = CATEGORY_CONFIG[type];
+              const totalImpact = deals.reduce((s: number, d: ChangeItem) => s + d.impact, 0);
+              const Icon = config.icon;
+              return (
+                <Card key={type} className={`${config.borderColor} border`}>
+                  <CardContent className="pt-3 pb-3">
+                    <div className="flex items-center gap-2">
+                      <div className={`p-1.5 rounded-md ${config.bgColor}`}><Icon className={`h-4 w-4 ${config.color}`} /></div>
+                      <div>
+                        <p className="text-xs text-muted-foreground font-medium">{config.label}</p>
+                        <p className={`text-lg font-bold ${config.color}`} data-testid={`text-${type}-impact`}>
+                          {totalImpact >= 0 ? "+" : ""}{formatCurrency(totalImpact)}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">{deals.length} deal{deals.length !== 1 ? "s" : ""}</p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Forecast Waterfall Bridge</CardTitle>
+              <CardTitle className="text-lg">Forecast Waterfall</CardTitle>
               <CardDescription>
-                Visual breakdown of what moved the forecast from {bridgeData.from.name} to {bridgeData.to.name}
+                {bridgeData.from.name} → {bridgeData.to.name}: Dropped, Decreased, Increased, New Deals
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -503,111 +483,17 @@ export default function ForecastBridge() {
 
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-lg">Deal-Level Changes</CardTitle>
-                  <CardDescription>
-                    Every opportunity that changed between the two periods, sorted by impact
-                  </CardDescription>
-                </div>
-                <Select value={filterType} onValueChange={setFilterType}>
-                  <SelectTrigger className="w-[180px]" data-testid="select-change-filter">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Changes</SelectItem>
-                    <SelectItem value="new_deal">New Deals</SelectItem>
-                    <SelectItem value="removed_deal">Removed Deals</SelectItem>
-                    <SelectItem value="closed_won">Closed Won</SelectItem>
-                    <SelectItem value="category_change">Category Changes</SelectItem>
-                    <SelectItem value="amount_change">Amount Changes</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+              <CardTitle className="text-lg">Deal-Level Breakdown</CardTitle>
+              <CardDescription>Click each category to see the individual deals driving the forecast change</CardDescription>
             </CardHeader>
-            <CardContent>
-              {filteredChanges.length === 0 ? (
+            <CardContent className="space-y-3">
+              {WATERFALL_ORDER.map(type => (
+                <CategorySection key={type} type={type} deals={categorizedChanges[type] || []} fromName={bridgeData.from.name} toName={bridgeData.to.name} />
+              ))}
+              {bridgeData.changes.length === 0 && (
                 <div className="text-center py-8 text-muted-foreground">
                   <Info className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                  <p>No changes found for this filter</p>
-                </div>
-              ) : (
-                <div className="rounded-lg border overflow-hidden">
-                  <Table>
-                    <TableHeader>
-                      <TableRow className="bg-muted/50">
-                        <TableHead className="w-[130px]">Change Type</TableHead>
-                        <TableHead>Deal</TableHead>
-                        <TableHead>Account</TableHead>
-                        <TableHead className="text-right">From</TableHead>
-                        <TableHead className="text-center w-[40px]"></TableHead>
-                        <TableHead className="text-right">To</TableHead>
-                        <TableHead className="text-right">Forecast Impact</TableHead>
-                        <TableHead>Details</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredChanges.map((change: ChangeItem, i: number) => (
-                        <TableRow key={`${change.opportunityId}-${i}`} data-testid={`row-change-${change.opportunityId}`}>
-                          <TableCell>
-                            <div className="flex items-center gap-1.5">
-                              <ChangeTypeIcon type={change.type} />
-                              <ChangeTypeBadge type={change.type} />
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div>
-                              <p className="font-medium text-sm">{change.name}</p>
-                              <p className="text-xs text-muted-foreground">{change.opportunityId}</p>
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-sm">{change.accountName}</TableCell>
-                          <TableCell className="text-right">
-                            <div>
-                              <p className="text-sm font-medium">{change.fromValue ? formatCurrency(change.fromValue) : "—"}</p>
-                              {change.fromForecastCategory && (
-                                <p className="text-xs text-muted-foreground capitalize">{change.fromForecastCategory} / {change.fromStage}</p>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <ArrowRight className="h-4 w-4 text-muted-foreground mx-auto" />
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div>
-                              <p className="text-sm font-medium">{change.toValue ? formatCurrency(change.toValue) : "—"}</p>
-                              {change.toForecastCategory && (
-                                <p className="text-xs text-muted-foreground capitalize">{change.toForecastCategory} / {change.toStage}</p>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <span
-                              className={`font-semibold text-sm ${
-                                change.impact > 0 ? "text-green-600" : change.impact < 0 ? "text-red-600" : "text-muted-foreground"
-                              }`}
-                            >
-                              {change.impact > 0 ? "+" : ""}
-                              {formatCurrency(change.impact)}
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            {change.fieldChanges?.length ? (
-                              <div className="flex flex-wrap gap-1">
-                                {change.fieldChanges.map((f) => (
-                                  <Badge key={f} variant="outline" className="text-[10px] px-1.5 py-0">
-                                    {f}
-                                  </Badge>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                  <p>No changes found between these two snapshots</p>
                 </div>
               )}
             </CardContent>
