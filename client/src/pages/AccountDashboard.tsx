@@ -266,10 +266,8 @@ export default function AccountDashboard() {
   const [location, navigate] = useLocation();
   const queryClient = useQueryClient();
   const accountKey = useMemo(() => {
-    const prefix = "/app/account/";
-    const idx = location.indexOf(prefix);
-    if (idx === -1) return "";
-    return decodeURIComponent(location.slice(idx + prefix.length));
+    const params = new URLSearchParams(window.location.search);
+    return params.get("key") || "";
   }, [location]);
 
   const { data, isLoading } = useQuery<AccountDashboardData>({

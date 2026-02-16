@@ -789,7 +789,7 @@ export default function RubyAccounts() {
                             <div className="flex items-center gap-1.5">
                               <button
                                 className="text-left font-medium text-primary hover:underline"
-                                onClick={(e) => { e.stopPropagation(); navigate(`/app/account/${encodeURIComponent(account.ultimateParentIdLong)}`); }}
+                                onClick={(e) => { e.stopPropagation(); navigate(`/app/account?key=${encodeURIComponent(account.ultimateParentIdLong)}`); }}
                                 data-testid={`link-account-${account.ultimateParentIdLong}`}
                               >
                                 {account.ultimateParentName}
