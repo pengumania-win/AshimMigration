@@ -263,10 +263,11 @@ function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
 }
 
 export default function AccountDashboard() {
-  const [, params] = useRoute("/app/account/:accountKey");
+  const [, params] = useRoute("/app/account/:accountKey*");
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
-  const accountKey = params?.accountKey || "";
+  const rawKey = (params as any)?.["accountKey*"] || (params as any)?.accountKey || "";
+  const accountKey = decodeURIComponent(rawKey);
 
   const { data, isLoading } = useQuery<AccountDashboardData>({
     queryKey: ["/api/account-dashboard", accountKey],

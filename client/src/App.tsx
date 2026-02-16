@@ -13,7 +13,6 @@ import Register from "@/pages/auth/Register";
 
 // App Pages
 import Dashboard from "@/pages/Dashboard";
-import Pipeline from "@/pages/Pipeline";
 import Forecast from "@/pages/Forecast";
 import DealDetail from "@/pages/DealDetail";
 import Alerts from "@/pages/Alerts";
@@ -50,13 +49,12 @@ function Router() {
               <Switch>
                 <Route path="/app/dashboard" component={Dashboard} />
                 <Route path="/app/forecast" component={Forecast} />
-                <Route path="/app/pipeline" component={Pipeline} />
                 <Route path="/app/deal/:id" component={DealDetail} />
                 <Route path="/app/alerts" component={Alerts} />
                 <Route path="/app/bridge" component={ForecastBridge} />
                 <Route path="/app/builder" component={ForecastBuilder} />
                 <Route path="/app/ruby" component={RubyAccounts} />
-                <Route path="/app/account/:accountKey" component={AccountDashboard} />
+                <Route path="/app/account/:accountKey*" component={AccountDashboard} />
                 <Route path="/app/my-actions" component={MyActions} />
                 <Route path="/app/admin" component={Admin} />
                 <Route path="/app/admin/risk-rules" component={RiskRules} />
