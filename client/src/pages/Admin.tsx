@@ -1231,7 +1231,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
                   {uploads.map((upload: any) => (
                     <TableRow key={upload.id} data-testid={`row-upload-${upload.id}`}>
                       <TableCell className="text-sm text-muted-foreground">
-                        {new Date(upload.createdAt).toLocaleDateString()}
+                        {new Date(upload.createdAt).toLocaleString()}
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline" className="capitalize">{upload.dataType.replace("_", " ")}</Badge>

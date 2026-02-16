@@ -339,7 +339,7 @@ export default function ForecastBridge() {
                   <SelectContent>
                     {snapshots.map((s: any) => (
                       <SelectItem key={s.id} value={String(s.id)}>
-                        {s.snapshotName} ({new Date(s.snapshotDate).toLocaleDateString()}) - {s.oppCount} deals
+                        {s.snapshotName} ({new Date(s.snapshotDate).toLocaleString()}) - {s.oppCount} deals
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -355,7 +355,7 @@ export default function ForecastBridge() {
                   <SelectContent>
                     {snapshots.map((s: any) => (
                       <SelectItem key={s.id} value={String(s.id)}>
-                        {s.snapshotName} ({new Date(s.snapshotDate).toLocaleDateString()}) - {s.oppCount} deals
+                        {s.snapshotName} ({new Date(s.snapshotDate).toLocaleString()}) - {s.oppCount} deals
                       </SelectItem>
                     ))}
                   </SelectContent>
