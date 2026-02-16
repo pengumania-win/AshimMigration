@@ -1384,11 +1384,11 @@ export async function registerRoutes(
               console.log("[upload] UNMAPPED headers:", unmappedKeys);
             }
           }
-          for (const rawRow of data) {
+          const mappedOpps = data.map((rawRow: any, idx: number) => {
             const row = mapUploadHeaders(rawRow);
-            await storage.upsertOpportunity({
+            return {
               tenantId,
-              opportunityId: row.opportunityId || row.opportunity_id || `OPP-${String(recordCount + 1).padStart(3, "0")}`,
+              opportunityId: row.opportunityId || row.opportunity_id || `OPP-${String(idx + 1).padStart(5, "0")}`,
               name: row.name || "Unnamed Deal",
               accountIdLong: row.accountIdLong || row.account_id_long || "ACCT-000",
               accountName: row.accountName || row.account_name || "Unknown",
@@ -1493,9 +1493,11 @@ export async function registerRoutes(
               valueDrivers: row.valueDrivers || row.value_drivers || null,
               valueDriversOther: row.valueDriversOther || row.value_drivers_other || null,
               lostReason: row.lostReason || row.lost_reason || null,
-            });
-            recordCount++;
-          }
+            };
+          });
+          console.log(`[upload] Mapped ${mappedOpps.length} opportunities, starting bulk upsert...`);
+          recordCount = await storage.bulkUpsertOpportunities(mappedOpps);
+          console.log(`[upload] Bulk upsert completed: ${recordCount} records`);
         } else if (dataType === "territories") {
           if (replaceExisting) {
             await storage.deleteForecastTerritoriesByTenant(tenantId);

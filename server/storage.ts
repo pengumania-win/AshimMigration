@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "@shared/schema";
@@ -52,6 +52,7 @@ export interface IStorage {
   getOpportunity(id: number): Promise<Opportunity | undefined>;
   createOpportunity(opp: InsertOpportunity): Promise<Opportunity>;
   upsertOpportunity(opp: InsertOpportunity): Promise<Opportunity>;
+  bulkUpsertOpportunities(opps: InsertOpportunity[]): Promise<number>;
   updateOpportunity(id: number, data: Partial<Opportunity>): Promise<Opportunity | undefined>;
   deleteOpportunitiesByTenant(tenantId: number): Promise<number>;
   getForecastTerritories(tenantId: number): Promise<ForecastTerritory[]>;
@@ -300,6 +301,127 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return result;
+  }
+
+  async bulkUpsertOpportunities(opps: InsertOpportunity[]): Promise<number> {
+    if (opps.length === 0) return 0;
+    const BATCH_SIZE = 500;
+    let total = 0;
+    for (let i = 0; i < opps.length; i += BATCH_SIZE) {
+      const batch = opps.slice(i, i + BATCH_SIZE);
+      await db.insert(opportunities).values(batch)
+        .onConflictDoUpdate({
+          target: [opportunities.tenantId, opportunities.opportunityId],
+          set: {
+            name: sql`excluded.name`,
+            accountIdLong: sql`excluded.account_id_long`,
+            accountName: sql`excluded.account_name`,
+            ultimateParentIdLong: sql`excluded.ultimate_parent_id_long`,
+            ultimateParentName: sql`excluded.ultimate_parent_name`,
+            territoryUltimateGeo: sql`excluded.territory_ultimate_geo`,
+            territoryArea: sql`excluded.territory_area`,
+            territoryRegion: sql`excluded.territory_region`,
+            stage: sql`excluded.stage`,
+            forecastCategory: sql`excluded.forecast_category`,
+            type: sql`excluded.type`,
+            dealType: sql`excluded.deal_type`,
+            dealSubType: sql`excluded.deal_sub_type`,
+            iArr: sql`excluded.i_arr`,
+            iArrCurrency: sql`excluded.i_arr_currency`,
+            billedArr: sql`excluded.billed_arr`,
+            billedArrCurrency: sql`excluded.billed_arr_currency`,
+            totalAmount: sql`excluded.total_amount`,
+            totalAmountCurrency: sql`excluded.total_amount_currency`,
+            tcv: sql`excluded.tcv`,
+            tcvCurrency: sql`excluded.tcv_currency`,
+            period1BillingAmount: sql`excluded.period1_billing_amount`,
+            period1BillingCurrency: sql`excluded.period1_billing_currency`,
+            bookedArr: sql`excluded.booked_arr`,
+            bookedArrCurrency: sql`excluded.booked_arr_currency`,
+            arrToRenew: sql`excluded.arr_to_renew`,
+            arrToRenewCurrency: sql`excluded.arr_to_renew_currency`,
+            forecastAmount: sql`excluded.forecast_amount`,
+            forecastAmountCurrency: sql`excluded.forecast_amount_currency`,
+            closeDate: sql`excluded.close_date`,
+            renewalExpiryDate: sql`excluded.renewal_expiry_date`,
+            duration: sql`excluded.duration`,
+            contractStartDate: sql`excluded.contract_start_date`,
+            contractEndDate: sql`excluded.contract_end_date`,
+            reportingDate: sql`excluded.reporting_date`,
+            billingCycle: sql`excluded.billing_cycle`,
+            riskScore: sql`excluded.risk_score`,
+            riskFactors: sql`excluded.risk_factors`,
+            lastActivityDate: sql`excluded.last_activity_date`,
+            nextStep: sql`excluded.next_step`,
+            accountId: sql`excluded.account_id`,
+            accountAnnualRevenue: sql`excluded.account_annual_revenue`,
+            accountClassification: sql`excluded.account_classification`,
+            accountCountry: sql`excluded.account_country`,
+            accountOwnerId: sql`excluded.account_owner_id`,
+            accountSubVertical: sql`excluded.account_sub_vertical`,
+            accountTopAccount: sql`excluded.account_top_account`,
+            accountTopAccountGtm: sql`excluded.account_top_account_gtm`,
+            accountVertical: sql`excluded.account_vertical`,
+            accountRegion: sql`excluded.account_region`,
+            accountGeo: sql`excluded.account_geo`,
+            ultimateParentClassification: sql`excluded.ultimate_parent_classification`,
+            billingCountry: sql`excluded.billing_country`,
+            billingState: sql`excluded.billing_state`,
+            businessPartnerLevel: sql`excluded.business_partner_level`,
+            csd: sql`excluded.csd`,
+            csm: sql`excluded.csm`,
+            focusPartner: sql`excluded.focus_partner`,
+            gam: sql`excluded.gam`,
+            gamLookup: sql`excluded.gam_lookup`,
+            globalBpoAccount: sql`excluded.global_bpo_account`,
+            parentAccountId: sql`excluded.parent_account_id`,
+            recordTypeId: sql`excluded.record_type_id`,
+            acv: sql`excluded.acv`,
+            bookedIarr: sql`excluded.booked_iarr`,
+            billedIarrUpsidePotential: sql`excluded.billed_iarr_upside_potential`,
+            activeArrPotentialChurn: sql`excluded.active_arr_potential_churn`,
+            activeArrToRenew: sql`excluded.active_arr_to_renew`,
+            subscriptionTcv: sql`excluded.subscription_tcv`,
+            subscriptionTcvUpsidePotential: sql`excluded.subscription_tcv_upside_potential`,
+            totalProfessionalService: sql`excluded.total_professional_service`,
+            totalListPriceProfessionalService: sql`excluded.total_list_price_professional_service`,
+            worstCaseRiskAmount: sql`excluded.worst_case_risk_amount`,
+            segmentReportingQuarterIarrConverted: sql`excluded.segment_reporting_quarter_iarr_converted`,
+            segmentReportingQuarterFcstChurn: sql`excluded.segment_reporting_quarter_fcst_churn`,
+            ownerId: sql`excluded.owner_id`,
+            ownerName: sql`excluded.owner_name`,
+            probability: sql`excluded.probability`,
+            competition: sql`excluded.competition`,
+            recordTypeName: sql`excluded.record_type_name`,
+            campaignId: sql`excluded.campaign_id`,
+            closeWonPendingDate: sql`excluded.close_won_pending_date`,
+            convertedCurrency: sql`excluded.converted_currency`,
+            contractDuration: sql`excluded.contract_duration`,
+            primaryQuote: sql`excluded.primary_quote`,
+            amendedContract: sql`excluded.amended_contract`,
+            territoryId: sql`excluded.territory_id`,
+            territoryDomain: sql`excluded.territory_domain`,
+            territorySubRegion: sql`excluded.territory_sub_region`,
+            soldToPartner: sql`excluded.sold_to_partner`,
+            soldToPartnerType: sql`excluded.sold_to_partner_type`,
+            tier2Partner: sql`excluded.tier_2_partner`,
+            dealRegistrationPartner: sql`excluded.deal_registration_partner`,
+            dealRegistrationPartnerType: sql`excluded.deal_registration_partner_type`,
+            influencePartner: sql`excluded.influence_partner`,
+            influencePartnerType: sql`excluded.influence_partner_type`,
+            customerType: sql`excluded.customer_type`,
+            leadSource: sql`excluded.lead_source`,
+            pipelineSource: sql`excluded.pipeline_source`,
+            productType: sql`excluded.product_type`,
+            renewalsContribution: sql`excluded.renewals_contribution`,
+            valueDrivers: sql`excluded.value_drivers`,
+            valueDriversOther: sql`excluded.value_drivers_other`,
+            lostReason: sql`excluded.lost_reason`,
+          },
+        });
+      total += batch.length;
+    }
+    return total;
   }
 
   async updateOpportunity(id: number, data: Partial<Opportunity>): Promise<Opportunity | undefined> {
