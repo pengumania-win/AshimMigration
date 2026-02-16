@@ -224,27 +224,27 @@ function ClosedDealTicker() {
 
   if (deals.length === 0) {
     return (
-      <div className="shrink-0 h-10 bg-foreground text-background overflow-hidden relative z-50 flex items-center justify-center" data-testid="ticker-bar">
-        <span className="text-[12px] text-background/60 font-medium">No closed deals in the last {tf || "72h"}</span>
+      <div className="shrink-0 h-14 bg-foreground text-background overflow-hidden relative z-50 flex items-center justify-center" data-testid="ticker-bar">
+        <span className="text-[12px] text-background/60 font-medium">No closed deals in the last {tf || "7d"}</span>
       </div>
     );
   }
 
   return (
-    <div className="shrink-0 h-10 bg-foreground text-background overflow-hidden relative z-50 flex items-center" data-testid="ticker-bar">
+    <div className="shrink-0 h-14 bg-foreground text-background overflow-hidden relative z-50 flex items-center" data-testid="ticker-bar">
       <div className="absolute left-0 top-0 bottom-0 w-20 bg-gradient-to-r from-foreground to-transparent z-10 pointer-events-none" />
       <div className="absolute right-0 top-0 bottom-0 w-20 bg-gradient-to-l from-foreground to-transparent z-10 pointer-events-none" />
 
-      <div className="shrink-0 flex items-center gap-1.5 px-3 z-20 bg-foreground border-r border-background/20 h-full">
-        <TrendingUp className="size-3.5 text-emerald-400" />
-        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Closed {tf}</span>
+      <div className="shrink-0 flex items-center gap-1.5 px-4 z-20 bg-foreground border-r border-background/20 h-full">
+        <TrendingUp className="size-4 text-emerald-400" />
+        <span className="text-[12px] font-bold uppercase tracking-wider text-emerald-400">Closed {tf}</span>
       </div>
 
       <div className="ticker-animate flex whitespace-nowrap">
         {[...Array(2)].map((_, dup) => (
           <span key={dup} className="flex items-center">
             {deals.map((deal, i) => (
-              <span key={`${dup}-${i}`} className="inline-flex items-center gap-4 px-5 border-r border-background/10 h-10">
+              <span key={`${dup}-${i}`} className="inline-flex items-center gap-4 px-6 border-r border-background/10 h-14">
                 <span className="flex flex-col leading-tight">
                   <span className="text-[12px] font-bold truncate max-w-[180px]">{deal.accountName}</span>
                   <span className="text-[10px] text-background/60 truncate max-w-[180px]">
