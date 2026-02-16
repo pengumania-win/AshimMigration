@@ -863,69 +863,94 @@ interface FinanceCategoryRowProps {
   node: any;
   level?: number;
   collapseKey: number;
+  compact?: boolean;
+  onNodeClick?: (node: any) => void;
+  selectedNodeId?: string;
 }
 
-const FinanceCategoryRow = ({ node, level = 0, collapseKey }: FinanceCategoryRowProps) => {
+const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onNodeClick, selectedNodeId }: FinanceCategoryRowProps) => {
   const [expanded, setExpanded] = useState(false);
   const isAccount = !!node.accountIdLong;
   const hasChildren = node.children && node.children.length > 0;
+  const isSelected = selectedNodeId === node.territoryId;
 
   useEffect(() => {
     setExpanded(false);
   }, [collapseKey]);
 
+  const handleRowClick = () => {
+    if (onNodeClick) {
+      onNodeClick(node);
+    }
+    if (hasChildren && !compact) {
+      setExpanded(!expanded);
+    }
+  };
+
+  const handleExpandClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setExpanded(!expanded);
+  };
+
   return (
     <>
-      <TableRow className={`hover:bg-muted/30 ${level === 0 ? "font-semibold bg-muted/20" : ""}`}>
-        <TableCell style={{ paddingLeft: `${12 + level * 20}px` }}>
-          <div className="flex items-center gap-2">
+      <TableRow
+        className={`hover:bg-muted/30 cursor-pointer ${level === 0 ? "font-semibold bg-muted/20" : ""} ${isSelected ? "bg-primary/10 hover:bg-primary/15" : ""}`}
+        onClick={handleRowClick}
+      >
+        <TableCell style={{ paddingLeft: `${8 + level * 16}px` }} className={compact ? "py-1.5" : ""}>
+          <div className="flex items-center gap-1.5">
             {hasChildren && (
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-5 w-5 p-0"
-                onClick={() => setExpanded(!expanded)}
+                className="h-5 w-5 p-0 shrink-0"
+                onClick={handleExpandClick}
               >
-                {expanded ? <ChevronDown className="h-3.5 w-3.5 text-primary" /> : <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />}
+                {expanded ? <ChevronDown className="h-3 w-3 text-primary" /> : <ChevronRight className="h-3 w-3 text-muted-foreground" />}
               </Button>
             )}
-            {!hasChildren && <div className="w-5" />}
+            {!hasChildren && <div className="w-5 shrink-0" />}
             {isAccount ? (
-              <Building2 className="h-4 w-4 text-primary/70" />
+              <Building2 className="h-3.5 w-3.5 text-primary/70 shrink-0" />
             ) : level === 0 ? (
-              <Globe className="h-4 w-4 text-muted-foreground" />
+              <Globe className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             ) : (
-              <Users className="h-4 w-4 text-muted-foreground" />
+              <Users className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
             )}
-            <span className={level === 0 ? "text-sm font-semibold" : "text-sm"}>{node.name}</span>
+            <span className={`truncate ${compact ? "text-xs" : "text-sm"} ${level === 0 ? "font-semibold" : ""}`}>{node.name}</span>
             {isAccount && node.oppCount != null && (
-              <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                {node.oppCount} opp{node.oppCount !== 1 ? "s" : ""}
+              <span className="inline-flex items-center rounded-full bg-muted px-1 py-0 text-[9px] font-medium text-muted-foreground shrink-0">
+                {node.oppCount}
               </span>
             )}
           </div>
         </TableCell>
-        <TableCell className="text-right text-sm">
+        <TableCell className={`text-right ${compact ? "text-xs py-1.5" : "text-sm"}`}>
           {formatCurrency(node.closed ?? 0)}
         </TableCell>
-        <TableCell className="text-right text-sm">
+        <TableCell className={`text-right ${compact ? "text-xs py-1.5" : "text-sm"}`}>
           {formatCurrency(node.commit ?? 0)}
         </TableCell>
-        <TableCell className="text-right text-sm">
+        <TableCell className={`text-right ${compact ? "text-xs py-1.5" : "text-sm"}`}>
           {formatCurrency(node.probable ?? 0)}
         </TableCell>
-        <TableCell className={`text-right font-semibold text-sm ${(node.totalForecast ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+        <TableCell className={`text-right font-semibold ${compact ? "text-xs py-1.5" : "text-sm"} ${(node.totalForecast ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
           {formatCurrency(node.totalForecast ?? 0)}
         </TableCell>
-        <TableCell className="text-right text-sm text-muted-foreground">
-          —
-        </TableCell>
-        <TableCell className="text-right text-sm text-muted-foreground">
-          —
-        </TableCell>
+        {!compact && (
+          <>
+            <TableCell className="text-right text-sm text-muted-foreground">
+              —
+            </TableCell>
+            <TableCell className="text-right text-sm text-muted-foreground">
+              —
+            </TableCell>
+          </>
+        )}
       </TableRow>
       {expanded && hasChildren && node.children.map((child: any) => (
-        <FinanceCategoryRow key={child.territoryId} node={child} level={level + 1} collapseKey={collapseKey} />
+        <FinanceCategoryRow key={child.territoryId} node={child} level={level + 1} collapseKey={collapseKey} compact={compact} onNodeClick={onNodeClick} selectedNodeId={selectedNodeId} />
       ))}
     </>
   );
@@ -960,10 +985,10 @@ function buildFinanceTree(nodes: any[]): any[] {
 
 export default function Forecast() {
   const queryClient = useQueryClient();
-  const [viewMode, setViewMode] = useState<"opportunity" | "account">("opportunity");
-  const [financeSubView, setFinanceSubView] = useState<"sales" | "finance">("sales");
+  const [viewMode, setViewMode] = useState<"opportunity" | "account_sales" | "account_finance">("opportunity");
   const [dealThreshold, setDealThreshold] = useState(100000);
   const [dscThreshold, setDscThreshold] = useState(100000);
+  const [selectedFinanceNode, setSelectedFinanceNode] = useState<{ categoryKey: string; node: any } | null>(null);
 
   const { data: tenant } = useQuery<any>({
     queryKey: ["/api/tenant"],
@@ -1056,11 +1081,12 @@ export default function Forecast() {
   const { data: flatTerritories = [], isLoading: territoriesLoading } = useQuery<any[]>({
     queryKey: [territoriesUrl],
     enabled: !!activeQuarter && viewMode === "opportunity",
+    staleTime: 30000,
   });
 
   const { data: flatAccountView = [], isLoading: accountViewLoading } = useQuery<any[]>({
     queryKey: [accountViewUrl],
-    enabled: !!activeQuarter && viewMode === "account" && financeSubView === "sales",
+    enabled: !!activeQuarter && viewMode === "account_sales",
   });
 
   const financeModelUrl = useMemo(() => {
@@ -1078,7 +1104,7 @@ export default function Forecast() {
 
   const { data: financeModelData, isLoading: financeModelLoading } = useQuery<Record<string, { totalForecast: number; accountCount: number; nodes: any[] }>>({
     queryKey: [financeModelUrl],
-    enabled: !!activeQuarter && viewMode === "account" && financeSubView === "finance",
+    enabled: !!activeQuarter && viewMode === "account_finance",
   });
 
   const { data: forecastEntriesData = [], isLoading: entriesLoading } = useQuery<any[]>({
@@ -1098,7 +1124,7 @@ export default function Forecast() {
     }
   }, [sortField]);
 
-  const activeData = viewMode === "account" && financeSubView === "sales" ? flatAccountView : flatTerritories;
+  const activeData = viewMode === "account_sales" ? flatAccountView : flatTerritories;
   const forecastTree = useMemo(() => buildTree(activeData), [activeData]);
 
   const serverForecasts: Record<string, number> = {};
@@ -1155,7 +1181,7 @@ export default function Forecast() {
     return sortItems(forecastTree, sortField, sortDir, manualForecasts);
   }, [forecastTree, sortField, sortDir, manualForecasts]);
 
-  const isLoading = (viewMode === "opportunity" ? territoriesLoading : financeSubView === "finance" ? financeModelLoading : accountViewLoading) || entriesLoading;
+  const isLoading = (viewMode === "opportunity" ? territoriesLoading : viewMode === "account_finance" ? financeModelLoading : accountViewLoading) || entriesLoading;
 
   if (isLoading) {
     return (
@@ -1174,56 +1200,42 @@ export default function Forecast() {
             <p className="text-muted-foreground">
               {viewMode === "opportunity" 
                 ? "Territory view with pipeline breakdown" 
-                : financeSubView === "finance"
+                : viewMode === "account_finance"
                 ? "Finance model — Large Deals, Flow, Large DSC, Small DSC"
                 : "Account view — Geo \u2192 Area \u2192 Region \u2192 Account drill-down"}
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
-              <Button
-                variant={viewMode === "opportunity" ? "default" : "ghost"}
-                size="sm"
-                className="h-7 gap-1.5 text-xs rounded-md"
-                onClick={() => { setViewMode("opportunity"); setCollapseKey(k => k + 1); }}
-                data-testid="button-opportunity-view"
-              >
-                <LayoutList className="h-3.5 w-3.5" />
-                Opportunity
-              </Button>
-              <Button
-                variant={viewMode === "account" ? "default" : "ghost"}
-                size="sm"
-                className="h-7 gap-1.5 text-xs rounded-md"
-                onClick={() => { setViewMode("account"); setCollapseKey(k => k + 1); }}
-                data-testid="button-account-view"
-              >
-                <Building2 className="h-3.5 w-3.5" />
-                Account
-              </Button>
-            </div>
-            {viewMode === "account" && (
-              <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-finance-sub-view">
-                <Button
-                  variant={financeSubView === "sales" ? "default" : "ghost"}
-                  size="sm"
-                  className="h-7 gap-1.5 text-xs rounded-md"
-                  onClick={() => { setFinanceSubView("sales"); setCollapseKey(k => k + 1); }}
-                  data-testid="button-sales-view"
-                >
-                  Sales View
-                </Button>
-                <Button
-                  variant={financeSubView === "finance" ? "default" : "ghost"}
-                  size="sm"
-                  className="h-7 gap-1.5 text-xs rounded-md"
-                  onClick={() => { setFinanceSubView("finance"); setCollapseKey(k => k + 1); }}
-                  data-testid="button-finance-view"
-                >
-                  Finance Model
-                </Button>
-              </div>
-            )}
+          <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
+            <Button
+              variant={viewMode === "opportunity" ? "default" : "ghost"}
+              size="sm"
+              className="h-7 gap-1.5 text-xs rounded-md"
+              onClick={() => { setViewMode("opportunity"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
+              data-testid="button-opportunity-view"
+            >
+              <LayoutList className="h-3.5 w-3.5" />
+              Opportunity
+            </Button>
+            <Button
+              variant={viewMode === "account_sales" ? "default" : "ghost"}
+              size="sm"
+              className="h-7 gap-1.5 text-xs rounded-md"
+              onClick={() => { setViewMode("account_sales"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
+              data-testid="button-account-view"
+            >
+              <Building2 className="h-3.5 w-3.5" />
+              Account Sales
+            </Button>
+            <Button
+              variant={viewMode === "account_finance" ? "default" : "ghost"}
+              size="sm"
+              className="h-7 gap-1.5 text-xs rounded-md"
+              onClick={() => { setViewMode("account_finance"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
+              data-testid="button-finance-view"
+            >
+              <TrendingUp className="h-3.5 w-3.5" />
+              Finance Model
+            </Button>
           </div>
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-muted-foreground" />
@@ -1309,7 +1321,7 @@ export default function Forecast() {
         )}
       </div>
 
-      {viewMode === "account" && financeSubView === "finance" ? (
+      {viewMode === "account_finance" ? (
         <div className="space-y-4">
           <div className="flex items-center gap-4 p-3 rounded-lg border bg-muted/30">
             <span className="text-sm font-medium text-muted-foreground">Thresholds:</span>
@@ -1341,33 +1353,79 @@ export default function Forecast() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {FINANCE_CATEGORIES.map(cat => {
-              const catData = financeModelData?.[cat.key];
-              const tree = catData ? buildFinanceTree(catData.nodes) : [];
-              const Icon = cat.icon;
-              return (
-                <div key={cat.key} className={`rounded-lg border ${cat.borderColor} overflow-hidden`} data-testid={`finance-category-${cat.key}`}>
-                  <div className={`flex items-center justify-between px-4 py-3 ${cat.bgColor}`}>
-                    <div className="flex items-center gap-2">
-                      <Icon className={`h-5 w-5 ${cat.color}`} />
-                      <span className="font-semibold text-sm">{cat.label}</span>
+          <div className="flex gap-4">
+            <div className="w-[420px] shrink-0 space-y-3">
+              {FINANCE_CATEGORIES.map(cat => {
+                const catData = financeModelData?.[cat.key];
+                const tree = catData ? buildFinanceTree(catData.nodes) : [];
+                const Icon = cat.icon;
+                const isSelected = selectedFinanceNode?.categoryKey === cat.key;
+                return (
+                  <div key={cat.key} className={`rounded-lg border ${isSelected ? "ring-2 ring-primary " : ""}${cat.borderColor} overflow-hidden`} data-testid={`finance-category-${cat.key}`}>
+                    <div className={`flex items-center justify-between px-4 py-2.5 ${cat.bgColor}`}>
+                      <div className="flex items-center gap-2">
+                        <Icon className={`h-4 w-4 ${cat.color}`} />
+                        <span className="font-semibold text-sm">{cat.label}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <Badge variant="secondary" className="text-xs">
+                          {catData?.accountCount ?? 0}
+                        </Badge>
+                        <span className={`font-bold text-sm ${cat.color}`}>
+                          {formatCurrency(catData?.totalForecast ?? 0)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <Badge variant="secondary" className="text-xs">
-                        {catData?.accountCount ?? 0} accounts
-                      </Badge>
-                      <span className={`font-bold text-sm ${cat.color}`}>
-                        {formatCurrency(catData?.totalForecast ?? 0)}
-                      </span>
+                    <div className="max-h-[220px] overflow-y-auto">
+                      {tree.length === 0 ? (
+                        <div className="text-center py-4 text-xs text-muted-foreground">
+                          No accounts
+                        </div>
+                      ) : (
+                        <Table>
+                          <TableHeader>
+                            <TableRow className="bg-muted/30 text-[11px]">
+                              <TableHead className="text-left py-1.5">Name</TableHead>
+                              <TableHead className="text-right w-[80px] py-1.5">Closed</TableHead>
+                              <TableHead className="text-right w-[80px] py-1.5">Commit</TableHead>
+                              <TableHead className="text-right w-[80px] py-1.5">Probable</TableHead>
+                              <TableHead className="text-right w-[90px] py-1.5 font-semibold">Total</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {tree.map((node: any) => (
+                              <FinanceCategoryRow
+                                key={node.territoryId}
+                                node={node}
+                                collapseKey={collapseKey}
+                                compact
+                                onNodeClick={(n: any) => setSelectedFinanceNode({ categoryKey: cat.key, node: n })}
+                                selectedNodeId={selectedFinanceNode?.node?.territoryId}
+                              />
+                            ))}
+                          </TableBody>
+                        </Table>
+                      )}
                     </div>
                   </div>
-                  <div className="max-h-[400px] overflow-y-auto">
-                    {tree.length === 0 ? (
-                      <div className="text-center py-8 text-sm text-muted-foreground">
-                        No accounts in this category
-                      </div>
-                    ) : (
+                );
+              })}
+            </div>
+
+            <div className="flex-1 min-w-0">
+              {selectedFinanceNode ? (
+                <div className="rounded-lg border overflow-hidden sticky top-0">
+                  <div className="flex items-center justify-between px-4 py-3 bg-muted/40 border-b">
+                    <div className="flex items-center gap-2">
+                      <Building2 className="h-4 w-4 text-primary" />
+                      <span className="font-semibold text-sm">{selectedFinanceNode.node.name}</span>
+                    </div>
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setSelectedFinanceNode(null)}>
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div className="max-h-[calc(100vh-300px)] overflow-y-auto">
+                    {selectedFinanceNode.node.children && selectedFinanceNode.node.children.length > 0 ? (
                       <Table>
                         <TableHeader>
                           <TableRow className="bg-muted/30 text-xs">
@@ -1381,16 +1439,50 @@ export default function Forecast() {
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {tree.map((node: any) => (
-                            <FinanceCategoryRow key={node.territoryId} node={node} collapseKey={collapseKey} />
+                          {selectedFinanceNode.node.children.map((child: any) => (
+                            <FinanceCategoryRow key={child.territoryId} node={child} collapseKey={collapseKey} />
                           ))}
                         </TableBody>
                       </Table>
+                    ) : (
+                      <div className="p-4">
+                        <div className="grid grid-cols-2 gap-3 mb-4">
+                          <div className="bg-muted/30 rounded-md px-3 py-2">
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Closed</p>
+                            <p className="text-lg font-bold tabular-nums">{formatCurrency(selectedFinanceNode.node.closed ?? 0)}</p>
+                          </div>
+                          <div className="bg-muted/30 rounded-md px-3 py-2">
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Commit</p>
+                            <p className="text-lg font-bold tabular-nums">{formatCurrency(selectedFinanceNode.node.commit ?? 0)}</p>
+                          </div>
+                          <div className="bg-muted/30 rounded-md px-3 py-2">
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Probable</p>
+                            <p className="text-lg font-bold tabular-nums">{formatCurrency(selectedFinanceNode.node.probable ?? 0)}</p>
+                          </div>
+                          <div className="bg-primary/10 rounded-md px-3 py-2">
+                            <p className="text-[10px] uppercase tracking-wider text-primary font-medium">Total Forecast</p>
+                            <p className="text-lg font-bold tabular-nums text-primary">{formatCurrency(selectedFinanceNode.node.totalForecast ?? 0)}</p>
+                          </div>
+                        </div>
+                        <p className="text-sm text-muted-foreground">
+                          {selectedFinanceNode.node.oppCount != null
+                            ? `${selectedFinanceNode.node.oppCount} opportunity${selectedFinanceNode.node.oppCount !== 1 ? "ies" : "y"}`
+                            : "Select a node with children to see drill-down details"}
+                        </p>
+                      </div>
                     )}
                   </div>
                 </div>
-              );
-            })}
+              ) : (
+                <div className="rounded-lg border border-dashed flex items-center justify-center h-[400px] text-muted-foreground">
+                  <div className="text-center">
+                    <Building2 className="h-10 w-10 mx-auto mb-3 opacity-30" />
+                    <p className="text-sm font-medium">Click a row to see details</p>
+                    <p className="text-xs mt-1">Select any category node on the left to view its breakdown</p>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       ) : (
@@ -1424,7 +1516,7 @@ export default function Forecast() {
                   selectedQuarter={activeQuarter}
                   filterParams={filterQueryString}
                   collapseKey={collapseKey}
-                  viewMode={viewMode}
+                  viewMode={viewMode === "account_sales" ? "account" : "opportunity"}
                 />
               ))}
             </TableBody>
