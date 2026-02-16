@@ -384,6 +384,14 @@ export default function ForecastBridge() {
   });
 
   useEffect(() => {
+    if (snapshots && snapshots.length >= 2 && !fromId && !toId) {
+      const sorted = [...snapshots].sort((a: any, b: any) => new Date(b.snapshotDate).getTime() - new Date(a.snapshotDate).getTime());
+      setFromId(String(sorted[1].id));
+      setToId(String(sorted[0].id));
+    }
+  }, [snapshots, fromId, toId]);
+
+  useEffect(() => {
     setActiveFilters({});
     setSelectedQuarter("");
   }, [fromId, toId]);
