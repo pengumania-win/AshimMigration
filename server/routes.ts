@@ -1702,11 +1702,13 @@ export async function registerRoutes(
           if (!opp.closeDate) return false;
           let cd: Date;
           const cdVal = opp.closeDate as any;
-          if (typeof cdVal === "number" && cdVal > 30000 && cdVal < 100000) {
-            cd = new Date((cdVal - 25569) * 86400000);
+          const numVal = typeof cdVal === "number" ? cdVal : (typeof cdVal === "string" ? parseFloat(cdVal) : NaN);
+          if (!isNaN(numVal) && numVal > 30000 && numVal < 100000) {
+            cd = new Date((numVal - 25569) * 86400000);
           } else {
             cd = new Date(cdVal);
           }
+          if (isNaN(cd.getTime())) return false;
           return cd >= qStart && cd <= qEnd;
         });
       }
