@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { 
@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -19,6 +20,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { 
   ChevronRight, 
   ChevronDown, 
@@ -31,7 +37,12 @@ import {
   ArrowDown,
   ArrowUpDown,
   FileText,
-  Calendar
+  Calendar,
+  Filter,
+  Settings2,
+  X,
+  Search,
+  Check
 } from "lucide-react";
 
 const formatCurrency = (val: number) => {
@@ -81,6 +92,153 @@ function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { v
   }
   return quarters;
 }
+
+const STORAGE_KEY_VISIBLE_FILTERS = "revpulse_forecast_visible_filters";
+const DEFAULT_VISIBLE_FILTERS = ["forecastCategory", "stage", "type", "territoryUltimateGeo"];
+
+function loadVisibleFilters(): string[] {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_VISIBLE_FILTERS);
+    if (saved) return JSON.parse(saved);
+  } catch {}
+  return DEFAULT_VISIBLE_FILTERS;
+}
+
+function saveVisibleFilters(filters: string[]) {
+  localStorage.setItem(STORAGE_KEY_VISIBLE_FILTERS, JSON.stringify(filters));
+}
+
+interface MultiSelectFilterProps {
+  label: string;
+  filterKey: string;
+  options: string[];
+  selected: string[];
+  onChange: (key: string, values: string[]) => void;
+}
+
+const MultiSelectFilter = ({ label, filterKey, options, selected, onChange }: MultiSelectFilterProps) => {
+  const [search, setSearch] = useState("");
+  const filtered = options.filter(o => o.toLowerCase().includes(search.toLowerCase()));
+  const hasSelection = selected.length > 0;
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant={hasSelection ? "default" : "outline"}
+          size="sm"
+          className={`h-8 gap-1.5 text-xs ${hasSelection ? "bg-primary/10 text-primary border-primary/30 hover:bg-primary/20" : ""}`}
+          data-testid={`filter-trigger-${filterKey}`}
+        >
+          <Filter className="h-3 w-3" />
+          {label}
+          {hasSelection && (
+            <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px] rounded-full">
+              {selected.length}
+            </Badge>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[240px] p-0" align="start">
+        <div className="p-2 border-b">
+          <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-muted/50">
+            <Search className="h-3.5 w-3.5 text-muted-foreground" />
+            <input
+              className="flex-1 text-sm bg-transparent border-none outline-none placeholder:text-muted-foreground"
+              placeholder={`Search ${label.toLowerCase()}...`}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              data-testid={`filter-search-${filterKey}`}
+            />
+          </div>
+        </div>
+        <div className="max-h-[240px] overflow-y-auto p-1">
+          {filtered.length === 0 ? (
+            <div className="px-3 py-2 text-sm text-muted-foreground">No matches</div>
+          ) : (
+            filtered.map(option => {
+              const isSelected = selected.includes(option);
+              return (
+                <button
+                  key={option}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm hover:bg-muted/80 text-left ${isSelected ? "bg-primary/5" : ""}`}
+                  onClick={() => {
+                    const next = isSelected
+                      ? selected.filter(s => s !== option)
+                      : [...selected, option];
+                    onChange(filterKey, next);
+                  }}
+                  data-testid={`filter-option-${filterKey}-${option}`}
+                >
+                  <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${isSelected ? "bg-primary border-primary" : "border-muted-foreground/30"}`}>
+                    {isSelected && <Check className="h-3 w-3 text-primary-foreground" />}
+                  </div>
+                  <span className="truncate">{option}</span>
+                </button>
+              );
+            })
+          )}
+        </div>
+        {hasSelection && (
+          <div className="p-2 border-t">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full h-7 text-xs"
+              onClick={() => onChange(filterKey, [])}
+              data-testid={`filter-clear-${filterKey}`}
+            >
+              Clear selection
+            </Button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+interface FilterCustomizerProps {
+  allColumns: { key: string; label: string }[];
+  visibleFilters: string[];
+  onToggle: (key: string) => void;
+}
+
+const FilterCustomizer = ({ allColumns, visibleFilters, onToggle }: FilterCustomizerProps) => {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" data-testid="button-customize-filters">
+          <Settings2 className="h-3 w-3" />
+          Customize
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[260px] p-0" align="end">
+        <div className="p-3 border-b">
+          <h4 className="text-sm font-medium">Visible Filters</h4>
+          <p className="text-xs text-muted-foreground mt-0.5">Choose which filters appear on the forecast page</p>
+        </div>
+        <div className="max-h-[320px] overflow-y-auto p-2">
+          {allColumns.map(col => {
+            const isVisible = visibleFilters.includes(col.key);
+            return (
+              <button
+                key={col.key}
+                className="w-full flex items-center gap-2.5 px-2 py-2 text-sm rounded-sm hover:bg-muted/80 text-left"
+                onClick={() => onToggle(col.key)}
+                data-testid={`customize-filter-${col.key}`}
+              >
+                <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${isVisible ? "bg-primary border-primary" : "border-muted-foreground/30"}`}>
+                  {isVisible && <Check className="h-3 w-3 text-primary-foreground" />}
+                </div>
+                <span>{col.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+};
 
 type SortField = "name" | "ownerName" | "quota" | "closedWon" | "committed" | "probable" | "upside" | "totalPipeline" | "mathForecast" | "variance";
 type SortDir = "asc" | "desc";
@@ -138,12 +296,18 @@ interface OpportunityRowsProps {
   sortField: SortField;
   sortDir: SortDir;
   selectedQuarter?: string;
+  filterParams?: string;
 }
 
-const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuarter }: OpportunityRowsProps) => {
-  const queryUrl = selectedQuarter 
-    ? `/api/forecast/territories/${territoryId}/opportunities?quarter=${encodeURIComponent(selectedQuarter)}`
-    : `/api/forecast/territories/${territoryId}/opportunities`;
+const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuarter, filterParams }: OpportunityRowsProps) => {
+  const params = new URLSearchParams();
+  if (selectedQuarter) params.set("quarter", selectedQuarter);
+  if (filterParams) {
+    const fp = new URLSearchParams(filterParams);
+    fp.forEach((v, k) => params.set(k, v));
+  }
+  const qs = params.toString();
+  const queryUrl = `/api/forecast/territories/${territoryId}/opportunities${qs ? `?${qs}` : ""}`;
   const { data: opportunities = [], isLoading } = useQuery<any[]>({
     queryKey: [queryUrl],
   });
@@ -287,9 +451,10 @@ interface ForecastRowProps {
   sortField: SortField;
   sortDir: SortDir;
   selectedQuarter?: string;
+  filterParams?: string;
 }
 
-const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir, selectedQuarter }: ForecastRowProps) => {
+const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir, selectedQuarter, filterParams }: ForecastRowProps) => {
   const [isOpen, setIsOpen] = useState(level < 1);
   const [showOpps, setShowOpps] = useState(false);
   const hasChildren = item.children && item.children.length > 0;
@@ -413,6 +578,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           sortField={sortField}
           sortDir={sortDir}
           selectedQuarter={selectedQuarter}
+          filterParams={filterParams}
         />
       ))}
 
@@ -423,6 +589,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           sortField={sortField}
           sortDir={sortDir}
           selectedQuarter={selectedQuarter}
+          filterParams={filterParams}
         />
       )}
     </>
@@ -465,6 +632,52 @@ export default function Forecast() {
     queryKey: ["/api/tenant"],
   });
 
+  const { data: filterOptionsData } = useQuery<{ columns: { key: string; label: string }[]; options: Record<string, string[]> }>({
+    queryKey: ["/api/forecast/filter-options"],
+  });
+
+  const allFilterColumns = filterOptionsData?.columns || [];
+  const filterOptions = filterOptionsData?.options || {};
+
+  const [visibleFilters, setVisibleFilters] = useState<string[]>(loadVisibleFilters);
+  const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
+
+  const handleToggleVisibleFilter = useCallback((key: string) => {
+    setVisibleFilters(prev => {
+      const next = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key];
+      saveVisibleFilters(next);
+      return next;
+    });
+  }, []);
+
+  const handleFilterChange = useCallback((key: string, values: string[]) => {
+    setActiveFilters(prev => {
+      const next = { ...prev };
+      if (values.length === 0) {
+        delete next[key];
+      } else {
+        next[key] = values;
+      }
+      return next;
+    });
+  }, []);
+
+  const handleClearAllFilters = useCallback(() => {
+    setActiveFilters({});
+  }, []);
+
+  const activeFilterCount = Object.values(activeFilters).reduce((sum, v) => sum + v.length, 0);
+
+  const filterQueryString = useMemo(() => {
+    const params = new URLSearchParams();
+    for (const [key, values] of Object.entries(activeFilters)) {
+      if (values.length > 0) {
+        params.set(`filter_${key}`, values.join(","));
+      }
+    }
+    return params.toString();
+  }, [activeFilters]);
+
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
 
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
@@ -480,9 +693,16 @@ export default function Forecast() {
 
   const activeQuarter = selectedQuarter || defaultQuarter;
 
-  const territoriesUrl = activeQuarter 
-    ? `/api/forecast/territories?quarter=${encodeURIComponent(activeQuarter)}`
-    : "/api/forecast/territories";
+  const territoriesUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    if (activeQuarter) params.set("quarter", activeQuarter);
+    if (filterQueryString) {
+      const fp = new URLSearchParams(filterQueryString);
+      fp.forEach((v, k) => params.set(k, v));
+    }
+    const qs = params.toString();
+    return `/api/forecast/territories${qs ? `?${qs}` : ""}`;
+  }, [activeQuarter, filterQueryString]);
 
   const { data: flatTerritories = [], isLoading: territoriesLoading } = useQuery<any[]>({
     queryKey: [territoriesUrl],
@@ -619,6 +839,47 @@ export default function Forecast() {
         </div>
       </div>
 
+      <div className="flex items-center gap-2 flex-wrap" data-testid="filter-bar">
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1">
+          <Filter className="h-3.5 w-3.5" />
+          <span className="font-medium">Filters</span>
+          {activeFilterCount > 0 && (
+            <Badge variant="secondary" className="h-4 px-1.5 text-[10px] rounded-full">{activeFilterCount}</Badge>
+          )}
+        </div>
+        {visibleFilters.map(key => {
+          const col = allFilterColumns.find(c => c.key === key);
+          if (!col) return null;
+          return (
+            <MultiSelectFilter
+              key={key}
+              label={col.label}
+              filterKey={key}
+              options={filterOptions[key] || []}
+              selected={activeFilters[key] || []}
+              onChange={handleFilterChange}
+            />
+          );
+        })}
+        <FilterCustomizer
+          allColumns={allFilterColumns}
+          visibleFilters={visibleFilters}
+          onToggle={handleToggleVisibleFilter}
+        />
+        {activeFilterCount > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 text-xs text-muted-foreground hover:text-foreground"
+            onClick={handleClearAllFilters}
+            data-testid="button-clear-all-filters"
+          >
+            <X className="h-3 w-3 mr-1" />
+            Clear all
+          </Button>
+        )}
+      </div>
+
       <div className="rounded-md border border-border bg-card shadow-sm overflow-x-auto">
         <Table>
           <TableHeader>
@@ -647,6 +908,7 @@ export default function Forecast() {
                 sortField={sortField}
                 sortDir={sortDir}
                 selectedQuarter={activeQuarter}
+                filterParams={filterQueryString}
               />
             ))}
           </TableBody>

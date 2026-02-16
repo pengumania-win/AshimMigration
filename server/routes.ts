@@ -446,6 +446,57 @@ export async function registerRoutes(
 
   // ---- FORECAST ----
 
+  const FILTERABLE_COLUMNS: { key: string; dbCol: string; label: string }[] = [
+    { key: "territoryUltimateGeo", dbCol: "territory_ultimate_geo", label: "Territory Geo" },
+    { key: "territoryArea", dbCol: "territory_area", label: "Territory Area" },
+    { key: "territoryRegion", dbCol: "territory_region", label: "Territory Region" },
+    { key: "stage", dbCol: "stage", label: "Stage" },
+    { key: "forecastCategory", dbCol: "forecast_category", label: "Forecast Category" },
+    { key: "type", dbCol: "type", label: "Type" },
+    { key: "dealType", dbCol: "deal_type", label: "Deal Type" },
+    { key: "dealSubType", dbCol: "deal_sub_type", label: "Deal Sub Type" },
+    { key: "accountName", dbCol: "account_name", label: "Account Name" },
+    { key: "ultimateParentName", dbCol: "ultimate_parent_name", label: "Ultimate Parent" },
+    { key: "billingCycle", dbCol: "billing_cycle", label: "Billing Cycle" },
+    { key: "iArrCurrency", dbCol: "i_arr_currency", label: "iARR Currency" },
+  ];
+
+  app.get("/api/forecast/filter-options", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const opps = await storage.getOpportunities(tenantId);
+      const options: Record<string, string[]> = {};
+      for (const col of FILTERABLE_COLUMNS) {
+        const vals = new Set<string>();
+        for (const o of opps) {
+          const v = (o as any)[col.key];
+          if (v != null && v !== "") vals.add(String(v));
+        }
+        options[col.key] = Array.from(vals).sort();
+      }
+      res.json({ columns: FILTERABLE_COLUMNS.map(c => ({ key: c.key, label: c.label })), options });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load filter options" });
+    }
+  });
+
+  function applyOppFilters(opps: any[], query: Record<string, any>): any[] {
+    let filtered = opps;
+    for (const col of FILTERABLE_COLUMNS) {
+      const paramVal = query[`filter_${col.key}`];
+      if (paramVal) {
+        const values = Array.isArray(paramVal) ? paramVal : String(paramVal).split(",");
+        if (values.length > 0 && values[0] !== "") {
+          filtered = filtered.filter(o => {
+            const v = (o as any)[col.key];
+            return v != null && values.includes(String(v));
+          });
+        }
+      }
+    }
+    return filtered;
+  }
+
   app.get("/api/forecast/territories", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
@@ -463,6 +514,8 @@ export async function registerRoutes(
           opps = opps.filter(o => oppInQuarterRange(o, range));
         }
       }
+
+      opps = applyOppFilters(opps, req.query as Record<string, any>);
 
       function getDescendantIds(tid: string): string[] {
         const children = territories.filter(t => t.parentTerritoryId === tid);
@@ -591,6 +644,8 @@ export async function registerRoutes(
           opps = opps.filter(o => oppInQuarterRange(o, range));
         }
       }
+
+      opps = applyOppFilters(opps, req.query as Record<string, any>);
 
       const getAmount = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
