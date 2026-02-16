@@ -1082,6 +1082,37 @@ export async function registerRoutes(
         uploadedBy: userId,
       });
 
+      if (dataType === "opportunities" && recordCount > 0 && !errorMessage) {
+        try {
+          const allOpps = await storage.getOpportunities(tenantId);
+          const snapshotData = allOpps.map((o) => ({
+            id: o.id,
+            opportunityId: o.opportunityId,
+            name: o.name,
+            accountIdLong: o.accountIdLong,
+            accountName: o.accountName,
+            ultimateParentIdLong: o.ultimateParentIdLong,
+            ultimateParentName: o.ultimateParentName,
+            stage: o.stage,
+            iArr: o.iArr,
+            forecastAmount: o.forecastAmount,
+            bookedArr: o.bookedArr,
+            totalAmount: o.totalAmount,
+            forecastCategory: o.forecastCategory,
+            territoryRegion: o.territoryRegion,
+            closeDate: o.closeDate,
+            riskScore: o.riskScore,
+          }));
+          await storage.createForecastSnapshot({
+            tenantId,
+            snapshotName: `Upload: ${fileName}`,
+            data: snapshotData,
+          });
+        } catch (snapErr) {
+          console.error("Auto-snapshot after upload failed:", snapErr);
+        }
+      }
+
       res.json({
         upload,
         recordCount,
