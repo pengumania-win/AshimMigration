@@ -910,6 +910,9 @@ export async function registerRoutes(
                   probable: acct.probable,
                   totalForecast: acct.totalForecast,
                   oppCount: acct.oppCount,
+                  geo: acct.geo,
+                  area: acct.area,
+                  region: acct.region,
                 });
               }
 

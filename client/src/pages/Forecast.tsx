@@ -889,10 +889,10 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onC
 
   const clickableCell = (value: number, column: string, extraClass: string = "") => (
     <TableCell
-      className={`text-right ${compact ? "text-xs py-1.5" : "text-sm"} ${extraClass}`}
+      className={`text-right ${compact ? "text-[11px] py-1" : "text-sm"} ${extraClass}`}
       onClick={() => onCellClick?.(node, column)}
     >
-      <span className="cursor-pointer hover:underline hover:text-primary transition-colors">
+      <span className="cursor-pointer hover:underline hover:text-primary transition-colors tabular-nums">
         {formatCurrency(value)}
       </span>
     </TableCell>
@@ -903,27 +903,27 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onC
       <TableRow
         className={`hover:bg-muted/30 ${level === 0 ? "font-semibold bg-muted/20" : ""} ${isSelected ? "bg-primary/10 hover:bg-primary/15" : ""}`}
       >
-        <TableCell style={{ paddingLeft: `${8 + level * 16}px` }} className={compact ? "py-1.5 cursor-pointer" : "cursor-pointer"} onClick={handleNameClick}>
-          <div className="flex items-center gap-1.5">
+        <TableCell style={{ paddingLeft: `${6 + level * 14}px` }} className={compact ? "py-1 cursor-pointer max-w-[180px]" : "cursor-pointer"} onClick={handleNameClick}>
+          <div className="flex items-center gap-1">
             {hasChildren && (
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-5 w-5 p-0 shrink-0"
+                className="h-4 w-4 p-0 shrink-0"
                 onClick={handleExpandClick}
               >
-                {expanded ? <ChevronDown className="h-3 w-3 text-primary" /> : <ChevronRight className="h-3 w-3 text-muted-foreground" />}
+                {expanded ? <ChevronDown className="h-2.5 w-2.5 text-primary" /> : <ChevronRight className="h-2.5 w-2.5 text-muted-foreground" />}
               </Button>
             )}
-            {!hasChildren && <div className="w-5 shrink-0" />}
+            {!hasChildren && <div className="w-4 shrink-0" />}
             {isAccount ? (
-              <Building2 className="h-3.5 w-3.5 text-primary/70 shrink-0" />
+              <Building2 className="h-3 w-3 text-primary/70 shrink-0" />
             ) : level === 0 ? (
-              <Globe className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <Globe className="h-3 w-3 text-muted-foreground shrink-0" />
             ) : (
-              <Users className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+              <Users className="h-3 w-3 text-muted-foreground shrink-0" />
             )}
-            <span className={`truncate ${compact ? "text-xs" : "text-sm"} ${level === 0 ? "font-semibold" : ""}`}>{node.name}</span>
+            <span className={`truncate ${compact ? "text-[11px]" : "text-sm"} ${level === 0 ? "font-semibold" : ""}`}>{node.name}</span>
             {isAccount && node.oppCount != null && (
               <span className="inline-flex items-center rounded-full bg-muted px-1 py-0 text-[9px] font-medium text-muted-foreground shrink-0">
                 {node.oppCount}
@@ -935,16 +935,12 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onC
         {clickableCell(node.commit ?? 0, "commit")}
         {clickableCell(node.probable ?? 0, "probable")}
         {clickableCell(node.totalForecast ?? 0, "total", `font-semibold ${(node.totalForecast ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"}`)}
-        {!compact && (
-          <>
-            <TableCell className="text-right text-sm text-muted-foreground">
-              —
-            </TableCell>
-            <TableCell className="text-right text-sm text-muted-foreground">
-              —
-            </TableCell>
-          </>
-        )}
+        <TableCell className={`text-right ${compact ? "text-[11px] py-1" : "text-sm"} text-muted-foreground tabular-nums`}>
+          —
+        </TableCell>
+        <TableCell className={`text-right ${compact ? "text-[11px] py-1" : "text-sm"} text-muted-foreground tabular-nums`}>
+          —
+        </TableCell>
       </TableRow>
       {expanded && hasChildren && node.children.map((child: any) => (
         <FinanceCategoryRow key={child.territoryId} node={child} level={level + 1} collapseKey={collapseKey} compact={compact} onCellClick={onCellClick} selectedNodeId={selectedNodeId} />
@@ -959,6 +955,33 @@ const FINANCE_CATEGORIES = [
   { key: "large_dsc", label: "Large DSC", icon: TrendingDown, color: "text-rose-600", bgColor: "bg-rose-50", borderColor: "border-rose-200" },
   { key: "small_dsc", label: "Small DSC", icon: DollarSign, color: "text-amber-600", bgColor: "bg-amber-50", borderColor: "border-amber-200" },
 ];
+
+function collectFinanceAccounts(node: any, path: { geo: string; area: string; region: string } = { geo: "", area: "", region: "" }): any[] {
+  const isGeo = node.territoryId?.includes("-geo-");
+  const isArea = node.territoryId?.includes("-area-");
+  const isRegion = node.territoryId?.includes("-region-");
+  const isAccount = !!node.accountIdLong;
+
+  const currentPath = { ...path };
+  if (isGeo) currentPath.geo = node.name;
+  else if (isArea) currentPath.area = node.name;
+  else if (isRegion) currentPath.region = node.name;
+
+  if (isAccount) {
+    return [{
+      ...node,
+      geo: node.geo || currentPath.geo,
+      area: node.area || currentPath.area,
+      region: node.region || currentPath.region,
+    }];
+  }
+
+  if (node.children && node.children.length > 0) {
+    return node.children.flatMap((child: any) => collectFinanceAccounts(child, currentPath));
+  }
+
+  return [];
+}
 
 function buildFinanceTree(nodes: any[]): any[] {
   const map = new Map<string, any>();
@@ -1381,12 +1404,14 @@ export default function Forecast() {
                       ) : (
                         <Table>
                           <TableHeader>
-                            <TableRow className="bg-muted/30 text-[11px]">
-                              <TableHead className="text-left py-1.5">Name</TableHead>
-                              <TableHead className="text-right w-[80px] py-1.5">Closed</TableHead>
-                              <TableHead className="text-right w-[80px] py-1.5">Commit</TableHead>
-                              <TableHead className="text-right w-[80px] py-1.5">Probable</TableHead>
-                              <TableHead className="text-right w-[90px] py-1.5 font-semibold">Total</TableHead>
+                            <TableRow className="bg-muted/30 text-[10px]">
+                              <TableHead className="text-left py-1 px-1">Name</TableHead>
+                              <TableHead className="text-right w-[65px] py-1 px-1">Closed</TableHead>
+                              <TableHead className="text-right w-[65px] py-1 px-1">Commit</TableHead>
+                              <TableHead className="text-right w-[65px] py-1 px-1">Probable</TableHead>
+                              <TableHead className="text-right w-[70px] py-1 px-1 font-semibold">Total</TableHead>
+                              <TableHead className="text-right w-[55px] py-1 px-1">Lin %</TableHead>
+                              <TableHead className="text-right w-[70px] py-1 px-1">Fin Fcst</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -1414,76 +1439,85 @@ export default function Forecast() {
                 const colLabel: Record<string, string> = { closed: "Closed", commit: "Commit", probable: "Probable", total: "Total Forecast" };
                 const clickedCol = selectedFinanceNode.column;
                 const node = selectedFinanceNode.node;
-                const hasChildren = node.children && node.children.length > 0;
                 const catMeta = FINANCE_CATEGORIES.find(c => c.key === selectedFinanceNode.categoryKey);
+                const accountList = collectFinanceAccounts(node);
+                const colTotal = accountList.reduce((s: number, a: any) => {
+                  if (clickedCol === "total") return s + (a.totalForecast ?? 0);
+                  return s + (a[clickedCol] ?? 0);
+                }, 0);
                 return (
                   <div className="rounded-lg border overflow-hidden sticky top-0">
-                    <div className="flex items-center justify-between px-4 py-3 bg-muted/40 border-b">
+                    <div className="flex items-center justify-between px-4 py-2.5 bg-muted/40 border-b">
                       <div className="flex items-center gap-2 min-w-0">
                         <Building2 className="h-4 w-4 text-primary shrink-0" />
                         <span className="font-semibold text-sm truncate">{node.name}</span>
                         <Badge variant="outline" className="text-[10px] shrink-0">
-                          {colLabel[clickedCol] ?? clickedCol}
+                          {colLabel[clickedCol] ?? clickedCol}: {formatCurrency(colTotal)}
                         </Badge>
                         {catMeta && (
                           <Badge variant="secondary" className={`text-[10px] shrink-0 ${catMeta.color}`}>
                             {catMeta.label}
                           </Badge>
                         )}
+                        <span className="text-xs text-muted-foreground">{accountList.length} account{accountList.length !== 1 ? "s" : ""}</span>
                       </div>
                       <Button variant="ghost" size="sm" className="h-7 w-7 p-0 shrink-0" onClick={() => setSelectedFinanceNode(null)}>
                         <X className="h-4 w-4" />
                       </Button>
                     </div>
-                    <div className="max-h-[calc(100vh-300px)] overflow-y-auto">
-                      <div className="p-4">
-                        <div className="grid grid-cols-4 gap-3 mb-4">
-                          {(["closed", "commit", "probable", "total"] as const).map(col => {
-                            const val = col === "total" ? (node.totalForecast ?? 0) : (node[col] ?? 0);
-                            const isActive = clickedCol === col;
-                            return (
-                              <div key={col} className={`rounded-md px-3 py-2 ${isActive ? "bg-primary/10 ring-1 ring-primary/30" : "bg-muted/30"}`}>
-                                <p className={`text-[10px] uppercase tracking-wider font-medium ${isActive ? "text-primary" : "text-muted-foreground"}`}>
-                                  {colLabel[col]}
-                                </p>
-                                <p className={`text-lg font-bold tabular-nums ${isActive ? "text-primary" : ""}`}>
-                                  {formatCurrency(val)}
-                                </p>
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {hasChildren ? (
-                          <Table>
-                            <TableHeader>
-                              <TableRow className="bg-muted/30 text-xs">
-                                <TableHead className="text-left">Name</TableHead>
-                                <TableHead className="text-right w-[100px]">Closed</TableHead>
-                                <TableHead className="text-right w-[100px]">Commit</TableHead>
-                                <TableHead className="text-right w-[100px]">Probable</TableHead>
-                                <TableHead className="text-right w-[110px] font-semibold">Total Forecast</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {node.children.map((child: any) => (
-                                <FinanceCategoryRow
-                                  key={child.territoryId}
-                                  node={child}
-                                  collapseKey={collapseKey}
-                                  onCellClick={(n: any, col: string) => setSelectedFinanceNode({ categoryKey: selectedFinanceNode.categoryKey, node: n, column: col })}
-                                  selectedNodeId={selectedFinanceNode?.node?.territoryId}
-                                />
-                              ))}
-                            </TableBody>
-                          </Table>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">
-                            {node.oppCount != null
-                              ? `${node.oppCount} opportunity${node.oppCount !== 1 ? "ies" : "y"} in this node`
-                              : "Leaf node — no further drill-down available"}
-                          </p>
-                        )}
-                      </div>
+                    <div className="max-h-[calc(100vh-280px)] overflow-y-auto">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="bg-muted/30 text-[11px]">
+                            <TableHead className="text-left py-1.5 px-2">Account</TableHead>
+                            <TableHead className="text-left py-1.5 px-2 w-[80px]">Geo</TableHead>
+                            <TableHead className="text-left py-1.5 px-2 w-[80px]">Area</TableHead>
+                            <TableHead className="text-left py-1.5 px-2 w-[90px]">Region</TableHead>
+                            <TableHead className="text-left py-1.5 px-2 w-[70px]">Category</TableHead>
+                            <TableHead className="text-right py-1.5 px-2 w-[90px] font-semibold">{colLabel[clickedCol] ?? "Amount"}</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {accountList.length === 0 ? (
+                            <TableRow>
+                              <TableCell colSpan={6} className="text-center py-6 text-sm text-muted-foreground">
+                                No accounts found
+                              </TableCell>
+                            </TableRow>
+                          ) : (
+                            accountList.map((acct: any, idx: number) => {
+                              const amt = clickedCol === "total" ? (acct.totalForecast ?? 0) : (acct[clickedCol] ?? 0);
+                              const parts: string[] = [];
+                              if ((acct.closed ?? 0) !== 0) parts.push("Closed");
+                              if ((acct.commit ?? 0) !== 0) parts.push("Commit");
+                              if ((acct.probable ?? 0) !== 0) parts.push("Best Case");
+                              const fcTag = parts.length > 0 ? parts.join(", ") : "—";
+                              return (
+                                <TableRow key={acct.territoryId || idx} className="hover:bg-muted/30">
+                                  <TableCell className="py-1.5 px-2">
+                                    <div className="flex items-center gap-1.5">
+                                      <Building2 className="h-3 w-3 text-primary/60 shrink-0" />
+                                      <span className="text-xs truncate">{acct.name}</span>
+                                      {acct.oppCount != null && (
+                                        <span className="text-[9px] text-muted-foreground shrink-0">({acct.oppCount})</span>
+                                      )}
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.geo || "—"}</TableCell>
+                                  <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.area || "—"}</TableCell>
+                                  <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.region || "—"}</TableCell>
+                                  <TableCell className="py-1.5 px-2">
+                                    <Badge variant="outline" className="text-[9px] px-1 py-0">{fcTag}</Badge>
+                                  </TableCell>
+                                  <TableCell className={`py-1.5 px-2 text-right text-xs font-medium tabular-nums ${amt >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                    {formatCurrency(amt)}
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            })
+                          )}
+                        </TableBody>
+                      </Table>
                     </div>
                   </div>
                 );
