@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Card,
   CardContent,
@@ -26,6 +26,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   Gem,
   Save,
   Loader2,
@@ -35,19 +41,25 @@ import {
   Clock,
   PlayCircle,
   CircleDot,
+  Calendar,
+  Copy,
+  Check,
+  Diamond,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 
-interface RubyAccount {
+interface AccountEntry {
   ultimateParentName: string;
   ultimateParentIdLong: string;
   totalArr: number;
+  pipelineSum: number;
   territory: string;
   csm: string;
   actionPlanId: number | null;
   actionPlan: string;
   status: string;
+  tier: "ruby" | "emerald";
 }
 
 const STATUS_OPTIONS = [
@@ -62,18 +74,128 @@ function formatCurrency(val: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
 }
 
+const MONTH_ABBR_TO_NUM: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { value: string; label: string; isCurrent: boolean; start: string; end: string }[] {
+  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+
+  const currentFY = currentMonth >= fyStartMonth
+    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
+    : (fyStartMonth === 0 ? currentYear : currentYear);
+  const monthsSinceFYStart = currentMonth >= fyStartMonth
+    ? currentMonth - fyStartMonth
+    : 12 - fyStartMonth + currentMonth;
+  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
+
+  const quarters: { value: string; label: string; isCurrent: boolean; start: string; end: string }[] = [];
+  const startOffset = -2;
+  for (let i = startOffset; i < startOffset + count; i++) {
+    const qIndex = currentQ - 1 + i;
+    let qNum = ((qIndex % 4) + 4) % 4 + 1;
+    const fyOffset = Math.floor(qIndex / 4);
+    const fy = currentFY + fyOffset;
+    const qStartMonth = fyStartMonth + (qNum - 1) * 3;
+    const startYear = qStartMonth >= 12 ? fy : (fyStartMonth === 0 ? fy : fy - 1);
+    const actualStartMonth = qStartMonth % 12;
+    const startDate = new Date(startYear, actualStartMonth, 1);
+    const endDate = new Date(startYear, actualStartMonth + 3, 0);
+    const isCurrent = i === 0;
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    quarters.push({
+      value: `FY${fy}-Q${qNum}`,
+      label: `FY${fy} Q${qNum} (${monthNames[actualStartMonth]} - ${monthNames[endDate.getMonth()]})`,
+      isCurrent,
+      start: startDate.toISOString().split("T")[0],
+      end: endDate.toISOString().split("T")[0],
+    });
+  }
+  return quarters;
+}
+
+function CopyableAccountName({ name, accountId }: { name: string; accountId: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(accountId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {}
+  };
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="cursor-default" data-testid={`text-account-name-${accountId}`}>{name}</span>
+        </TooltipTrigger>
+        <TooltipContent className="flex items-center gap-2">
+          <span className="text-xs font-mono">{accountId}</span>
+          <button
+            onClick={handleCopy}
+            className="p-0.5 rounded hover:bg-muted/50 transition-colors"
+            data-testid={`button-copy-account-${accountId}`}
+          >
+            {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3 text-muted-foreground" />}
+          </button>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 export default function RubyAccounts() {
   const queryClient = useQueryClient();
   const [editingRow, setEditingRow] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Record<string, { csm: string; actionPlan: string; status: string }>>({});
   const [savingRow, setSavingRow] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"ruby" | "emerald">("ruby");
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
 
-  const { data, isLoading } = useQuery<{ threshold: number; accounts: RubyAccount[] }>({
-    queryKey: ["/api/ruby/accounts"],
+  const { data: tenant } = useQuery<any>({
+    queryKey: ["/api/tenant"],
+  });
+
+  const fiscalYearStart = tenant?.fiscalYearStart || "jan";
+  const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
+  const defaultQuarter = useMemo(() => quarters.find(q => q.isCurrent)?.value || quarters[0]?.value || "", [quarters]);
+
+  useEffect(() => {
+    if (defaultQuarter && !selectedQuarter) {
+      setSelectedQuarter(defaultQuarter);
+    }
+  }, [defaultQuarter, selectedQuarter]);
+
+  const activeQuarter = selectedQuarter || defaultQuarter;
+  const selectedQ = quarters.find(q => q.value === activeQuarter);
+
+  const queryKey = selectedQ
+    ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end }]
+    : ["/api/ruby/accounts"];
+
+  const { data, isLoading } = useQuery<{ threshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[] }>({
+    queryKey,
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (selectedQ) {
+        params.set("quarterStart", selectedQ.start);
+        params.set("quarterEnd", selectedQ.end);
+      }
+      const res = await fetch(`/api/ruby/accounts?${params.toString()}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load accounts");
+      return res.json();
+    },
   });
 
   const saveMutation = useMutation({
-    mutationFn: async (params: { account: RubyAccount; csm: string; actionPlan: string; status: string }) => {
+    mutationFn: async (params: { account: AccountEntry; csm: string; actionPlan: string; status: string }) => {
       await apiRequest("POST", "/api/ruby/action-plans", {
         ultimateParentName: params.account.ultimateParentName,
         ultimateParentIdLong: params.account.ultimateParentIdLong,
@@ -87,7 +209,7 @@ export default function RubyAccounts() {
     },
   });
 
-  const handleEdit = (account: RubyAccount) => {
+  const handleEdit = (account: AccountEntry) => {
     setEditingRow(account.ultimateParentIdLong);
     setEditValues(prev => ({
       ...prev,
@@ -99,7 +221,7 @@ export default function RubyAccounts() {
     }));
   };
 
-  const handleSave = async (account: RubyAccount) => {
+  const handleSave = async (account: AccountEntry) => {
     const vals = editValues[account.ultimateParentIdLong];
     if (!vals) return;
     setSavingRow(account.ultimateParentIdLong);
@@ -120,12 +242,15 @@ export default function RubyAccounts() {
     setEditingRow(null);
   };
 
-  const accounts = data?.accounts ?? [];
+  const rubyAccounts = data?.accounts ?? [];
+  const emeraldAccounts = data?.emeraldAccounts ?? [];
   const threshold = data?.threshold ?? 100000;
+  const displayAccounts = activeTab === "ruby" ? rubyAccounts : emeraldAccounts;
 
-  const totalRubyArr = accounts.reduce((s, a) => s + a.totalArr, 0);
-  const atRiskCount = accounts.filter(a => a.status === "at_risk").length;
-  const withPlanCount = accounts.filter(a => a.actionPlan.length > 0).length;
+  const totalRubyArr = rubyAccounts.reduce((s, a) => s + a.totalArr, 0);
+  const totalEmeraldArr = emeraldAccounts.reduce((s, a) => s + a.totalArr, 0);
+  const atRiskCount = rubyAccounts.filter(a => a.status === "at_risk").length;
+  const withPlanCount = rubyAccounts.filter(a => a.actionPlan.length > 0).length;
 
   const getStatusBadge = (status: string) => {
     const opt = STATUS_OPTIONS.find(s => s.value === status) || STATUS_OPTIONS[0];
@@ -140,15 +265,33 @@ export default function RubyAccounts() {
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground flex items-center gap-2" data-testid="text-ruby-title">
             <Gem className="h-8 w-8 text-rose-500" />
-            Ruby Accounts
+            Ruby & Emerald Accounts
           </h1>
           <p className="text-muted-foreground">
-            High-value accounts with $ARR above {formatCurrency(threshold)}
+            Ruby: $ARR above {formatCurrency(threshold)} &middot; Emerald: positive $ARR below threshold
           </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Calendar className="h-4 w-4 text-muted-foreground" />
+          <Select value={activeQuarter} onValueChange={setSelectedQuarter} data-testid="select-ruby-quarter">
+            <SelectTrigger className="w-[220px] h-9" data-testid="select-ruby-quarter-trigger">
+              <SelectValue placeholder="Select quarter" />
+            </SelectTrigger>
+            <SelectContent>
+              {quarters.map(q => (
+                <SelectItem key={q.value} value={q.value}>
+                  <span className="flex items-center gap-2">
+                    {q.label}
+                    {q.isCurrent && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Current</Badge>}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -161,7 +304,7 @@ export default function RubyAccounts() {
               </div>
               <div>
                 <p className="text-sm text-muted-foreground">Ruby Accounts</p>
-                <p className="text-2xl font-bold" data-testid="text-ruby-count">{accounts.length}</p>
+                <p className="text-2xl font-bold" data-testid="text-ruby-count">{rubyAccounts.length}</p>
               </div>
             </div>
           </CardContent>
@@ -170,11 +313,11 @@ export default function RubyAccounts() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-emerald-100">
-                <DollarSign className="h-5 w-5 text-emerald-600" />
+                <Diamond className="h-5 w-5 text-emerald-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Total $ARR</p>
-                <p className="text-2xl font-bold" data-testid="text-ruby-arr">{formatCurrency(totalRubyArr)}</p>
+                <p className="text-sm text-muted-foreground">Emerald Accounts</p>
+                <p className="text-2xl font-bold" data-testid="text-emerald-count">{emeraldAccounts.length}</p>
               </div>
             </div>
           </CardContent>
@@ -183,11 +326,11 @@ export default function RubyAccounts() {
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-amber-100">
-                <AlertTriangle className="h-5 w-5 text-amber-600" />
+                <DollarSign className="h-5 w-5 text-amber-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">At Risk</p>
-                <p className="text-2xl font-bold" data-testid="text-ruby-risk">{atRiskCount}</p>
+                <p className="text-sm text-muted-foreground">Ruby Total $ARR</p>
+                <p className="text-2xl font-bold" data-testid="text-ruby-arr">{formatCurrency(totalRubyArr)}</p>
               </div>
             </div>
           </CardContent>
@@ -199,17 +342,38 @@ export default function RubyAccounts() {
                 <CheckCircle2 className="h-5 w-5 text-blue-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">With Action Plan</p>
-                <p className="text-2xl font-bold" data-testid="text-ruby-plans">{withPlanCount} / {accounts.length}</p>
+                <p className="text-sm text-muted-foreground">Ruby At Risk</p>
+                <p className="text-2xl font-bold" data-testid="text-ruby-risk">{atRiskCount}</p>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
 
+      <div className="flex gap-2">
+        <Button
+          variant={activeTab === "ruby" ? "default" : "outline"}
+          onClick={() => setActiveTab("ruby")}
+          className="gap-2"
+          data-testid="button-tab-ruby"
+        >
+          <Gem className="h-4 w-4" />
+          Ruby ({rubyAccounts.length})
+        </Button>
+        <Button
+          variant={activeTab === "emerald" ? "default" : "outline"}
+          onClick={() => setActiveTab("emerald")}
+          className="gap-2"
+          data-testid="button-tab-emerald"
+        >
+          <Diamond className="h-4 w-4" />
+          Emerald ({emeraldAccounts.length})
+        </Button>
+      </div>
+
       <Card>
         <CardHeader>
-          <CardTitle>Account Action Plans</CardTitle>
+          <CardTitle>{activeTab === "ruby" ? "Ruby" : "Emerald"} Account Action Plans</CardTitle>
           <CardDescription>Click any row to edit the CSM, action plan, or status inline</CardDescription>
         </CardHeader>
         <CardContent>
@@ -217,11 +381,15 @@ export default function RubyAccounts() {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
-          ) : accounts.length === 0 ? (
+          ) : displayAccounts.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Gem className="h-12 w-12 mx-auto mb-4 opacity-30" />
-              <p className="text-lg font-medium">No Ruby Accounts</p>
-              <p className="text-sm">No accounts meet the {formatCurrency(threshold)} $ARR threshold. Adjust the threshold in Admin Settings.</p>
+              <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : "Emerald"} Accounts</p>
+              <p className="text-sm">
+                {activeTab === "ruby"
+                  ? `No accounts meet the ${formatCurrency(threshold)} $ARR threshold. Adjust in Admin Settings.`
+                  : "No accounts with positive $ARR below the Ruby threshold."}
+              </p>
             </div>
           ) : (
             <div className="rounded-md border">
@@ -230,6 +398,7 @@ export default function RubyAccounts() {
                   <TableRow>
                     <TableHead className="w-[180px]">Account Name</TableHead>
                     <TableHead className="w-[120px] text-right">$ARR</TableHead>
+                    <TableHead className="w-[120px] text-right">Pipeline</TableHead>
                     <TableHead className="w-[140px]">Territory</TableHead>
                     <TableHead className="w-[140px]">CSM</TableHead>
                     <TableHead>Action Plan</TableHead>
@@ -238,7 +407,7 @@ export default function RubyAccounts() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {accounts.map((account) => {
+                  {displayAccounts.map((account) => {
                     const isEditing = editingRow === account.ultimateParentIdLong;
                     const vals = editValues[account.ultimateParentIdLong];
                     const isSaving = savingRow === account.ultimateParentIdLong;
@@ -246,18 +415,21 @@ export default function RubyAccounts() {
                     return (
                       <TableRow
                         key={account.ultimateParentIdLong}
-                        data-testid={`row-ruby-${account.ultimateParentIdLong}`}
+                        data-testid={`row-${activeTab}-${account.ultimateParentIdLong}`}
                         className={`${isEditing ? "bg-muted/40" : "cursor-pointer hover:bg-muted/20"}`}
                         onClick={() => !isEditing && handleEdit(account)}
                       >
                         <TableCell className="font-medium">
-                          <div>
-                            <span data-testid={`text-account-name-${account.ultimateParentIdLong}`}>{account.ultimateParentName}</span>
-                            <p className="text-xs text-muted-foreground">{account.ultimateParentIdLong}</p>
-                          </div>
+                          <CopyableAccountName
+                            name={account.ultimateParentName}
+                            accountId={account.ultimateParentIdLong}
+                          />
                         </TableCell>
                         <TableCell className="text-right font-semibold tabular-nums" data-testid={`text-arr-${account.ultimateParentIdLong}`}>
                           {formatCurrency(account.totalArr)}
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums text-muted-foreground" data-testid={`text-pipeline-${account.ultimateParentIdLong}`}>
+                          {formatCurrency(account.pipelineSum)}
                         </TableCell>
                         <TableCell className="text-sm" data-testid={`text-territory-${account.ultimateParentIdLong}`}>
                           {account.territory}

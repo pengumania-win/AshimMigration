@@ -42,7 +42,8 @@ import {
   Settings2,
   X,
   Search,
-  Check
+  Check,
+  ChevronsDownUp
 } from "lucide-react";
 
 const formatCurrency = (val: number) => {
@@ -442,6 +443,17 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
   );
 };
 
+const formatCallValue = (val: number) => {
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(val));
+};
+
+function collectChildCalls(item: any, manualForecasts: Record<string, number>): number {
+  if (!item.children || item.children.length === 0) {
+    return manualForecasts[item.territoryId] ?? item.mathForecast;
+  }
+  return item.children.reduce((sum: number, child: any) => sum + collectChildCalls(child, manualForecasts), 0);
+}
+
 interface ForecastRowProps {
   item: any;
   level?: number;
@@ -452,22 +464,49 @@ interface ForecastRowProps {
   sortDir: SortDir;
   selectedQuarter?: string;
   filterParams?: string;
+  collapseKey: number;
 }
 
-const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir, selectedQuarter, filterParams }: ForecastRowProps) => {
+const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir, selectedQuarter, filterParams, collapseKey }: ForecastRowProps) => {
   const [isOpen, setIsOpen] = useState(level < 1);
   const [showOpps, setShowOpps] = useState(false);
+  const [isEditingCall, setIsEditingCall] = useState(false);
+  const [editCallValue, setEditCallValue] = useState("");
   const hasChildren = item.children && item.children.length > 0;
   const isLeaf = !hasChildren;
   const paddingLeft = `${level * 1.5}rem`;
 
+  useEffect(() => {
+    setIsOpen(false);
+    setShowOpps(false);
+  }, [collapseKey]);
+
   const manualValue = manualForecasts[item.territoryId] ?? item.mathForecast;
   const variance = manualValue - item.mathForecast;
+
+  const childCallTotal = useMemo(() => {
+    if (!hasChildren) return 0;
+    return item.children.reduce((sum: number, child: any) => sum + collectChildCalls(child, manualForecasts), 0);
+  }, [item.children, hasChildren, manualForecasts]);
 
   const sortedChildren = useMemo(() => {
     if (!hasChildren) return [];
     return sortItems(item.children, sortField, sortDir, manualForecasts);
   }, [item.children, hasChildren, sortField, sortDir, manualForecasts]);
+
+  const handleStartEdit = () => {
+    setIsEditingCall(true);
+    setEditCallValue(String(Math.round(manualValue)));
+  };
+
+  const handleFinishEdit = () => {
+    const val = parseFloat(editCallValue.replace(/[^0-9.-]+/g, ""));
+    if (!isNaN(val)) {
+      onManualForecastChange(item.territoryId, val);
+      onBlurSave(item.territoryId);
+    }
+    setIsEditingCall(false);
+  };
 
   return (
     <>
@@ -548,18 +587,25 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
         </TableCell>
 
         <TableCell className="text-right p-2" onClick={(e) => e.stopPropagation()}>
-          <Input 
-            className="h-8 w-28 ml-auto text-right font-medium"
-            data-testid={`input-forecast-${item.territoryId}`}
-            value={manualValue}
-            onChange={(e) => {
-              const val = parseFloat(e.target.value.replace(/[^0-9.-]+/g,""));
-              if (!isNaN(val)) {
-                onManualForecastChange(item.territoryId, val);
-              }
-            }}
-            onBlur={() => onBlurSave(item.territoryId)}
-          />
+          {isEditingCall ? (
+            <Input 
+              className="h-8 w-32 ml-auto text-right font-medium"
+              data-testid={`input-forecast-${item.territoryId}`}
+              value={editCallValue}
+              onChange={(e) => setEditCallValue(e.target.value)}
+              onBlur={handleFinishEdit}
+              onKeyDown={(e) => { if (e.key === "Enter") handleFinishEdit(); }}
+              autoFocus
+            />
+          ) : (
+            <div
+              className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 rounded-md border border-transparent hover:border-border cursor-text tabular-nums"
+              data-testid={`input-forecast-${item.territoryId}`}
+              onClick={handleStartEdit}
+            >
+              {formatCallValue(manualValue)}
+            </div>
+          )}
         </TableCell>
 
         <TableCell className={`text-right font-medium ${variance >= 0 ? "text-emerald-600" : "text-destructive"}`} data-testid={`text-variance-${item.territoryId}`}>
@@ -579,8 +625,26 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           sortDir={sortDir}
           selectedQuarter={selectedQuarter}
           filterParams={filterParams}
+          collapseKey={collapseKey}
         />
       ))}
+
+      {hasChildren && isOpen && (
+        <TableRow className="bg-muted/30 border-t border-dashed border-border">
+          <TableCell className="w-[220px]">
+            <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2 text-xs text-muted-foreground italic">
+              <span>Roll-up of calls below</span>
+            </div>
+          </TableCell>
+          <TableCell colSpan={8}></TableCell>
+          <TableCell className="text-right p-2">
+            <div className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 text-xs text-muted-foreground tabular-nums">
+              {formatCallValue(childCallTotal)}
+            </div>
+          </TableCell>
+          <TableCell></TableCell>
+        </TableRow>
+      )}
 
       {isLeaf && showOpps && (
         <OpportunityRows 
@@ -684,6 +748,7 @@ export default function Forecast() {
   const defaultQuarter = useMemo(() => quarters.find(q => q.isCurrent)?.value || quarters[0]?.value || "", [quarters]);
 
   const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [collapseKey, setCollapseKey] = useState(0);
 
   useEffect(() => {
     if (defaultQuarter && !selectedQuarter) {
@@ -820,6 +885,10 @@ export default function Forecast() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setCollapseKey(k => k + 1)} data-testid="button-collapse-all">
+            <ChevronsDownUp className="mr-2 h-4 w-4" />
+            Collapse All
+          </Button>
           <Button variant="outline" onClick={handleReset} data-testid="button-reset">
             <RotateCcw className="mr-2 h-4 w-4" />
             Reset
@@ -909,6 +978,7 @@ export default function Forecast() {
                 sortDir={sortDir}
                 selectedQuarter={activeQuarter}
                 filterParams={filterQueryString}
+                collapseKey={collapseKey}
               />
             ))}
           </TableBody>

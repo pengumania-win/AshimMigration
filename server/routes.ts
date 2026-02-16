@@ -1185,7 +1185,7 @@ export async function registerRoutes(
     }
   });
 
-  app.delete("/api/forecast/snapshots/:id", requireAuth, async (req, res) => {
+  app.delete("/api/forecast/snapshots/:id", requireAdmin, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
       const snapshotId = parseInt(req.params.id);
@@ -1375,44 +1375,89 @@ export async function registerRoutes(
       const opps = await storage.getOpportunities(tenantId);
       const actionPlans = await storage.getRubyActionPlans(tenantId);
 
+      const quarterStart = req.query.quarterStart as string | undefined;
+      const quarterEnd = req.query.quarterEnd as string | undefined;
+
+      let filteredOpps = opps;
+      if (quarterStart && quarterEnd) {
+        const qStart = new Date(quarterStart);
+        const qEnd = new Date(quarterEnd);
+        filteredOpps = opps.filter(opp => {
+          if (!opp.closeDate) return false;
+          let cd: Date;
+          const cdVal = opp.closeDate as any;
+          if (typeof cdVal === "number" && cdVal > 30000 && cdVal < 100000) {
+            cd = new Date((cdVal - 25569) * 86400000);
+          } else {
+            cd = new Date(cdVal);
+          }
+          return cd >= qStart && cd <= qEnd;
+        });
+      }
+
       const planMap = new Map(actionPlans.map(p => [p.ultimateParentIdLong, p]));
 
-      const accountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; territoryRegion: string | null }>();
-      for (const opp of opps) {
+      const accountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null }>();
+      for (const opp of filteredOpps) {
         const parentId = opp.ultimateParentIdLong || opp.accountIdLong;
+        const amt = (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.bookedArr != null && opp.bookedArr !== 0) ? opp.bookedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
+        const pipelineAmt = isOpen(opp.stage) ? (opp.iArr ?? 0) : 0;
         const existing = accountMap.get(parentId);
         if (existing) {
-          const amt = (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.bookedArr != null && opp.bookedArr !== 0) ? opp.bookedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
           existing.totalArr += amt;
+          existing.pipelineSum += pipelineAmt;
         } else {
-          const amt = (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.bookedArr != null && opp.bookedArr !== 0) ? opp.bookedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
           accountMap.set(parentId, {
             ultimateParentName: opp.ultimateParentName || opp.accountName,
             ultimateParentIdLong: parentId,
             totalArr: amt,
+            pipelineSum: pipelineAmt,
             territoryRegion: opp.territoryRegion,
           });
         }
       }
 
-      const rubyAccounts = Array.from(accountMap.values())
+      const allAccounts = Array.from(accountMap.values())
+        .filter(a => a.totalArr > 0)
+        .sort((a, b) => b.totalArr - a.totalArr);
+
+      const rubyAccounts = allAccounts
         .filter(a => a.totalArr >= threshold)
-        .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => {
           const plan = planMap.get(a.ultimateParentIdLong);
           return {
             ultimateParentName: a.ultimateParentName,
             ultimateParentIdLong: a.ultimateParentIdLong,
             totalArr: a.totalArr,
+            pipelineSum: a.pipelineSum,
             territory: a.territoryRegion || "Unassigned",
             csm: plan?.csmName || "",
             actionPlanId: plan?.id || null,
             actionPlan: plan?.actionPlan || "",
             status: plan?.status || "not_started",
+            tier: "ruby" as const,
           };
         });
 
-      res.json({ threshold, accounts: rubyAccounts });
+      const emeraldAccounts = allAccounts
+        .filter(a => a.totalArr > 0 && a.totalArr < threshold)
+        .map(a => {
+          const plan = planMap.get(a.ultimateParentIdLong);
+          return {
+            ultimateParentName: a.ultimateParentName,
+            ultimateParentIdLong: a.ultimateParentIdLong,
+            totalArr: a.totalArr,
+            pipelineSum: a.pipelineSum,
+            territory: a.territoryRegion || "Unassigned",
+            csm: plan?.csmName || "",
+            actionPlanId: plan?.id || null,
+            actionPlan: plan?.actionPlan || "",
+            status: plan?.status || "not_started",
+            tier: "emerald" as const,
+          };
+        });
+
+      res.json({ threshold, accounts: rubyAccounts, emeraldAccounts });
     } catch (err) {
       console.error("Ruby accounts error:", err);
       res.status(500).json({ message: "Failed to load ruby accounts" });

@@ -63,6 +63,7 @@ import {
   Cell,
   ReferenceLine,
 } from "recharts";
+import { useAuth } from "@/lib/auth";
 
 const formatCurrency = (val: number) => {
   return new Intl.NumberFormat("en-US", {
@@ -219,6 +220,8 @@ function ChangeTypeBadge({ type }: { type: string }) {
 }
 
 export default function ForecastBridge() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const queryClient = useQueryClient();
   const [fromId, setFromId] = useState<string>("");
   const [toId, setToId] = useState<string>("");
@@ -400,7 +403,7 @@ export default function ForecastBridge() {
                   <TableHead>Name</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Deals</TableHead>
-                  <TableHead className="w-[80px]"></TableHead>
+                  {isAdmin && <TableHead className="w-[80px]"></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -409,6 +412,7 @@ export default function ForecastBridge() {
                     <TableCell className="font-medium" data-testid={`text-snapshot-name-${s.id}`}>{s.snapshotName}</TableCell>
                     <TableCell data-testid={`text-snapshot-date-${s.id}`}>{new Date(s.snapshotDate).toLocaleString()}</TableCell>
                     <TableCell>{s.oppCount}</TableCell>
+                    {isAdmin && (
                     <TableCell>
                       <Button
                         variant="ghost"
@@ -425,6 +429,7 @@ export default function ForecastBridge() {
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
