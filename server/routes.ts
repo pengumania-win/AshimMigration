@@ -756,11 +756,6 @@ export async function registerRoutes(
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
-      const allBillingSegments = await storage.getBillingSegments(tenantId);
-      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, fiscalStart) : null;
-      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
-      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
-
       function getDescendantIds(tid: string): string[] {
         const children = territories.filter(t => t.parentTerritoryId === tid);
         const ids: string[] = [tid];
@@ -769,6 +764,20 @@ export async function registerRoutes(
         }
         return ids;
       }
+
+      const computeBuckets = (tOpps: any[]) => {
+        const closedWonBooked = tOpps.filter(o => o.stage === "Closed Won Booked").reduce((s, o) => s + getOppIarr(o), 0);
+        const cwp = tOpps.filter(o => o.stage === "Closed Won Pending").reduce((s, o) => s + getOppIarr(o), 0);
+        const closedWon = closedWonBooked + cwp;
+        const remaining = tOpps.filter(o => o.stage !== "Closed Won Booked" && o.stage !== "Closed Won Pending" && isOpen(o.stage));
+        const committed = remaining.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getOppIarr(o), 0);
+        const probable = remaining.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getOppIarr(o), 0);
+        const upside = remaining.filter(o => o.forecastCategory === "Upside").reduce((s, o) => s + getOppIarr(o), 0);
+        const discovery = remaining.filter(o => o.forecastCategory === "Discovery").reduce((s, o) => s + getOppIarr(o), 0);
+        const totalPipeline = committed + probable + upside + discovery;
+        const mathForecast = closedWon + committed + probable;
+        return { closedWonBooked, cwp, closedWon, committed, probable, upside, discovery, totalPipeline, mathForecast };
+      };
 
       const territoriesMatchOpps = territories.length > 0 && opps.some(o => {
         return territories.some(t =>
@@ -789,15 +798,7 @@ export async function registerRoutes(
             if (o.territoryUltimateGeo && descendantIds.includes(o.territoryUltimateGeo)) return true;
             return false;
           });
-          const closedWonBooked = tOpps.filter(o => (o.forecastCategory === "Closed" && o.stage !== "Closed Won Pending") || (o.stage === "Closed Won Booked" && !o.forecastCategory)).reduce((s, o) => s + getAmount(o), 0);
-          const cwp = tOpps.filter(o => o.forecastCategory === "Closed" && o.stage === "Closed Won Pending").reduce((s, o) => s + getAmount(o), 0);
-          const closedWon = closedWonBooked + cwp;
-          const committed = tOpps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
-          const probable = tOpps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getAmount(o), 0);
-          const upside = tOpps.filter(o => o.forecastCategory === "Upside" || o.forecastCategory === "Pipeline" || o.forecastCategory === "Best Case").reduce((s, o) => s + getAmount(o), 0);
-          const discovery = tOpps.filter(o => o.forecastCategory === "Discovery").reduce((s, o) => s + getAmount(o), 0);
-          const totalPipeline = committed + probable + upside + discovery;
-          const mathForecast = closedWon + committed + probable;
+          const buckets = computeBuckets(tOpps);
 
           const descendantQuotas = allQuotas.filter(q => q.territoryId && descendantIds.includes(q.territoryId));
           const quotaAmount = descendantQuotas.reduce((s, q) => s + q.q1, 0);
@@ -805,16 +806,8 @@ export async function registerRoutes(
           return {
             ...t,
             quota: quotaAmount,
-            closedWonBooked,
-            cwp,
-            closedWon,
-            committed,
-            probable,
-            upside,
-            discovery,
-            totalPipeline,
-            mathForecast,
-            coverage: quotaAmount > 0 ? Math.round((totalPipeline / quotaAmount) * 10) / 10 : 0,
+            ...buckets,
+            coverage: quotaAmount > 0 ? Math.round((buckets.totalPipeline / quotaAmount) * 10) / 10 : 0,
           };
         });
       } else {
@@ -840,19 +833,10 @@ export async function registerRoutes(
         }
 
         const buildTerritoryFromOpps = (tid: string, tname: string, parentId: string | null, tOpps: any[]) => {
-          const closedWonBooked = tOpps.filter(o => (o.forecastCategory === "Closed" && o.stage !== "Closed Won Pending") || (o.stage === "Closed Won Booked" && !o.forecastCategory)).reduce((s, o) => s + getAmount(o), 0);
-          const cwp = tOpps.filter(o => o.forecastCategory === "Closed" && o.stage === "Closed Won Pending").reduce((s, o) => s + getAmount(o), 0);
-          const closedWon = closedWonBooked + cwp;
-          const committed = tOpps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
-          const probable = tOpps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getAmount(o), 0);
-          const upside = tOpps.filter(o => o.forecastCategory === "Upside" || o.forecastCategory === "Pipeline" || o.forecastCategory === "Best Case").reduce((s, o) => s + getAmount(o), 0);
-          const discovery = tOpps.filter(o => o.forecastCategory === "Discovery").reduce((s, o) => s + getAmount(o), 0);
-          const totalPipeline = committed + probable + upside + discovery;
+          const buckets = computeBuckets(tOpps);
           return {
             id: 0, tenantId, territoryId: tid, name: tname, ownerName: "", parentTerritoryId: parentId,
-            quota: 0, closedWonBooked, cwp, closedWon, committed, probable, upside, discovery, totalPipeline,
-            mathForecast: closedWon + committed + probable,
-            coverage: 0,
+            quota: 0, ...buckets, coverage: 0,
           };
         };
 
@@ -893,13 +877,6 @@ export async function registerRoutes(
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
-      const allBillingSegments = await storage.getBillingSegments(tenantId);
-      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, tenant?.fiscalYearStart || "jan") : null;
-      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
-      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
-
-      // Build 4-level hierarchy: Geo → Area → Region → Account
-      // geoMap[geo][area][region][accountKey] = opp[]
       const geoMap = new Map<string, Map<string, Map<string, Map<string, any[]>>>>();
 
       for (const o of opps) {
@@ -916,19 +893,20 @@ export async function registerRoutes(
         if (!areaData.has(region)) areaData.set(region, new Map());
         const regionData = areaData.get(region)!;
         if (!regionData.has(accountKey)) regionData.set(accountKey, []);
-        regionData.get(accountKey)!.push({ ...o, _accountName: accountName, _amount: getAmount(o) });
+        regionData.get(accountKey)!.push({ ...o, _accountName: accountName });
       }
 
       const result: any[] = [];
 
       const calcAmounts = (oppList: any[]) => {
-        const closedWonBooked = oppList.filter(o => (o.forecastCategory === "Closed" && o.stage !== "Closed Won Pending") || (o.stage === "Closed Won Booked" && !o.forecastCategory)).reduce((s, o) => s + o._amount, 0);
-        const cwp = oppList.filter(o => o.forecastCategory === "Closed" && o.stage === "Closed Won Pending").reduce((s, o) => s + o._amount, 0);
+        const closedWonBooked = oppList.filter(o => o.stage === "Closed Won Booked").reduce((s, o) => s + getOppIarr(o), 0);
+        const cwp = oppList.filter(o => o.stage === "Closed Won Pending").reduce((s, o) => s + getOppIarr(o), 0);
         const closedWon = closedWonBooked + cwp;
-        const committed = oppList.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + o._amount, 0);
-        const probable = oppList.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + o._amount, 0);
-        const upside = oppList.filter(o => o.forecastCategory === "Upside" || o.forecastCategory === "Pipeline" || o.forecastCategory === "Best Case").reduce((s, o) => s + o._amount, 0);
-        const discovery = oppList.filter(o => o.forecastCategory === "Discovery").reduce((s, o) => s + o._amount, 0);
+        const remaining = oppList.filter(o => o.stage !== "Closed Won Booked" && o.stage !== "Closed Won Pending" && isOpen(o.stage));
+        const committed = remaining.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getOppIarr(o), 0);
+        const probable = remaining.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getOppIarr(o), 0);
+        const upside = remaining.filter(o => o.forecastCategory === "Upside").reduce((s, o) => s + getOppIarr(o), 0);
+        const discovery = remaining.filter(o => o.forecastCategory === "Discovery").reduce((s, o) => s + getOppIarr(o), 0);
         const totalPipeline = committed + probable + upside + discovery;
         return { closedWonBooked, cwp, closedWon, committed, probable, upside, discovery, totalPipeline, mathForecast: closedWon + committed + probable };
       };
