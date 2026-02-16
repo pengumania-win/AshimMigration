@@ -878,9 +878,11 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
 
 function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: any }) {
   const [dataType, setDataType] = useState<string>("opportunities");
-  const [jsonInput, setJsonInput] = useState("");
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [parsedData, setParsedData] = useState<any[] | null>(null);
+  const [parsedCount, setParsedCount] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const uploadMutation = useMutation({
@@ -890,40 +892,19 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     },
     onSuccess: () => {
       queryClient.invalidateQueries();
-      setJsonInput("");
+      setSelectedFile(null);
+      setParsedData(null);
+      setParsedCount(0);
       setParseError(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     },
   });
-
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const text = evt.target?.result as string;
-      try {
-        if (file.name.endsWith(".csv")) {
-          const parsed = parseCSV(text);
-          setJsonInput(JSON.stringify(parsed, null, 2));
-          setParseError(null);
-        } else {
-          JSON.parse(text);
-          setJsonInput(text);
-          setParseError(null);
-        }
-      } catch (err: any) {
-        setParseError(`Failed to parse file: ${err.message}`);
-      }
-    };
-    reader.readAsText(file);
-  };
 
   const parseCSV = (text: string): Record<string, string>[] => {
     const lines = text.trim().split("\n");
     if (lines.length < 2) throw new Error("CSV must have a header row and at least one data row");
     const headers = lines[0].split(",").map(h => h.trim().replace(/^"|"$/g, ""));
-    return lines.slice(1).map(line => {
+    return lines.slice(1).filter(l => l.trim()).map(line => {
       const values = line.split(",").map(v => v.trim().replace(/^"|"$/g, ""));
       const row: Record<string, string> = {};
       headers.forEach((h, i) => { row[h] = values[i] || ""; });
@@ -931,164 +912,70 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     });
   };
 
-  const handleUpload = () => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setSelectedFile(file);
+    setParseError(null);
+    setParsedData(null);
+    setParsedCount(0);
+
+    const ext = file.name.split(".").pop()?.toLowerCase();
+
     try {
-      const data = JSON.parse(jsonInput);
-      if (!Array.isArray(data)) {
-        setParseError("Data must be a JSON array of objects");
-        return;
+      if (ext === "xlsx" || ext === "xls") {
+        const XLSX = await import("xlsx");
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: "array" });
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows: any[] = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+        if (rows.length === 0) throw new Error("The spreadsheet appears to be empty");
+        setParsedData(rows);
+        setParsedCount(rows.length);
+      } else if (ext === "csv") {
+        const text = await file.text();
+        const rows = parseCSV(text);
+        setParsedData(rows);
+        setParsedCount(rows.length);
+      } else if (ext === "json") {
+        const text = await file.text();
+        const rows = JSON.parse(text);
+        if (!Array.isArray(rows)) throw new Error("JSON file must contain an array of objects");
+        setParsedData(rows);
+        setParsedCount(rows.length);
+      } else {
+        throw new Error("Unsupported file type. Please use .xlsx, .xls, .csv, or .json");
       }
-      uploadMutation.mutate({
-        dataType,
-        fileName: `manual-upload-${new Date().toISOString().split("T")[0]}.json`,
-        data,
-        replaceExisting,
-      });
     } catch (err: any) {
-      setParseError(`Invalid JSON: ${err.message}`);
+      setParseError(err.message || "Failed to parse file");
+      setParsedData(null);
+      setParsedCount(0);
     }
   };
 
-  const csvTemplates: Record<string, { headers: string[]; rows: string[][] }> = {
-    opportunities: {
-      headers: ["opportunityIdLong", "opportunityName", "accountName", "accountIdLong", "stage", "iArr", "forecastCategory", "ultimateGeo", "area", "region", "closeDate", "riskScore"],
-      rows: [
-        ["OPP-100", "Acme Corp - Enterprise Expansion", "Acme Corp", "ACC-100", "Qualify", "50000", "Commit", "Americas", "North America", "US East", "2026-06-30", "25"],
-        ["OPP-101", "Globex - Platform Renewal", "Globex Inc", "ACC-101", "Propose", "75000", "Best Case", "Americas", "North America", "US West", "2026-07-15", "40"],
-        ["OPP-102", "Initech - Cloud Migration", "Initech", "ACC-102", "Closed Won Booked", "120000", "Closed", "EMEA", "Europe", "UK", "2026-03-01", "0"],
-      ],
-    },
-    territories: {
-      headers: ["territoryId", "name", "ownerName", "parentTerritoryId"],
-      rows: [
-        ["region-na", "North America", "VP North America", ""],
-        ["team-enterprise", "Enterprise Team", "Director Enterprise", "region-na"],
-        ["rep-1", "Sarah Jenkins Territory", "Sarah Jenkins", "team-enterprise"],
-        ["rep-2", "Mike Torres Territory", "Mike Torres", "team-enterprise"],
-      ],
-    },
-    quotas: {
-      headers: ["userName", "territoryId", "userRole", "q1", "q2", "q3", "q4"],
-      rows: [
-        ["Sarah Jenkins", "rep-1", "Rep", "250000", "250000", "300000", "300000"],
-        ["Mike Torres", "rep-2", "Rep", "200000", "225000", "250000", "275000"],
-      ],
-    },
-    kpi_snapshots: {
-      headers: ["quota", "closedWon", "commit", "bestCase", "pipeline", "gap", "prediction", "week"],
-      rows: [
-        ["2500000", "500000", "600000", "900000", "3000000", "1400000", "1370000", "Week 6"],
-        ["2500000", "650000", "750000", "1050000", "2800000", "1100000", "1500000", "Week 7"],
-      ],
-    },
-  };
-
-  const templateDescriptions: Record<string, { label: string; fields: { name: string; desc: string; required: boolean }[] }> = {
-    opportunities: {
-      label: "Opportunities / Deals",
-      fields: [
-        { name: "opportunityIdLong", desc: "Unique ID (e.g. OPP-100)", required: true },
-        { name: "opportunityName", desc: "Deal name", required: true },
-        { name: "accountName", desc: "Account / company name", required: true },
-        { name: "accountIdLong", desc: "Account reference ID", required: true },
-        { name: "stage", desc: "Stage (e.g. Qualify, Propose, Closed Won Booked)", required: true },
-        { name: "iArr", desc: "Dollar amount (number)", required: true },
-        { name: "forecastCategory", desc: "Commit, Best Case, Pipeline, Closed, or Omitted", required: true },
-        { name: "ultimateGeo", desc: "Top-level geography (e.g. Americas, EMEA)", required: false },
-        { name: "area", desc: "Area within geography", required: false },
-        { name: "region", desc: "Region within area", required: false },
-        { name: "closeDate", desc: "Expected close date (YYYY-MM-DD)", required: false },
-        { name: "riskScore", desc: "Risk score 0-100", required: false },
-      ],
-    },
-    territories: {
-      label: "Forecast Territories",
-      fields: [
-        { name: "territoryId", desc: "Unique territory ID", required: true },
-        { name: "name", desc: "Territory display name", required: true },
-        { name: "ownerName", desc: "Territory owner name", required: false },
-        { name: "parentTerritoryId", desc: "Parent territory ID (empty for top-level)", required: false },
-      ],
-    },
-    quotas: {
-      label: "Quotas",
-      fields: [
-        { name: "userName", desc: "Rep or manager name", required: true },
-        { name: "territoryId", desc: "Territory ID", required: true },
-        { name: "userRole", desc: "Role (Rep, Manager, VP, etc.)", required: false },
-        { name: "q1", desc: "Q1 quota amount", required: true },
-        { name: "q2", desc: "Q2 quota amount", required: true },
-        { name: "q3", desc: "Q3 quota amount", required: true },
-        { name: "q4", desc: "Q4 quota amount", required: true },
-      ],
-    },
-    kpi_snapshots: {
-      label: "KPI Snapshots",
-      fields: [
-        { name: "quota", desc: "Total quota", required: true },
-        { name: "closedWon", desc: "Closed won amount", required: true },
-        { name: "commit", desc: "Committed pipeline", required: true },
-        { name: "bestCase", desc: "Best case (probable) pipeline", required: true },
-        { name: "pipeline", desc: "Total pipeline", required: true },
-        { name: "gap", desc: "Gap to quota", required: false },
-        { name: "prediction", desc: "AI prediction amount", required: false },
-        { name: "week", desc: "Week label (e.g. Week 6)", required: true },
-      ],
-    },
+  const handleUpload = () => {
+    if (!parsedData || parsedData.length === 0) {
+      setParseError("No data to upload. Please select a valid file first.");
+      return;
+    }
+    uploadMutation.mutate({
+      dataType,
+      fileName: selectedFile?.name || `upload-${new Date().toISOString().split("T")[0]}`,
+      data: parsedData,
+      replaceExisting,
+    });
   };
 
   const downloadTemplate = (type: string, format: "csv" | "json") => {
     window.open(`/api/admin/template/${type}/${format}`, "_blank");
   };
 
-  const sampleData: Record<string, string> = {
-    opportunities: `[
-  {
-    "opportunityIdLong": "OPP-100",
-    "opportunityName": "Acme Corp - Enterprise Expansion",
-    "accountName": "Acme Corp",
-    "accountIdLong": "ACC-100",
-    "stage": "Qualify",
-    "iArr": 50000,
-    "forecastCategory": "Commit",
-    "ultimateGeo": "Americas",
-    "area": "North America",
-    "region": "US East",
-    "closeDate": "2026-06-30",
-    "riskScore": 25
-  }
-]`,
-    territories: `[
-  {
-    "territoryId": "region-apac",
-    "name": "APAC",
-    "ownerName": "VP APAC",
-    "parentTerritoryId": null
-  }
-]`,
-    quotas: `[
-  {
-    "userName": "Sarah Jenkins",
-    "territoryId": "rep-1",
-    "userRole": "Rep",
-    "q1": 250000,
-    "q2": 250000,
-    "q3": 300000,
-    "q4": 300000
-  }
-]`,
-    kpi_snapshots: `[
-  {
-    "quota": 2500000,
-    "closedWon": 500000,
-    "commit": 600000,
-    "bestCase": 900000,
-    "pipeline": 3000000,
-    "gap": 1400000,
-    "prediction": 1370000,
-    "week": "Week 6"
-  }
-]`,
+  const dataTypeLabels: Record<string, string> = {
+    opportunities: "Opportunities / Deals",
+    territories: "Forecast Territories",
+    quotas: "Quotas",
+    kpi_snapshots: "KPI Snapshots",
   };
 
   return (
@@ -1097,154 +984,103 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FileUp className="h-5 w-5 text-primary" />
-            Manual Data Upload
+            Upload Data
           </CardTitle>
           <CardDescription>
-            Import data as a backup to the Salesforce API. Upload CSV or JSON files for opportunities, territories, quotas, or KPI snapshots.
+            Import your data from Excel, CSV, or JSON files.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Data Type</Label>
-              <Select value={dataType} onValueChange={setDataType}>
-                <SelectTrigger data-testid="select-upload-type">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="opportunities">Opportunities / Deals</SelectItem>
-                  <SelectItem value="territories">Forecast Territories</SelectItem>
-                  <SelectItem value="quotas">Quotas</SelectItem>
-                  <SelectItem value="kpi_snapshots">KPI Snapshots</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Import File</Label>
-              <div className="flex gap-2">
-                <Input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv,.json"
-                  data-testid="input-upload-file"
-                  onChange={handleFileUpload}
-                  className="cursor-pointer"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-semibold">Download Template</h4>
-                <p className="text-xs text-muted-foreground">
-                  Get a pre-formatted template with sample rows for {templateDescriptions[dataType]?.label || dataType}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  data-testid="button-download-csv-template"
-                  onClick={() => downloadTemplate(dataType, "csv")}
-                >
-                  <Download className="h-4 w-4 mr-1.5" />
-                  CSV Template
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  data-testid="button-download-json-template"
-                  onClick={() => downloadTemplate(dataType, "json")}
-                >
-                  <Download className="h-4 w-4 mr-1.5" />
-                  JSON Template
-                </Button>
-              </div>
-            </div>
-            <div className="rounded border bg-background">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-xs w-[160px]">Field</TableHead>
-                    <TableHead className="text-xs">Description</TableHead>
-                    <TableHead className="text-xs w-[80px] text-center">Required</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {templateDescriptions[dataType]?.fields.map((field) => (
-                    <TableRow key={field.name}>
-                      <TableCell className="text-xs font-mono py-1.5">{field.name}</TableCell>
-                      <TableCell className="text-xs text-muted-foreground py-1.5">{field.desc}</TableCell>
-                      <TableCell className="text-xs text-center py-1.5">
-                        {field.required ? (
-                          <Badge variant="default" className="text-[10px] px-1.5 py-0">Yes</Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0">No</Badge>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+        <CardContent className="space-y-6">
+          <div className="space-y-2">
+            <Label>1. Select Data Type</Label>
+            <Select value={dataType} onValueChange={(v) => { setDataType(v); setParsedData(null); setParsedCount(0); setSelectedFile(null); setParseError(null); if (fileInputRef.current) fileInputRef.current.value = ""; }}>
+              <SelectTrigger data-testid="select-upload-type" className="max-w-md">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="opportunities">Opportunities / Deals</SelectItem>
+                <SelectItem value="territories">Forecast Territories</SelectItem>
+                <SelectItem value="quotas">Quotas</SelectItem>
+                <SelectItem value="kpi_snapshots">KPI Snapshots</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label>Data (JSON)</Label>
-              <Button
-                variant="link"
-                size="sm"
-                className="text-xs h-auto p-0"
-                onClick={() => {
-                  setJsonInput(sampleData[dataType] || "[]");
-                  setParseError(null);
-                }}
-                data-testid="button-load-sample"
-              >
-                Load Sample Data
-              </Button>
+            <Label>2. Choose File</Label>
+            <div
+              className="border-2 border-dashed border-border rounded-lg p-8 text-center hover:border-primary/50 transition-colors cursor-pointer bg-muted/20"
+              onClick={() => fileInputRef.current?.click()}
+              data-testid="dropzone-upload"
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls,.csv,.json"
+                className="hidden"
+                onChange={handleFileSelect}
+                data-testid="input-upload-file"
+              />
+              <Upload className="h-10 w-10 mx-auto mb-3 text-muted-foreground" />
+              {selectedFile ? (
+                <div>
+                  <p className="text-sm font-semibold text-foreground">{selectedFile.name}</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    {(selectedFile.size / 1024).toFixed(1)} KB
+                    {parsedCount > 0 && ` · ${parsedCount} records found`}
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-sm font-medium text-foreground">Click to browse for a file</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Supports .xlsx, .xls, .csv, and .json files
+                  </p>
+                </div>
+              )}
             </div>
-            <Textarea
-              data-testid="input-upload-json"
-              placeholder={`Paste JSON array here, or upload a CSV/JSON file above...`}
-              value={jsonInput}
-              onChange={(e) => { setJsonInput(e.target.value); setParseError(null); }}
-              rows={10}
-              className="font-mono text-sm"
-            />
+
             {parseError && (
-              <div className="flex items-center gap-2 text-destructive text-sm">
-                <AlertCircle className="h-4 w-4" />
+              <div className="flex items-center gap-2 text-destructive text-sm p-3 rounded-lg bg-red-50 border border-red-200">
+                <AlertCircle className="h-4 w-4 shrink-0" />
                 {parseError}
+              </div>
+            )}
+
+            {parsedData && parsedData.length > 0 && (
+              <div className="flex items-center gap-2 text-emerald-700 text-sm p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                File parsed successfully: {parsedCount} records ready to upload as {dataTypeLabels[dataType] || dataType}
               </div>
             )}
           </div>
 
-          <div className="flex items-center justify-between">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <Checkbox
-                checked={replaceExisting}
-                onCheckedChange={(checked) => setReplaceExisting(checked as boolean)}
-                data-testid="checkbox-replace-existing"
-              />
-              <span className="text-sm">Replace existing data (deletes current records before import)</span>
-            </label>
+          <div className="space-y-3">
+            <Label>3. Upload</Label>
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <Checkbox
+                  checked={replaceExisting}
+                  onCheckedChange={(checked) => setReplaceExisting(checked as boolean)}
+                  data-testid="checkbox-replace-existing"
+                />
+                <span className="text-sm">Replace existing data (deletes current records before import)</span>
+              </label>
 
-            <Button
-              data-testid="button-upload-data"
-              onClick={handleUpload}
-              disabled={!jsonInput.trim() || uploadMutation.isPending}
-            >
-              {uploadMutation.isPending ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Upload className="mr-2 h-4 w-4" />
-              )}
-              {uploadMutation.isPending ? "Uploading..." : "Upload Data"}
-            </Button>
+              <Button
+                data-testid="button-upload-data"
+                onClick={handleUpload}
+                disabled={!parsedData || parsedData.length === 0 || uploadMutation.isPending}
+                size="lg"
+              >
+                {uploadMutation.isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Upload className="mr-2 h-4 w-4" />
+                )}
+                {uploadMutation.isPending ? "Uploading..." : `Upload ${parsedCount} Records`}
+              </Button>
+            </div>
           </div>
 
           {uploadMutation.isSuccess && uploadMutation.data && (
@@ -1259,6 +1095,33 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
               <span className="text-sm">Upload failed. Please check your data format and try again.</span>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            <Download className="h-5 w-5 text-muted-foreground" />
+            Templates
+          </CardTitle>
+          <CardDescription>Download a template to see the expected format for each data type</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {Object.entries(dataTypeLabels).map(([key, label]) => (
+              <div key={key} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20">
+                <span className="text-sm font-medium">{label}</span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => downloadTemplate(key, "csv")} data-testid={`button-template-csv-${key}`}>
+                    CSV
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => downloadTemplate(key, "json")} data-testid={`button-template-json-${key}`}>
+                    JSON
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         </CardContent>
       </Card>
 
