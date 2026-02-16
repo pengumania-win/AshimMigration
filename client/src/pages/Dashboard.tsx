@@ -88,15 +88,72 @@ function SortableCard({ id, children, className }: { id: string, children: React
         <div 
            {...attributes} 
            {...listeners} 
-           className="absolute top-2 right-2 p-1 text-muted-foreground/30 hover:text-foreground cursor-grab active:cursor-grabbing z-10"
+           className="absolute top-2 right-2 p-1 text-muted-foreground/15 hover:text-muted-foreground/40 cursor-grab active:cursor-grabbing z-10 transition-colors"
         >
-           <GripHorizontal className="h-4 w-4" />
+           <GripHorizontal className="h-3.5 w-3.5" />
         </div>
         {children}
       </div>
     </div>
   );
 }
+
+const CustomTooltip = ({ active, payload, label }: any) => {
+  if (!active || !payload || !payload.length) return null;
+  return (
+    <div
+      style={{
+        background: "rgba(15,23,42,0.92)",
+        backdropFilter: "blur(20px)",
+        WebkitBackdropFilter: "blur(20px)",
+        border: "1px solid rgba(255,255,255,0.08)",
+        borderRadius: "14px",
+        padding: "12px 16px",
+        boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
+      }}
+    >
+      <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px", marginBottom: "8px", fontWeight: 500 }}>{label}</p>
+      {payload.map((entry: any, i: number) => (
+        <div key={i} style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+          <div style={{ width: 8, height: 8, borderRadius: "50%", background: entry.color }} />
+          <span style={{ color: "rgba(255,255,255,0.7)", fontSize: "12px" }}>{entry.name}</span>
+          <span style={{ color: "#fff", fontSize: "12px", fontWeight: 600, marginLeft: "auto" }}>
+            {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(entry.value)}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+const CustomLegend = () => (
+  <div style={{ display: "flex", gap: "20px", justifyContent: "center", paddingTop: "12px" }}>
+    {[
+      { color: "#34d399", label: "Closed Won" },
+      { color: "#6366f1", label: "Committed" },
+      { color: "#f59e0b", label: "Probable" },
+      { color: "#ef4444", label: "Quota" },
+    ].map((item) => (
+      <div key={item.label} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+        <div style={{ width: 8, height: 8, borderRadius: "50%", background: item.color }} />
+        <span style={{ fontSize: "11px", color: "rgba(148,163,184,0.8)", fontWeight: 500 }}>{item.label}</span>
+      </div>
+    ))}
+  </div>
+);
+
+const kpiColorMap: Record<string, { gradient: string; border: string }> = {
+  primary: { gradient: "linear-gradient(135deg, rgba(99,102,241,0.08) 0%, transparent 60%)", border: "rgba(99,102,241,0.15)" },
+  "emerald-500": { gradient: "linear-gradient(135deg, rgba(52,211,153,0.08) 0%, transparent 60%)", border: "rgba(52,211,153,0.15)" },
+  "amber-500": { gradient: "linear-gradient(135deg, rgba(245,158,11,0.08) 0%, transparent 60%)", border: "rgba(245,158,11,0.15)" },
+  "indigo-500": { gradient: "linear-gradient(135deg, rgba(99,102,241,0.1) 0%, transparent 60%)", border: "rgba(99,102,241,0.18)" },
+};
+
+const statColorMap: Record<string, string> = {
+  good: "linear-gradient(135deg, rgba(52,211,153,0.06) 0%, transparent 60%)",
+  warning: "linear-gradient(135deg, rgba(245,158,11,0.06) 0%, transparent 60%)",
+  bad: "linear-gradient(135deg, rgba(239,68,68,0.06) 0%, transparent 60%)",
+};
 
 export default function Dashboard() {
   const queryClient = useQueryClient();
@@ -186,9 +243,75 @@ export default function Dashboard() {
     );
   }
 
+  const renderKpiCard = (card: typeof kpiCards[0]) => {
+    const colors = kpiColorMap[card.color] || kpiColorMap.primary;
+    const cardContent = (
+      <Card
+        className={`h-full border-0 shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden ${card.id === 'forecast' ? 'cursor-pointer hover:scale-[1.02]' : ''}`}
+        style={{
+          background: colors.gradient,
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
+          border: `1px solid ${colors.border}`,
+        }}
+      >
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: "40%",
+            background: "linear-gradient(180deg, rgba(255,255,255,0.05) 0%, transparent 100%)",
+            pointerEvents: "none",
+            borderRadius: "inherit",
+          }}
+        />
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 relative">
+          <CardTitle className="text-xs font-medium text-muted-foreground tracking-wide uppercase">{card.title}</CardTitle>
+          <card.icon className={`h-4 w-4 text-${card.color}`} />
+        </CardHeader>
+        <CardContent className="relative">
+          <div className="text-3xl font-extrabold tracking-tight">{formatCurrency(card.value)}</div>
+          {card.trend && (
+            <div className="text-xs text-muted-foreground mt-1.5 flex items-center">
+              <span className="text-emerald-500 flex items-center font-semibold">
+                <ArrowUpRight className="mr-0.5 h-3 w-3" />
+                +{card.trend}%
+              </span>
+              <span className="ml-1.5 opacity-70">{card.trendLabel}</span>
+            </div>
+          )}
+          {card.progress && (
+             <Progress value={card.progress} className="h-1 mt-3" />
+          )}
+          {card.subtext && (
+             <div className="text-xs mt-1.5 flex items-center text-muted-foreground/80">
+               {card.subtext}
+             </div>
+          )}
+          {card.footer && (
+            <div className={`mt-3 text-xs font-semibold ${card.color === 'amber-500' ? 'text-amber-500' : 'text-muted-foreground'}`}>
+               {card.footer}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    );
+
+    if (card.id === 'forecast') {
+      return (
+        <Link href="/app/forecast" className="block" data-testid="link-forecast-card">
+          {cardContent}
+        </Link>
+      );
+    }
+    return cardContent;
+  };
+
   return (
     <div className="flex gap-4 animate-in fade-in slide-in-from-bottom-4 duration-500" style={{ height: "calc(100vh - 120px)" }}>
-      <div className="flex-1 space-y-6 overflow-y-auto pr-2" style={{ flex: "3" }}>
+      <div className="flex-1 space-y-6 overflow-y-auto pr-2" style={{ flex: "1" }}>
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Executive Overview</h1>
@@ -227,37 +350,7 @@ export default function Dashboard() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {kpiCards.map((card) => (
               <SortableCard key={card.id} id={card.id}>
-                <Card className={`h-full border-l-4 border-l-${card.color} shadow-sm hover:shadow-md transition-shadow ${card.bgClass || ''}`}>
-                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                    <CardTitle className={`text-sm font-medium ${card.bgClass ? 'text-indigo-700 dark:text-indigo-300' : 'text-muted-foreground'}`}>{card.title}</CardTitle>
-                    <card.icon className={`h-4 w-4 text-${card.color}`} />
-                  </CardHeader>
-                  <CardContent>
-                    <div className={`text-2xl font-bold ${card.bgClass ? 'text-indigo-900 dark:text-indigo-100' : ''}`}>{formatCurrency(card.value)}</div>
-                    {card.trend && (
-                      <div className="text-xs text-muted-foreground mt-1 flex items-center">
-                        <span className="text-emerald-600 flex items-center font-medium">
-                          <ArrowUpRight className="mr-1 h-3 w-3" />
-                          +{card.trend}%
-                        </span>
-                        <span className="ml-1">{card.trendLabel}</span>
-                      </div>
-                    )}
-                    {card.progress && (
-                       <Progress value={card.progress} className="h-1 mt-3" />
-                    )}
-                    {card.subtext && (
-                       <div className={`text-xs mt-1 flex items-center ${card.bgClass ? 'text-indigo-600/80 dark:text-indigo-300' : 'text-muted-foreground'}`}>
-                         {card.subtext}
-                       </div>
-                    )}
-                    {card.footer && (
-                      <div className={`mt-3 text-xs font-medium ${card.color === 'amber-500' ? 'text-amber-600' : card.bgClass ? 'text-indigo-700 dark:text-indigo-300' : 'text-muted-foreground'}`}>
-                         {card.footer}
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                {renderKpiCard(card)}
               </SortableCard>
             ))}
           </div>
@@ -265,10 +358,10 @@ export default function Dashboard() {
       </DndContext>
 
       <div className="grid gap-4 md:grid-cols-7">
-        <Card className="col-span-4 shadow-sm">
+        <Card className="col-span-4 shadow-sm border-0" style={{ background: "rgba(15,23,42,0.02)", backdropFilter: "blur(8px)", border: "1px solid rgba(148,163,184,0.1)" }}>
           <CardHeader>
-            <CardTitle>Forecast Trend</CardTitle>
-            <CardDescription>
+            <CardTitle className="text-base font-semibold tracking-tight">Forecast Trend</CardTitle>
+            <CardDescription className="text-xs opacity-60">
               Commit + Closed vs Quota over time
             </CardDescription>
           </CardHeader>
@@ -277,37 +370,41 @@ export default function Dashboard() {
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={forecastTrend}>
                   <defs>
+                    <linearGradient id="colorClosed" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#34d399" stopOpacity={0.4}/>
+                      <stop offset="100%" stopColor="#34d399" stopOpacity={0.02}/>
+                    </linearGradient>
                     <linearGradient id="colorCommit" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0}/>
+                      <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35}/>
+                      <stop offset="100%" stopColor="#6366f1" stopOpacity={0.02}/>
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,0.1)" />
                   <XAxis 
                     dataKey="name" 
-                    stroke="hsl(var(--muted-foreground))" 
-                    fontSize={12} 
-                    tickLine={false} 
-                    axisLine={false} 
-                  />
-                  <YAxis 
-                    stroke="hsl(var(--muted-foreground))" 
-                    fontSize={12} 
+                    stroke="rgba(148,163,184,0.4)" 
+                    fontSize={11} 
                     tickLine={false} 
                     axisLine={false}
-                    tickFormatter={(value) => `$${value / 1000}k`} 
+                    fontWeight={500}
                   />
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: 'hsl(var(--card))', borderColor: 'hsl(var(--border))', borderRadius: '8px' }}
-                    formatter={(value: number) => formatCurrency(value)}
+                  <YAxis 
+                    stroke="rgba(148,163,184,0.4)" 
+                    fontSize={11} 
+                    tickLine={false} 
+                    axisLine={false}
+                    tickFormatter={(value) => `$${value / 1000}k`}
+                    fontWeight={500}
+                    width={55}
                   />
-                  <Legend />
-                  <Bar dataKey="closed" stackId="a" name="Closed Won" fill="hsl(var(--chart-2))" radius={[0, 0, 4, 4]} />
-                  <Bar dataKey="commit" stackId="a" name="Committed" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                  <Area type="monotone" dataKey="probable" name="Probable" stroke="hsl(var(--chart-4))" fill="none" strokeDasharray="5 5" />
-                  <Line type="monotone" dataKey="quota" name="Quota" stroke="hsl(var(--destructive))" strokeWidth={2} dot={false} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Area type="monotone" dataKey="closed" name="Closed Won" stroke="#34d399" strokeWidth={2.5} fill="url(#colorClosed)" dot={false} activeDot={{ r: 4, fill: "#34d399", strokeWidth: 0 }} />
+                  <Area type="monotone" dataKey="commit" name="Committed" stroke="#6366f1" strokeWidth={2.5} fill="url(#colorCommit)" dot={false} activeDot={{ r: 4, fill: "#6366f1", strokeWidth: 0 }} />
+                  <Line type="monotone" dataKey="probable" name="Probable" stroke="#f59e0b" strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={{ r: 4, fill: "#f59e0b", strokeWidth: 0 }} />
+                  <Line type="monotone" dataKey="quota" name="Quota" stroke="#ef4444" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: "#ef4444", strokeWidth: 0 }} />
                 </ComposedChart>
               </ResponsiveContainer>
+              <CustomLegend />
             </div>
           </CardContent>
         </Card>
@@ -373,21 +470,41 @@ export default function Dashboard() {
 
        <div className="grid gap-4 md:grid-cols-3">
          {[
-           { label: "Pipeline Coverage", value: pipeline && gap ? `${(pipeline / gap).toFixed(1)}x` : "0.0x", desc: pipeline && gap && (pipeline / gap) > 3 ? "Healthy (>3.0x)" : "Below target (<3.0x)", status: pipeline && gap && (pipeline / gap) > 3 ? "good" : "warning" },
+           { label: "Pipeline Coverage", value: pipeline && gap ? `${(pipeline / gap).toFixed(1)}x` : "0.0x", desc: pipeline && gap && (pipeline / gap) > 3 ? "Healthy (>3.0x)" : "Below target (<3.0x)", status: "good" },
            { label: "Slipped Deals", value: "12", desc: "$450k pushed to next qtr", status: "bad" },
            { label: "Stale Opportunities", value: "8", desc: "No activity > 14 days", status: "warning" },
          ].map((stat, i) => (
-           <Card key={i} className="shadow-sm">
-             <CardHeader className="pb-2">
+           <Card
+             key={i}
+             className="shadow-sm border-0 overflow-hidden relative"
+             style={{
+               background: statColorMap[stat.status] || statColorMap.warning,
+               backdropFilter: "blur(12px)",
+               WebkitBackdropFilter: "blur(12px)",
+               border: "1px solid rgba(148,163,184,0.1)",
+             }}
+           >
+             <div
+               style={{
+                 position: "absolute",
+                 top: 0,
+                 left: 0,
+                 right: 0,
+                 height: "40%",
+                 background: "linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%)",
+                 pointerEvents: "none",
+               }}
+             />
+             <CardHeader className="pb-2 relative">
                <CardTitle className="text-sm font-medium text-muted-foreground">{stat.label}</CardTitle>
              </CardHeader>
-             <CardContent>
-                <div className="text-2xl font-bold">{stat.value}</div>
+             <CardContent className="relative">
+                <div className="text-3xl font-extrabold tracking-tight">{stat.value}</div>
                 <div className={
-                  `text-xs mt-1 font-medium ${
-                    stat.status === 'good' ? 'text-emerald-600' : 
+                  `text-xs mt-1.5 font-semibold ${
+                    stat.status === 'good' ? 'text-emerald-500' : 
                     stat.status === 'bad' ? 'text-destructive' : 
-                    'text-amber-600'
+                    'text-amber-500'
                   }`
                 }>
                   {stat.desc}
@@ -397,7 +514,7 @@ export default function Dashboard() {
          ))}
       </div>
       </div>
-      <div className="hidden lg:block" style={{ flex: "1", minWidth: "280px", maxWidth: "380px" }}>
+      <div className="hidden lg:block shrink-0" style={{ width: "18%" }}>
         <AIChatPanel />
       </div>
     </div>

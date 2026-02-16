@@ -71,6 +71,52 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
 
+const formatWithCommas = (n: number) => n.toLocaleString("en-US");
+
+const AdminCommaInput = ({ defaultValue, onValueChange, className, ...rest }: { defaultValue: number; onValueChange: (v: string) => void; className?: string; "data-testid"?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "defaultValue" | "onChange">) => {
+  const [editing, setEditing] = useState(false);
+  const [raw, setRaw] = useState(String(defaultValue));
+  const [displayVal, setDisplayVal] = useState(defaultValue);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    if (!editing) {
+      setDisplayVal(defaultValue);
+      setRaw(String(defaultValue));
+    }
+  }, [defaultValue, editing]);
+
+  return (
+    <Input
+      ref={inputRef}
+      type="text"
+      value={editing ? raw : formatWithCommas(displayVal)}
+      className={`[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${className ?? ""}`}
+      onFocus={() => { setEditing(true); setRaw(String(displayVal)); }}
+      onChange={(e) => {
+        const cleaned = e.target.value.replace(/[^0-9.-]/g, "");
+        setRaw(cleaned);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          const parsed = Number(raw) || 0;
+          setDisplayVal(parsed);
+          onValueChange(String(parsed));
+          setEditing(false);
+          inputRef.current?.blur();
+        }
+      }}
+      onBlur={() => {
+        const parsed = Number(raw) || 0;
+        setDisplayVal(parsed);
+        onValueChange(String(parsed));
+        setEditing(false);
+      }}
+      {...rest}
+    />
+  );
+};
+
 const AVAILABLE_PERMISSIONS = [
   { key: "dashboard.view", label: "View Dashboard", category: "Dashboard" },
   { key: "dashboard.edit", label: "Edit Dashboard Layout", category: "Dashboard" },
@@ -293,13 +339,12 @@ export default function Admin() {
                   <Label className="text-xs text-muted-foreground">Minimum $ARR to qualify. Negative pipeline = Ruby, Positive pipeline = Emerald</Label>
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted-foreground">$</span>
-                    <Input
-                      type="number"
+                    <AdminCommaInput
                       data-testid="input-ruby-threshold"
                       defaultValue={tenant?.rubyAccountThreshold ?? 100000}
                       key={tenant?.rubyAccountThreshold}
                       className="w-36"
-                      onChange={(e) => setRubyThreshold(e.target.value)}
+                      onValueChange={(v) => setRubyThreshold(v)}
                     />
                   </div>
                 </div>
@@ -311,13 +356,12 @@ export default function Admin() {
                   <Label className="text-xs text-muted-foreground">Minimum $ARR to qualify. Pipeline is $0 or less than 3% of $ARR = Topaz (stagnant)</Label>
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-muted-foreground">$</span>
-                    <Input
-                      type="number"
+                    <AdminCommaInput
                       data-testid="input-topaz-threshold"
                       defaultValue={tenant?.topazAccountThreshold ?? 100000}
                       key={tenant?.topazAccountThreshold}
                       className="w-36"
-                      onChange={(e) => setTopazThreshold(e.target.value)}
+                      onValueChange={(v) => setTopazThreshold(v)}
                     />
                   </div>
                 </div>

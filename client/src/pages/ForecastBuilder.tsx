@@ -39,6 +39,9 @@ import {
   Filter,
   X,
   ChevronsDownUp,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -175,6 +178,8 @@ export default function ForecastBuilder() {
   const [areaFilter, setAreaFilter] = useState<string[]>([]);
   const [regionFilter, setRegionFilter] = useState<string[]>([]);
 
+  const [builderSort, setBuilderSort] = useState<{ cat: string; field: string; dir: 'asc' | 'desc' } | null>(null);
+
   const [editingHandicap, setEditingHandicap] = useState<{ key: string; cat: string } | null>(null);
   const [handicapValue, setHandicapValue] = useState("");
   const [editingConvRate, setEditingConvRate] = useState(false);
@@ -302,6 +307,75 @@ export default function ForecastBuilder() {
     });
   };
 
+  const handleBuilderSort = (cat: string, field: string) => {
+    setBuilderSort(prev => {
+      if (prev && prev.cat === cat && prev.field === field) {
+        if (prev.dir === 'asc') return { cat, field, dir: 'desc' };
+        return null;
+      }
+      return { cat, field, dir: 'asc' };
+    });
+  };
+
+  const sortAccounts = <T extends AccountRow>(accounts: T[], cat: string, isFlow?: boolean): T[] => {
+    if (!builderSort || builderSort.cat !== cat) return accounts;
+    const { field, dir } = builderSort;
+    const sorted = [...accounts].sort((a, b) => {
+      let va: number | string = 0;
+      let vb: number | string = 0;
+      switch (field) {
+        case 'name': va = a.name.toLowerCase(); vb = b.name.toLowerCase(); break;
+        case 'closed': va = a.closed; vb = b.closed; break;
+        case 'toGo': va = a.commit + a.probable; vb = b.commit + b.probable; break;
+        case 'pipeline': va = a.pipeline; vb = b.pipeline; break;
+        case 'handicap': va = a.handicapAmount; vb = b.handicapAmount; break;
+        case 'total':
+          if (isFlow) {
+            const effRateA = a.flowConversionOverride != null ? a.flowConversionOverride : localConversionRate;
+            const effPipeA = a.flowPipelineOverride != null ? a.flowPipelineOverride : a.pipeline;
+            const fcA = a.flowForecast ?? (effPipeA * (effRateA / 100));
+            va = a.closed + fcA;
+            const effRateB = b.flowConversionOverride != null ? b.flowConversionOverride : localConversionRate;
+            const effPipeB = b.flowPipelineOverride != null ? b.flowPipelineOverride : b.pipeline;
+            const fcB = b.flowForecast ?? (effPipeB * (effRateB / 100));
+            vb = b.closed + fcB;
+          } else {
+            va = a.closed + a.commit + a.probable + a.handicapAmount;
+            vb = b.closed + b.commit + b.probable + b.handicapAmount;
+          }
+          break;
+        case 'override':
+          va = a.flowConversionOverride ?? a.flowPipelineOverride ?? 0;
+          vb = b.flowConversionOverride ?? b.flowPipelineOverride ?? 0;
+          break;
+      }
+      if (typeof va === 'string' && typeof vb === 'string') {
+        return dir === 'asc' ? va.localeCompare(vb) : vb.localeCompare(va);
+      }
+      return dir === 'asc' ? (va as number) - (vb as number) : (vb as number) - (va as number);
+    });
+    return sorted;
+  };
+
+  const SortableBuilderHeader = ({ cat, field, label, align = "right" }: { cat: string; field: string; label: string; align?: "left" | "right" }) => {
+    const isActive = builderSort?.cat === cat && builderSort?.field === field;
+    const icon = isActive
+      ? builderSort!.dir === 'asc' ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />
+      : <ArrowUpDown className="size-3 opacity-0 group-hover:opacity-50" />;
+    return (
+      <th
+        className={`${align === "right" ? "text-right" : "text-left"} py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground cursor-pointer select-none group hover:text-foreground transition-colors ${COL.num}`}
+        onClick={() => handleBuilderSort(cat, field)}
+        data-testid={`sort-${cat}-${field}`}
+      >
+        <span className={`inline-flex items-center gap-1 ${align === "right" ? "justify-end" : "justify-start"}`}>
+          {label}
+          {icon}
+        </span>
+      </th>
+    );
+  };
+
   const timing = builderData?.quarterTiming;
   const hasActiveFilters = geoFilter.length > 0 || areaFilter.length > 0 || regionFilter.length > 0;
 
@@ -338,9 +412,139 @@ export default function ForecastBuilder() {
     </Select>
   );
 
+  const AccountSortHeaders = ({ cat }: { cat: string }) => (
+    <tr className="border-b border-border/20 bg-muted/10">
+      <td className="py-1 px-3 pl-12">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 select-none group"
+          onClick={() => handleBuilderSort(cat, 'name')}
+          data-testid={`sort-${cat}-name`}
+        >
+          Account
+          {builderSort?.cat === cat && builderSort.field === 'name'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+      <td className="py-1 px-3 text-right">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
+          onClick={() => handleBuilderSort(cat, 'closed')}
+          data-testid={`sort-${cat}-closed`}
+        >
+          Closed
+          {builderSort?.cat === cat && builderSort.field === 'closed'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+      <td className="py-1 px-3 text-right">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
+          onClick={() => handleBuilderSort(cat, 'toGo')}
+          data-testid={`sort-${cat}-toGo`}
+        >
+          To Go
+          {builderSort?.cat === cat && builderSort.field === 'toGo'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+      <td className="py-1 px-3 text-right">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
+          onClick={() => handleBuilderSort(cat, 'handicap')}
+          data-testid={`sort-${cat}-handicap`}
+        >
+          Handicap
+          {builderSort?.cat === cat && builderSort.field === 'handicap'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+      <td className="py-1 px-3 text-right">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
+          onClick={() => handleBuilderSort(cat, 'total')}
+          data-testid={`sort-${cat}-total`}
+        >
+          Total
+          {builderSort?.cat === cat && builderSort.field === 'total'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+    </tr>
+  );
+
+  const FlowSortHeaders = () => (
+    <tr className="border-b border-border/20 bg-muted/10">
+      <td className="py-1 px-3 pl-12">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 select-none group"
+          onClick={() => handleBuilderSort('flow', 'name')}
+          data-testid="sort-flow-name"
+        >
+          Account
+          {builderSort?.cat === 'flow' && builderSort.field === 'name'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+      <td className="py-1 px-3 text-right">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
+          onClick={() => handleBuilderSort('flow', 'closed')}
+          data-testid="sort-flow-closed"
+        >
+          Closed
+          {builderSort?.cat === 'flow' && builderSort.field === 'closed'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+      <td className="py-1 px-3 text-right">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
+          onClick={() => handleBuilderSort('flow', 'pipeline')}
+          data-testid="sort-flow-pipeline"
+        >
+          Pipeline
+          {builderSort?.cat === 'flow' && builderSort.field === 'pipeline'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+      <td className="py-1 px-3 text-right">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
+          onClick={() => handleBuilderSort('flow', 'override')}
+          data-testid="sort-flow-override"
+        >
+          Override
+          {builderSort?.cat === 'flow' && builderSort.field === 'override'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+      <td className="py-1 px-3 text-right">
+        <span
+          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
+          onClick={() => handleBuilderSort('flow', 'total')}
+          data-testid="sort-flow-total"
+        >
+          Total
+          {builderSort?.cat === 'flow' && builderSort.field === 'total'
+            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+        </span>
+      </td>
+    </tr>
+  );
+
   const AccountRows = ({ accounts, cat, showHandicap = true }: { accounts: AccountRow[]; cat: string; showHandicap?: boolean }) => (
     <>
-      {accounts.map(acct => {
+      {sortAccounts(accounts, cat).map(acct => {
         const toGo = acct.commit + acct.probable;
         const isEditing = editingHandicap?.key === acct.accountKey && editingHandicap?.cat === cat;
         return (
@@ -396,7 +600,7 @@ export default function ForecastBuilder() {
 
   const FlowAccountRows = ({ accounts }: { accounts: AccountRow[] }) => (
     <>
-      {accounts.map(acct => {
+      {sortAccounts(accounts, 'flow', true).map(acct => {
         const isEditing = editingFlowOverride?.key === acct.accountKey;
         const hasConvOverride = acct.flowConversionOverride != null;
         const hasPipeOverride = acct.flowPipelineOverride != null;
@@ -575,7 +779,7 @@ export default function ForecastBuilder() {
                   <tr className="bg-muted/40 border-b border-border/60">
                     <th className={`text-left py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.label}`}>Category</th>
                     <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>Closed</th>
-                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>To Go</th>
+                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>To Go / Pipeline</th>
                     <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>Handicap</th>
                     <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>Total</th>
                   </tr>
@@ -624,7 +828,10 @@ export default function ForecastBuilder() {
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(ldClosed)}</td>
                       </tr>
                       {expanded.ld_closed && (
-                        <AccountRows accounts={builderData.largeDeals.accounts.filter(a => a.closed !== 0)} cat="large_deals" showHandicap={false} />
+                        <>
+                          <AccountSortHeaders cat="large_deals" />
+                          <AccountRows accounts={builderData.largeDeals.accounts.filter(a => a.closed !== 0)} cat="large_deals" showHandicap={false} />
+                        </>
                       )}
 
                       <tr
@@ -650,7 +857,10 @@ export default function ForecastBuilder() {
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(ldToGo)}</td>
                       </tr>
                       {expanded.ld_togo && (
-                        <AccountRows accounts={builderData.largeDeals.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_deals" />
+                        <>
+                          <AccountSortHeaders cat="large_deals" />
+                          <AccountRows accounts={builderData.largeDeals.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_deals" />
+                        </>
                       )}
                     </>
                   )}
@@ -720,7 +930,10 @@ export default function ForecastBuilder() {
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowClosed)}</td>
                       </tr>
                       {expanded.flow_closed && (
-                        <AccountRows accounts={builderData.flow.accounts.filter(a => a.closed !== 0)} cat="flow" showHandicap={false} />
+                        <>
+                          <FlowSortHeaders />
+                          <AccountRows accounts={builderData.flow.accounts.filter(a => a.closed !== 0)} cat="flow" showHandicap={false} />
+                        </>
                       )}
 
                       <tr
@@ -746,6 +959,7 @@ export default function ForecastBuilder() {
                       </tr>
                       {expanded.flow_togo && (
                         <>
+                          <FlowSortHeaders />
                           <FlowAccountRows accounts={builderData.flow.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} />
                           <FlowBucketRows buckets={builderData.flow.buckets ?? []} />
                         </>
@@ -796,7 +1010,10 @@ export default function ForecastBuilder() {
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(dscClosed)}</td>
                       </tr>
                       {expanded.dsc_closed && (
-                        <AccountRows accounts={builderData.largeDsc.accounts.filter(a => a.closed !== 0)} cat="large_dsc" showHandicap={false} />
+                        <>
+                          <AccountSortHeaders cat="large_dsc" />
+                          <AccountRows accounts={builderData.largeDsc.accounts.filter(a => a.closed !== 0)} cat="large_dsc" showHandicap={false} />
+                        </>
                       )}
 
                       <tr
@@ -822,7 +1039,10 @@ export default function ForecastBuilder() {
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(dscToGo)}</td>
                       </tr>
                       {expanded.dsc_togo && (
-                        <AccountRows accounts={builderData.largeDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_dsc" />
+                        <>
+                          <AccountSortHeaders cat="large_dsc" />
+                          <AccountRows accounts={builderData.largeDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_dsc" />
+                        </>
                       )}
                     </>
                   )}

@@ -2,7 +2,6 @@ import { Link, useLocation } from "wouter";
 import { 
   LayoutDashboard, 
   BarChart3, 
-  ListFilter, 
   Bell, 
   Settings, 
   LogOut, 
@@ -37,7 +36,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard },
     { name: "Forecast", href: "/app/forecast", icon: BarChart3 },
     { name: "Bridge", href: "/app/bridge", icon: GitCompareArrows },
-    { name: "Pipeline", href: "/app/pipeline", icon: ListFilter },
     { name: "Builder", href: "/app/builder", icon: Hammer },
     { name: "Accounts", href: "/app/ruby", icon: Gem },
     { name: "My Actions", href: "/app/my-actions", icon: ClipboardList },

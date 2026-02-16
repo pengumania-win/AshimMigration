@@ -53,6 +53,39 @@ import {
   Coins,
 } from "lucide-react";
 
+const formatWithCommas = (n: number) => n.toLocaleString("en-US");
+
+const CommaInput = ({ value, onChange, className, ...rest }: { value: number; onChange: (v: number) => void; className?: string; "data-testid"?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) => {
+  const [editing, setEditing] = useState(false);
+  const [raw, setRaw] = useState(String(value));
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!editing) setRaw(String(value));
+  }, [value, editing]);
+
+  return (
+    <Input
+      ref={inputRef}
+      type="text"
+      value={editing ? raw : formatWithCommas(value)}
+      className={`[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${className ?? ""}`}
+      onFocus={() => { setEditing(true); setRaw(String(value)); }}
+      onChange={(e) => setRaw(e.target.value.replace(/[^0-9.-]/g, ""))}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          const parsed = Number(raw) || 0;
+          onChange(parsed);
+          setEditing(false);
+          inputRef.current?.blur();
+        }
+      }}
+      onBlur={() => { const parsed = Number(raw) || 0; onChange(parsed); setEditing(false); }}
+      {...rest}
+    />
+  );
+};
+
 const formatCurrency = (val: number) => {
   return new Intl.NumberFormat('en-US', { 
     style: 'currency', 
@@ -949,6 +982,66 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onC
   );
 };
 
+const FinanceAccountOpportunities = ({ accountName, quarter, filterQueryString }: { accountName: string; quarter: string; filterQueryString: string }) => {
+  const params = new URLSearchParams();
+  if (quarter) params.set("quarter", quarter);
+  if (filterQueryString) {
+    const fp = new URLSearchParams(filterQueryString);
+    fp.forEach((v, k) => params.set(k, v));
+  }
+  const qs = params.toString();
+  const queryUrl = `/api/forecast/account-view/${encodeURIComponent(accountName)}/opportunities${qs ? `?${qs}` : ""}`;
+  const { data: opportunities = [], isLoading } = useQuery<any[]>({ queryKey: [queryUrl] });
+
+  if (isLoading) {
+    return (
+      <TableRow>
+        <TableCell colSpan={6} className="py-2 px-2">
+          <div className="flex items-center gap-2 pl-6 text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            <span className="text-xs">Loading opportunities...</span>
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  }
+
+  if (opportunities.length === 0) {
+    return (
+      <TableRow>
+        <TableCell colSpan={6} className="py-1.5 px-2 pl-8 text-xs text-muted-foreground italic">
+          No opportunities
+        </TableCell>
+      </TableRow>
+    );
+  }
+
+  return (
+    <>
+      {opportunities.map((opp: any) => (
+        <TableRow key={opp.id} className="bg-accent/20 hover:bg-accent/40">
+          <TableCell className="py-1 px-2" colSpan={2}>
+            <div className="flex items-center gap-1.5 pl-6">
+              <FileText className="h-3 w-3 text-muted-foreground shrink-0" />
+              <a href={`/app/deal/${opp.id}`} className="text-[10px] text-primary hover:underline truncate max-w-[160px]" data-testid={`link-finance-opp-${opp.id}`}>
+                {opp.name}
+              </a>
+            </div>
+          </TableCell>
+          <TableCell className="py-1 px-2 text-[10px] text-right tabular-nums">{formatCurrency(opp.amount ?? 0)}</TableCell>
+          <TableCell className="py-1 px-2">
+            <Badge variant="outline" className="text-[8px] px-1 py-0">{opp.forecastCategory || "—"}</Badge>
+          </TableCell>
+          <TableCell className="py-1 px-2 text-[10px] text-muted-foreground truncate">{opp.stage || "—"}</TableCell>
+          <TableCell className="py-1 px-2 text-[10px] text-muted-foreground text-right tabular-nums">
+            {opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "—"}
+          </TableCell>
+        </TableRow>
+      ))}
+    </>
+  );
+};
+
 const FINANCE_CATEGORIES = [
   { key: "large_deals", label: "Large Deals", icon: TrendingUp, color: "text-emerald-600", bgColor: "bg-emerald-50", borderColor: "border-emerald-200" },
   { key: "flow_deals", label: "Flow Deals", icon: Coins, color: "text-blue-600", bgColor: "bg-blue-50", borderColor: "border-blue-200" },
@@ -1010,6 +1103,7 @@ export default function Forecast() {
   const [dscThreshold, setDscThreshold] = useState(100000);
   const [financeGroupBy, setFinanceGroupBy] = useState<"parent" | "account">("parent");
   const [selectedFinanceNode, setSelectedFinanceNode] = useState<{ categoryKey: string; node: any; column: string } | null>(null);
+  const [expandedFinanceAccounts, setExpandedFinanceAccounts] = useState<Record<string, boolean>>({});
 
   const { data: tenant } = useQuery<any>({
     queryKey: ["/api/tenant"],
@@ -1372,10 +1466,9 @@ export default function Forecast() {
               <label className="text-xs text-muted-foreground">Deals</label>
               <div className="flex items-center gap-1">
                 <span className="text-xs text-muted-foreground">$</span>
-                <Input
-                  type="number"
+                <CommaInput
                   value={dealThreshold}
-                  onChange={(e) => setDealThreshold(Number(e.target.value) || 0)}
+                  onChange={setDealThreshold}
                   className="w-28 h-8 text-sm"
                   data-testid="input-deal-threshold"
                 />
@@ -1385,10 +1478,9 @@ export default function Forecast() {
               <label className="text-xs text-muted-foreground">DSC</label>
               <div className="flex items-center gap-1">
                 <span className="text-xs text-muted-foreground">$</span>
-                <Input
-                  type="number"
+                <CommaInput
                   value={dscThreshold}
-                  onChange={(e) => setDscThreshold(Number(e.target.value) || 0)}
+                  onChange={setDscThreshold}
                   className="w-28 h-8 text-sm"
                   data-testid="input-dsc-threshold"
                 />
@@ -1397,7 +1489,7 @@ export default function Forecast() {
           </div>
 
           <div className="flex gap-4">
-            <div className="flex-[3] min-w-0 space-y-3">
+            <div className="flex-[2] min-w-0 space-y-3">
               {FINANCE_CATEGORIES.map(cat => {
                 const catData = financeModelData?.[cat.key];
                 const tree = catData ? buildFinanceTree(catData.nodes) : [];
@@ -1428,13 +1520,13 @@ export default function Forecast() {
                         <Table>
                           <TableHeader>
                             <TableRow className="bg-muted/30 text-[10px]">
-                              <TableHead className="text-left py-1 px-1">Name</TableHead>
-                              <TableHead className="text-right w-[65px] py-1 px-1">Closed</TableHead>
-                              <TableHead className="text-right w-[65px] py-1 px-1">Commit</TableHead>
-                              <TableHead className="text-right w-[65px] py-1 px-1">Probable</TableHead>
-                              <TableHead className="text-right w-[70px] py-1 px-1 font-semibold">Total</TableHead>
-                              <TableHead className="text-right w-[55px] py-1 px-1">Lin %</TableHead>
-                              <TableHead className="text-right w-[70px] py-1 px-1">Fin Fcst</TableHead>
+                              <TableHead className="text-left py-1 px-0.5">Name</TableHead>
+                              <TableHead className="text-right w-[55px] py-1 px-0.5">Closed</TableHead>
+                              <TableHead className="text-right w-[55px] py-1 px-0.5">Commit</TableHead>
+                              <TableHead className="text-right w-[55px] py-1 px-0.5">Probable</TableHead>
+                              <TableHead className="text-right w-[60px] py-1 px-0.5 font-semibold">Total</TableHead>
+                              <TableHead className="text-right w-[55px] py-1 px-0.5">Lin %</TableHead>
+                              <TableHead className="text-right w-[60px] py-1 px-0.5">Fin Fcst</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -1457,7 +1549,7 @@ export default function Forecast() {
               })}
             </div>
 
-            <div className="flex-[2] min-w-0">
+            <div className="flex-[3] min-w-0">
               {selectedFinanceNode ? (() => {
                 const colLabel: Record<string, string> = { closed: "Closed", commit: "Commit", probable: "Probable", total: "Total Forecast" };
                 const clickedCol = selectedFinanceNode.column;
@@ -1519,27 +1611,47 @@ export default function Forecast() {
                               if ((acct.commit ?? 0) !== 0) parts.push("Commit");
                               if ((acct.probable ?? 0) !== 0) parts.push("Best Case");
                               const fcTag = parts.length > 0 ? parts.join(", ") : "—";
+                              const acctKey = acct.name || acct.territoryId || String(idx);
+                              const isExpanded = expandedFinanceAccounts[acctKey] ?? false;
                               return (
-                                <TableRow key={acct.territoryId || idx} className="hover:bg-muted/30">
-                                  <TableCell className="py-1.5 px-2">
-                                    <div className="flex items-center gap-1.5">
-                                      <Building2 className="h-3 w-3 text-primary/60 shrink-0" />
-                                      <span className="text-xs truncate">{acct.name}</span>
-                                      {acct.oppCount != null && (
-                                        <span className="text-[9px] text-muted-foreground shrink-0">({acct.oppCount})</span>
-                                      )}
-                                    </div>
-                                  </TableCell>
-                                  <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.geo || "—"}</TableCell>
-                                  <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.area || "—"}</TableCell>
-                                  <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.region || "—"}</TableCell>
-                                  <TableCell className="py-1.5 px-2">
-                                    <Badge variant="outline" className="text-[9px] px-1 py-0">{fcTag}</Badge>
-                                  </TableCell>
-                                  <TableCell className={`py-1.5 px-2 text-right text-xs font-medium tabular-nums ${amt >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                                    {formatCurrency(amt)}
-                                  </TableCell>
-                                </TableRow>
+                                <React.Fragment key={acct.territoryId || idx}>
+                                  <TableRow
+                                    className="hover:bg-muted/30 cursor-pointer"
+                                    onClick={() => setExpandedFinanceAccounts(prev => ({ ...prev, [acctKey]: !prev[acctKey] }))}
+                                    data-testid={`row-finance-acct-${idx}`}
+                                  >
+                                    <TableCell className="py-1.5 px-2">
+                                      <div className="flex items-center gap-1.5">
+                                        {isExpanded ? (
+                                          <ChevronDown className="h-3 w-3 text-primary shrink-0" />
+                                        ) : (
+                                          <ChevronRight className="h-3 w-3 text-muted-foreground shrink-0" />
+                                        )}
+                                        <Building2 className="h-3 w-3 text-primary/60 shrink-0" />
+                                        <span className="text-xs truncate">{acct.name}</span>
+                                        {acct.oppCount != null && (
+                                          <span className="text-[9px] text-muted-foreground shrink-0">({acct.oppCount})</span>
+                                        )}
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.geo || "—"}</TableCell>
+                                    <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.area || "—"}</TableCell>
+                                    <TableCell className="py-1.5 px-2 text-xs text-muted-foreground truncate">{acct.region || "—"}</TableCell>
+                                    <TableCell className="py-1.5 px-2">
+                                      <Badge variant="outline" className="text-[9px] px-1 py-0">{fcTag}</Badge>
+                                    </TableCell>
+                                    <TableCell className={`py-1.5 px-2 text-right text-xs font-medium tabular-nums ${amt >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                                      {formatCurrency(amt)}
+                                    </TableCell>
+                                  </TableRow>
+                                  {isExpanded && (
+                                    <FinanceAccountOpportunities
+                                      accountName={acct.name}
+                                      quarter={activeQuarter}
+                                      filterQueryString={filterQueryString}
+                                    />
+                                  )}
+                                </React.Fragment>
                               );
                             })
                           )}
