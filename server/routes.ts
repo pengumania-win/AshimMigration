@@ -1497,6 +1497,24 @@ export async function registerRoutes(
     }
   });
 
+  async function withDbRetry<T>(fn: () => Promise<T>, label: string, maxRetries = 5): Promise<T> {
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await fn();
+      } catch (err: any) {
+        const isRecovery = err?.code === '57P03' || err?.message?.includes('recovery mode');
+        if (isRecovery && attempt < maxRetries) {
+          const waitMs = 2000 * Math.pow(2, attempt);
+          console.log(`[upload] DB recovery mode on "${label}", retry ${attempt + 1}/${maxRetries} after ${waitMs}ms`);
+          await new Promise(r => setTimeout(r, waitMs));
+          continue;
+        }
+        throw err;
+      }
+    }
+    throw new Error(`Failed after ${maxRetries} retries: ${label}`);
+  }
+
   app.post("/api/admin/upload", requireAdmin, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
@@ -1735,7 +1753,7 @@ export async function registerRoutes(
             return opp;
           });
           console.log(`[upload] Mapped ${mappedOpps.length} rows, deduplicated to ${uniqueOpps.length} unique opportunities, starting bulk insert...`);
-          recordCount = await storage.bulkUpsertOpportunities(uniqueOpps);
+          recordCount = await withDbRetry(() => storage.bulkUpsertOpportunities(uniqueOpps), "bulkUpsertOpportunities");
           console.log(`[upload] Bulk insert completed: ${recordCount} records`);
         } else if (dataType === "territories") {
           if (replaceExisting) {
@@ -1892,7 +1910,7 @@ export async function registerRoutes(
         errorMessage = insertErr.message || "Error processing records";
       }
 
-      const upload = await storage.createDataUpload({
+      const upload = await withDbRetry(() => storage.createDataUpload({
         tenantId,
         dataType,
         fileName,
@@ -1900,11 +1918,11 @@ export async function registerRoutes(
         status: errorMessage ? "partial" : "completed",
         errorMessage,
         uploadedBy: userId,
-      });
+      }), "createDataUpload");
 
       if (dataType === "opportunities" && recordCount > 0 && !errorMessage) {
         try {
-          const allOpps = await storage.getOpportunities(tenantId);
+          const allOpps = await withDbRetry(() => storage.getOpportunities(tenantId), "getOpportunities for snapshot");
           const snapshotData = allOpps.map((o) => ({
             id: o.id,
             opportunityId: o.opportunityId,
@@ -1934,11 +1952,11 @@ export async function registerRoutes(
             customerName: o.customerName,
             customerNumber: o.customerNumber,
           }));
-          await storage.createForecastSnapshot({
+          await withDbRetry(() => storage.createForecastSnapshot({
             tenantId,
             snapshotName: `Upload: ${fileName}`,
             data: snapshotData,
-          });
+          }), "createForecastSnapshot");
         } catch (snapErr) {
           console.error("Auto-snapshot after upload failed:", snapErr);
         }
