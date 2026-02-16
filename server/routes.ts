@@ -15,6 +15,23 @@ const isChurn = (stage: string) => stage === "Closed Lost" || stage === "Closed 
 const isClosed = (stage: string) => isClosedWon(stage) || isChurn(stage);
 const isOpen = (stage: string) => !isClosed(stage);
 
+function safeFloat(val: any): number | null {
+  if (val == null || val === "") return null;
+  const n = parseFloat(val);
+  return Number.isNaN(n) ? null : n;
+}
+function safeInt(val: any): number | null {
+  if (val == null || val === "") return null;
+  const n = parseInt(val, 10);
+  return Number.isNaN(n) ? null : n;
+}
+function safeBool(val: any): boolean | null {
+  if (val == null || val === "") return null;
+  if (val === true || val === "true" || val === "True" || val === "TRUE" || val === "1" || val === "Yes" || val === "yes") return true;
+  if (val === false || val === "false" || val === "False" || val === "FALSE" || val === "0" || val === "No" || val === "no") return false;
+  return null;
+}
+
 type BillingSegmentIarrMap = Map<string, number>;
 
 function buildBillingSegmentIarrMap(segments: any[], quarterRange?: { start: Date; end: Date } | null): BillingSegmentIarrMap {
@@ -43,6 +60,7 @@ function getAmountWithBillingSegments(o: any, bsMap: BillingSegmentIarrMap | nul
   if (bsMap && bsMap.size > 0 && bsMap.has(o.opportunityId)) {
     return bsMap.get(o.opportunityId)!;
   }
+  if (o.reportingQuarterIarr != null && o.reportingQuarterIarr !== 0) return o.reportingQuarterIarr;
   if (o.iArr != null && o.iArr !== 0) return o.iArr;
   if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
   return 0;
@@ -187,6 +205,104 @@ const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Value Drivers": "valueDrivers",
   "Value Drivers (Other)": "valueDriversOther",
   "Lost Reason": "lostReason",
+  "Reporting Quarter iARR": "reportingQuarterIarr",
+  "Billed iARR Best-Case Incremental": "billedIarrBestCaseIncremental",
+  "Billed iARR Best Case Incremental": "billedIarrBestCaseIncremental",
+  "Executive Opportunity Sponsor": "executiveOpportunitySponsor",
+  "Renewal Specialist": "renewalSpecialist",
+  "Renewal at Risk": "renewalAtRisk",
+  "Renewal Notes": "renewalNotes",
+  "Equity Quarter Churn": "equityQuarterChurn",
+  "Future ARR to Renew": "futureArrToRenew",
+  "Future ARR to Renew (converted)": "futureArrToRenew",
+  "Late ARR to Renew": "lateArrToRenew",
+  "Late ARR to Renew (converted)": "lateArrToRenew",
+  "Is Partner Sourced?": "isPartnerSourced",
+  "Is Partner Sourced": "isPartnerSourced",
+  "Renewal Risk Amount": "renewalRiskAmount",
+  "Renewal Risk Amount (converted)": "renewalRiskAmount",
+  "New Logo": "newLogo",
+  "Primary Campaign Source": "primaryCampaignSource",
+  "Forecast Notes": "forecastNotes",
+  "Endorsed Deal Reg": "endorsedDealReg",
+  "Renewal Status": "renewalStatus",
+  "Pre-Sales Risks & Next Steps": "preSalesRisksNextSteps",
+  "Pre Sales Risks & Next Steps": "preSalesRisksNextSteps",
+  "Pre-Sales Risks and Next Steps": "preSalesRisksNextSteps",
+  "Full Churn Amount": "fullChurnAmount",
+  "Full Churn Amount (converted)": "fullChurnAmount",
+  "Contract Duration (Months)": "contractDurationMonths",
+  "Contract Duration Months": "contractDurationMonths",
+  "Testing Flag": "testingFlag",
+  "Mitigation Status": "mitigationStatus",
+  "Pre-Sales RAG status": "preSalesRagStatus",
+  "Pre-Sales RAG Status": "preSalesRagStatus",
+  "Pre Sales RAG status": "preSalesRagStatus",
+  "Reporting Quarter Upsell": "reportingQuarterUpsell",
+  "Reporting Quarter Churn/Downsell": "reportingQuarterChurnDownsell",
+  "Reporting Quarter Churn Downsell": "reportingQuarterChurnDownsell",
+  "MFI TCV": "mfiTcv",
+  "MFI TCV (converted)": "mfiTcv",
+  "Best Case Risk Amount": "bestCaseRiskAmount",
+  "Best Case Risk Amount (converted)": "bestCaseRiskAmount",
+  "Pipeline Quality Inspection": "pipelineQualityInspection",
+  "Manager Forecast Judgement": "managerForecastJudgement",
+  "Clari Score": "clariScore",
+  "ProbabilityClose": "probabilityClose",
+  "Probability Close": "probabilityClose",
+  "Opportunity Age": "opportunityAge",
+  "Created Date": "createdDate",
+  "Created By ID": "createdById",
+  "Created By Id": "createdById",
+  "Deal Reg Status": "dealRegStatus",
+  "Ultimate Parent Id": "ultimateParentId",
+  "Ultimate Parent Name": "ultimateParentName",
+  "Partner Company Name": "partnerCompanyName",
+  "Implementation Partner": "implementationPartner",
+  "Focus Sales Health Score": "focusSalesHealthScore",
+  "Focus-Sales Health Score": "focusSalesHealthScore",
+  "Territory": "territory",
+  "Owner Role": "ownerRole",
+  "Direct vs Partner": "directVsPartner",
+  "Record Type": "recordType",
+  "Renewed ARR": "renewedArr",
+  "Renewed ARR (converted)": "renewedArr",
+  "Renewed iARR": "renewedArr",
+  "Opportunity/Next Steps": "opportunityNextSteps",
+  "Opportunity Next Steps": "opportunityNextSteps",
+  "Executive Comments": "executiveComments",
+  "Upside Potential": "upsidePotential",
+  "Opportunity Currency": "opportunityCurrency",
+  "Must Win": "mustWin",
+  "Opportunity": "name",
+  "Account Name": "accountName",
+  "Owner": "ownerName",
+  "Currency": "opportunityCurrency",
+  "Amount": "totalAmount",
+  "Forecast": "forecastAmount",
+  "ARR": "iArr",
+  "ACV": "acv",
+  "TCV": "tcv",
+  "iF": "billedIarrBestCaseIncremental",
+  "Opportunity Type": "type",
+  "Opportunity ID Long": "opportunityId",
+  "Geo": "territoryUltimateGeo",
+  "Billing State/Province": "billingState",
+  "Record Type ID": "recordTypeId",
+  "Opportunity Id": "opportunityId",
+  "Opportunity id Long": "opportunityId",
+  "ARR to Renew": "arrToRenew",
+  "Subscription TCV": "subscriptionTcv",
+  "Active ARR to Renew": "activeArrToRenew",
+  "Active ARR Potential Churn": "activeArrPotentialChurn",
+  "Late ARR Potential Churn": "activeArrPotentialChurn",
+  "Booked iARR": "bookedIarr",
+  "Billed ARR": "billedArr",
+  "Booked ARR": "bookedArr",
+  "Worst Case Risk Amount": "worstCaseRiskAmount",
+  "Total Professional Service": "totalProfessionalService",
+  "Total List Price Professional Service": "totalListPriceProfessionalService",
+  "Next Steps": "nextStep",
 };
 
 function normalizeHeader(h: string): string {
@@ -1545,6 +1661,54 @@ export async function registerRoutes(
               valueDrivers: row.valueDrivers || row.value_drivers || null,
               valueDriversOther: row.valueDriversOther || row.value_drivers_other || null,
               lostReason: row.lostReason || row.lost_reason || null,
+              reportingQuarterIarr: safeFloat(row.reportingQuarterIarr ?? row.reporting_quarter_iarr),
+              billedIarrBestCaseIncremental: safeFloat(row.billedIarrBestCaseIncremental ?? row.billed_iarr_best_case_incremental),
+              executiveOpportunitySponsor: row.executiveOpportunitySponsor || row.executive_opportunity_sponsor || null,
+              renewalSpecialist: row.renewalSpecialist || row.renewal_specialist || null,
+              renewalAtRisk: row.renewalAtRisk || row.renewal_at_risk || null,
+              renewalNotes: row.renewalNotes || row.renewal_notes || null,
+              equityQuarterChurn: safeFloat(row.equityQuarterChurn ?? row.equity_quarter_churn),
+              futureArrToRenew: safeFloat(row.futureArrToRenew ?? row.future_arr_to_renew),
+              lateArrToRenew: safeFloat(row.lateArrToRenew ?? row.late_arr_to_renew),
+              isPartnerSourced: safeBool(row.isPartnerSourced ?? row.is_partner_sourced),
+              renewalRiskAmount: safeFloat(row.renewalRiskAmount ?? row.renewal_risk_amount),
+              newLogo: row.newLogo || row.new_logo || null,
+              primaryCampaignSource: row.primaryCampaignSource || row.primary_campaign_source || null,
+              forecastNotes: row.forecastNotes || row.forecast_notes || null,
+              endorsedDealReg: row.endorsedDealReg || row.endorsed_deal_reg || null,
+              renewalStatus: row.renewalStatus || row.renewal_status || null,
+              preSalesRisksNextSteps: row.preSalesRisksNextSteps || row.pre_sales_risks_next_steps || null,
+              fullChurnAmount: safeFloat(row.fullChurnAmount ?? row.full_churn_amount),
+              contractDurationMonths: safeInt(row.contractDurationMonths ?? row.contract_duration_months),
+              testingFlag: row.testingFlag || row.testing_flag || null,
+              mitigationStatus: row.mitigationStatus || row.mitigation_status || null,
+              preSalesRagStatus: row.preSalesRagStatus || row.pre_sales_rag_status || null,
+              reportingQuarterUpsell: safeFloat(row.reportingQuarterUpsell ?? row.reporting_quarter_upsell),
+              reportingQuarterChurnDownsell: safeFloat(row.reportingQuarterChurnDownsell ?? row.reporting_quarter_churn_downsell),
+              mfiTcv: safeFloat(row.mfiTcv ?? row.mfi_tcv),
+              bestCaseRiskAmount: safeFloat(row.bestCaseRiskAmount ?? row.best_case_risk_amount),
+              pipelineQualityInspection: row.pipelineQualityInspection || row.pipeline_quality_inspection || null,
+              managerForecastJudgement: row.managerForecastJudgement || row.manager_forecast_judgement || null,
+              clariScore: safeFloat(row.clariScore ?? row.clari_score),
+              probabilityClose: safeFloat(row.probabilityClose ?? row.probability_close),
+              opportunityAge: safeInt(row.opportunityAge ?? row.opportunity_age),
+              createdDate: row.createdDate || row.created_date || null,
+              createdById: row.createdById || row.created_by_id || null,
+              dealRegStatus: row.dealRegStatus || row.deal_reg_status || null,
+              ultimateParentId: row.ultimateParentId || row.ultimate_parent_id || null,
+              partnerCompanyName: row.partnerCompanyName || row.partner_company_name || null,
+              implementationPartner: row.implementationPartner || row.implementation_partner || null,
+              focusSalesHealthScore: row.focusSalesHealthScore || row.focus_sales_health_score || null,
+              territory: row.territory || null,
+              ownerRole: row.ownerRole || row.owner_role || null,
+              directVsPartner: row.directVsPartner || row.direct_vs_partner || null,
+              recordType: row.recordType || row.record_type || null,
+              renewedArr: safeFloat(row.renewedArr ?? row.renewed_arr),
+              opportunityNextSteps: row.opportunityNextSteps || row.opportunity_next_steps || null,
+              executiveComments: row.executiveComments || row.executive_comments || null,
+              upsidePotential: safeFloat(row.upsidePotential ?? row.upside_potential),
+              opportunityCurrency: row.opportunityCurrency || row.opportunity_currency || null,
+              mustWin: row.mustWin || row.must_win || null,
             };
           });
           const deduped = new Map<string, typeof mappedOpps[0]>();

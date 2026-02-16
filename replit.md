@@ -30,6 +30,19 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
     - **Alerts & Signals**: System for managing real-time alerts and signals.
     - **Admin Center**: Comprehensive administration with user and role management, persona definitions, data upload capabilities (CSV/JSON), tenant settings, quota management, and risk rule configuration.
 
+## Data Model & API Field Mapping
+- **Reporting Quarter iARR** is the core iARR metric that all estimates are based on. It is prioritized in `getAmountWithBillingSegments()` over `iArr` (Segment Reporting Quarter iARR converted).
+- **Billed iARR Best-Case Incremental** maps to the `iF` (incremental forecast) field and is used for flow-based forecasting.
+- The `UPLOAD_HEADER_MAP` in `server/routes.ts` maps API/Salesforce header names to schema columns with case/spacing variant support and alphanumeric normalization.
+- Safe numeric parsing (`safeFloat`, `safeInt`, `safeBool` helpers) preserves zero values and handles "false" booleans correctly.
+- Account Dashboard uses query parameter routing: `/app/account?key=ACCOUNT_ID` (wouter path params had issues with the nested route structure).
+
+## Recent Changes
+- 2026-02-16: Added ~50 new fields to opportunities schema to match API test file headers (reportingQuarterIarr, billedIarrBestCaseIncremental, executiveOpportunitySponsor, renewalSpecialist, renewalAtRisk, renewalNotes, equityQuarterChurn, futureArrToRenew, lateArrToRenew, isPartnerSourced, renewalRiskAmount, clariScore, probabilityClose, etc.)
+- 2026-02-16: Added comprehensive UPLOAD_HEADER_MAP entries for all new fields with variant spellings
+- 2026-02-16: Updated iARR calculation to prioritize reportingQuarterIarr
+- 2026-02-16: Fixed Account Dashboard routing to use query parameters instead of path parameters
+
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
 - **OpenAI**: Utilized for AI-powered NLP theme summarization in account functional assignments (specifically gpt-5.1).
