@@ -2663,32 +2663,80 @@ export async function registerRoutes(
         .map(a => mapAccount(a, "topaz"));
 
       const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
-      const largeDealsAccounts = mergedAccounts
+      const ldAccountMap = new Map<string, { name: string; parentId: string; geo: string; area: string; region: string; closedWonBooked: number; cwp: number; commit: number; probable: number; pipelineSum: number; stages: Set<string>; forecastCategories: Set<string> }>();
+      for (const opp of filteredOpps) {
+        const parentId = groupBy === "account"
+          ? (opp.accountIdLong || opp.ultimateParentIdLong)
+          : (opp.ultimateParentIdLong || opp.accountIdLong);
+        const parentName = groupBy === "account"
+          ? (opp.accountName || opp.ultimateParentName || "Unknown")
+          : (opp.ultimateParentName || opp.accountName || "Unknown");
+        if (!parentId) continue;
+        const amt = getOppIarr(opp);
+        const isCWB = opp.stage === "Closed Won Booked";
+        const isCWP = opp.stage === "Closed Won Pending";
+        const isOpenOpp = isOpen(opp.stage) && !isCWB && !isCWP;
+        const isCommit = isOpenOpp && opp.forecastCategory === "Commit";
+        const isProbable = isOpenOpp && opp.forecastCategory === "Probable";
+        const pipelineAmt = isOpen(opp.stage) ? amt : 0;
+        const existing = ldAccountMap.get(parentId);
+        if (existing) {
+          existing.closedWonBooked += isCWB ? amt : 0;
+          existing.cwp += isCWP ? amt : 0;
+          existing.commit += isCommit ? amt : 0;
+          existing.probable += isProbable ? amt : 0;
+          existing.pipelineSum += pipelineAmt;
+          if (opp.stage) existing.stages.add(opp.stage);
+          if (opp.forecastCategory) existing.forecastCategories.add(opp.forecastCategory);
+        } else {
+          const stages = new Set<string>();
+          const forecastCategories = new Set<string>();
+          if (opp.stage) stages.add(opp.stage);
+          if (opp.forecastCategory) forecastCategories.add(opp.forecastCategory);
+          ldAccountMap.set(parentId, {
+            name: parentName,
+            parentId,
+            geo: (opp as any).territoryUltimateGeo || "Unassigned",
+            area: (opp as any).territoryArea || "Unassigned",
+            region: opp.territoryRegion || "Unassigned",
+            closedWonBooked: isCWB ? amt : 0,
+            cwp: isCWP ? amt : 0,
+            commit: isCommit ? amt : 0,
+            probable: isProbable ? amt : 0,
+            pipelineSum: pipelineAmt,
+            stages,
+            forecastCategories,
+          });
+        }
+      }
+      const largeDealsAccounts = Array.from(ldAccountMap.values())
         .map(a => {
-          const totalForecast = a.closed + a.cwp + a.commit + a.probable;
+          const totalForecast = a.closedWonBooked + a.cwp + a.commit + a.probable;
           return { ...a, totalForecast };
         })
-        .filter(a => a.totalForecast >= dealThreshold && a.totalForecast > 0)
+        .filter(a => a.totalForecast >= dealThreshold && a.totalForecast >= 0)
         .sort((a, b) => b.totalForecast - a.totalForecast)
         .map(a => {
-          const plan = planMap.get(a.ultimateParentIdLong);
+          const plan = planMap.get(a.parentId);
+          const arrData = arrByParent.get(a.parentId);
           return {
-            ultimateParentName: a.ultimateParentName,
-            ultimateParentIdLong: a.ultimateParentIdLong,
-            totalArr: a.totalArr,
+            ultimateParentName: a.name,
+            ultimateParentIdLong: a.parentId,
+            totalArr: a.totalForecast,
             pipelineSum: a.pipelineSum,
-            territory: a.territoryRegion || "Unassigned",
-            geo: a.territoryGeo || "Unassigned",
-            area: a.territoryArea || "Unassigned",
-            csm: a.csm || plan?.csmName || "",
-            ae: a.ae || "",
-            tam: a.tam || "",
-            execSponsor: a.execSponsor || "",
+            territory: a.region,
+            geo: a.geo,
+            area: a.area,
+            csm: arrData?.csm || plan?.csmName || "",
+            ae: arrData?.ae || "",
+            tam: arrData?.tam || "",
+            execSponsor: arrData?.execSponsor || "",
             actionPlanId: plan?.id || null,
             actionPlan: plan?.actionPlan || "",
             status: plan?.status || "not_started",
             tier: "large_deals" as const,
-            closed: a.closed,
+            closed: a.closedWonBooked + a.cwp,
+            closedWonBooked: a.closedWonBooked,
             cwp: a.cwp,
             commit: a.commit,
             probable: a.probable,
