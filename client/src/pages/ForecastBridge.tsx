@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import {
@@ -51,12 +51,62 @@ import {
   ChevronRight,
   Building2,
   FileText,
-  Globe,
-  MapPin,
-  Calendar,
   Filter,
+  X,
+  Calendar,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_ABBR_TO_NUM: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { value: string; label: string; isCurrent: boolean }[] {
+  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const currentFY = currentMonth >= fyStartMonth
+    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
+    : (fyStartMonth === 0 ? currentYear : currentYear);
+  const monthsSinceFYStart = currentMonth >= fyStartMonth
+    ? currentMonth - fyStartMonth
+    : 12 - fyStartMonth + currentMonth;
+  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
+  const quarters: { value: string; label: string; isCurrent: boolean }[] = [];
+  const startOffset = -2;
+  for (let i = startOffset; i < startOffset + count; i++) {
+    const qIndex = currentQ - 1 + i;
+    let qNum = ((qIndex % 4) + 4) % 4 + 1;
+    let fyYear = currentFY + Math.floor(qIndex / 4);
+    const qStartMonth = fyStartMonth + (qNum - 1) * 3;
+    const m1 = qStartMonth % 12;
+    const m3 = (qStartMonth + 2) % 12;
+    const value = `Q${qNum}-FY${fyYear}`;
+    const label = `Q${qNum} FY${fyYear} (${MONTH_NAMES[m1]}-${MONTH_NAMES[m3]})`;
+    const isCurrent = i === 0;
+    quarters.push({ value, label, isCurrent });
+  }
+  return quarters;
+}
+
+const BRIDGE_STORAGE_KEY = "revpulse_bridge_visible_filters";
+const DEFAULT_BRIDGE_FILTERS = ["forecastCategory", "stage", "territoryUltimateGeo", "type"];
+
+function loadBridgeVisibleFilters(): string[] {
+  try {
+    const saved = localStorage.getItem(BRIDGE_STORAGE_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch {}
+  return DEFAULT_BRIDGE_FILTERS;
+}
+
+function saveBridgeVisibleFilters(filters: string[]) {
+  localStorage.setItem(BRIDGE_STORAGE_KEY, JSON.stringify(filters));
+}
 
 const formatCurrency = (val: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
@@ -154,33 +204,26 @@ function WaterfallChart({ bridge }: { bridge: BridgeItem[] }) {
         <linearGradient id="newG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#93c5fd" /><stop offset="100%" stopColor="#2563eb" /></linearGradient>
         <filter id="bSh"><feDropShadow dx="0" dy="1.5" stdDeviation="2.5" floodColor="#000" floodOpacity="0.06" /></filter>
       </defs>
-
       {yTicks.map((t, i) => (
         <g key={i}>
           <line x1={marginLeft} y1={yScale(t)} x2={svgWidth - marginRight} y2={yScale(t)} stroke="#e5e7eb" strokeWidth={0.75} strokeDasharray={i === 0 ? "0" : "3 2"} />
           <text x={marginLeft - 6} y={yScale(t) + 3.5} textAnchor="end" fontSize={9} fill="#9ca3af" fontFamily="Inter,system-ui,sans-serif">{formatCompact(t)}</text>
         </g>
       ))}
-
       {bars.map((bar, i) => {
         const x = marginLeft + i * barGroupW + barGap;
         const yTop = yScale(bar.top);
         const yBot = yScale(bar.bottom);
         const h = Math.max(yBot - yTop, 2);
         const fill = bar.isTotal ? "url(#totG)" : (gradMap[bar.label] || "#94a3b8");
-
         const connY = yScale(bar.connectorFrom);
         const prevX = i > 0 ? marginLeft + (i - 1) * barGroupW + barGap + barW : 0;
-
         const clampY = (y: number) => Math.max(marginTop + 2, Math.min(marginTop + chartH - 2, y));
         const labelY = clampY(bar.isTotal ? yTop - 8 : (bar.delta >= 0 ? yTop - 8 : yBot + 13));
         const labelColor = bar.isTotal ? "#6366f1" : (colorMap[bar.label] || "#64748b");
-
         return (
           <g key={i}>
-            {i > 0 && (
-              <line x1={prevX} y1={connY} x2={x + barW} y2={connY} stroke="#cbd5e1" strokeWidth={0.75} strokeDasharray="2.5 2" />
-            )}
+            {i > 0 && <line x1={prevX} y1={connY} x2={x + barW} y2={connY} stroke="#cbd5e1" strokeWidth={0.75} strokeDasharray="2.5 2" />}
             <rect x={x} y={yTop} width={barW} height={h} rx={3} fill={fill} filter="url(#bSh)" />
             <text x={x + barW / 2} y={labelY} textAnchor="middle" fontSize={10} fontWeight={700} fontFamily="Inter,system-ui,sans-serif" fill={labelColor}>
               {bar.isTotal ? formatCompact(bar.value) : formatCompactSigned(bar.delta)}
@@ -241,7 +284,6 @@ function CategorySection({ type, deals, fromName, toName, viewMode }: { type: st
   const [isOpen, setIsOpen] = useState(false);
   const config = CATEGORY_META[type];
   if (!config || deals.length === 0) return null;
-
   const totalImpact = deals.reduce((s, d) => s + d.impact, 0);
   const Icon = config.icon;
   const isAccountView = viewMode === "accounts";
@@ -324,10 +366,14 @@ export default function ForecastBridge() {
   const [snapshotName, setSnapshotName] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"opportunities" | "accounts">("opportunities");
-  const [filterGeo, setFilterGeo] = useState<string>("");
-  const [filterArea, setFilterArea] = useState<string>("");
-  const [filterRegion, setFilterRegion] = useState<string>("");
-  const [filterQuarter, setFilterQuarter] = useState<string>("");
+
+  const [visibleFilters, setVisibleFilters] = useState<string[]>(loadBridgeVisibleFilters);
+  const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+
+  const { data: tenant } = useQuery<any>({ queryKey: ["/api/tenant"] });
+  const fiscalYearStart = tenant?.fiscalYearStart || "jan";
+  const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
 
   const { data: snapshots, isLoading: snapshotsLoading } = useQuery({
     queryKey: ["/api/forecast/snapshots"],
@@ -338,32 +384,65 @@ export default function ForecastBridge() {
   });
 
   useEffect(() => {
-    setFilterGeo("");
-    setFilterArea("");
-    setFilterRegion("");
-    setFilterQuarter("");
+    setActiveFilters({});
+    setSelectedQuarter("");
   }, [fromId, toId]);
 
-  const { data: filterOptions } = useQuery({
-    queryKey: ["/api/forecast/bridge/filters", fromId, toId],
+  const snapshotsReady = !!fromId && !!toId && fromId !== toId;
+
+  const { data: filterOptionsData } = useQuery<{ columns: { key: string; label: string }[]; options: Record<string, string[]>; quarters: string[] }>({
+    queryKey: ["/api/forecast/bridge/filter-options", fromId, toId],
     queryFn: async () => {
-      const res = await apiRequest("GET", `/api/forecast/bridge/filters?from=${fromId}&to=${toId}`);
+      const res = await apiRequest("GET", `/api/forecast/bridge/filter-options?from=${fromId}&to=${toId}`);
       return res.json();
     },
-    enabled: !!fromId && !!toId && fromId !== toId,
+    enabled: snapshotsReady,
   });
+
+  const allFilterColumns = filterOptionsData?.columns || [];
+  const filterOptions = filterOptionsData?.options || {};
+  const snapshotQuarters = filterOptionsData?.quarters || [];
+
+  const handleToggleVisibleFilter = useCallback((key: string) => {
+    setVisibleFilters(prev => {
+      const next = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key];
+      saveBridgeVisibleFilters(next);
+      return next;
+    });
+  }, []);
+
+  const handleFilterChange = useCallback((key: string, values: string[]) => {
+    setActiveFilters(prev => {
+      const next = { ...prev };
+      if (values.length === 0) {
+        delete next[key];
+      } else {
+        next[key] = values;
+      }
+      return next;
+    });
+  }, []);
+
+  const handleClearAllFilters = useCallback(() => {
+    setActiveFilters({});
+    setSelectedQuarter("");
+  }, []);
+
+  const activeFilterCount = Object.values(activeFilters).reduce((sum, v) => sum + v.length, 0) + (selectedQuarter ? 1 : 0);
 
   const bridgeQueryParams = useMemo(() => {
     const params = new URLSearchParams();
     params.set("from", fromId);
     params.set("to", toId);
     params.set("view", viewMode);
-    if (filterGeo) params.set("geo", filterGeo);
-    if (filterArea) params.set("area", filterArea);
-    if (filterRegion) params.set("region", filterRegion);
-    if (filterQuarter) params.set("quarter", filterQuarter);
+    for (const [key, values] of Object.entries(activeFilters)) {
+      if (values.length > 0) {
+        params.set(`filter_${key}`, values.join(","));
+      }
+    }
+    if (selectedQuarter) params.set("quarter", selectedQuarter);
     return params.toString();
-  }, [fromId, toId, viewMode, filterGeo, filterArea, filterRegion, filterQuarter]);
+  }, [fromId, toId, viewMode, activeFilters, selectedQuarter]);
 
   const { data: bridgeData, isLoading: bridgeLoading, refetch: refetchBridge } = useQuery({
     queryKey: ["/api/forecast/bridge", bridgeQueryParams],
@@ -371,22 +450,8 @@ export default function ForecastBridge() {
       const res = await apiRequest("GET", `/api/forecast/bridge?${bridgeQueryParams}`);
       return res.json();
     },
-    enabled: !!fromId && !!toId && fromId !== toId,
+    enabled: snapshotsReady,
   });
-
-  const filteredAreas = useMemo(() => {
-    if (!filterOptions?.areas) return [];
-    if (!filterGeo) return filterOptions.areas;
-    return filterOptions.areas.filter((a: any) => a.geo === filterGeo);
-  }, [filterOptions, filterGeo]);
-
-  const filteredRegions = useMemo(() => {
-    if (!filterOptions?.regions) return [];
-    let r = filterOptions.regions;
-    if (filterGeo) r = r.filter((x: any) => x.geo === filterGeo);
-    if (filterArea) r = r.filter((x: any) => x.area === filterArea);
-    return r;
-  }, [filterOptions, filterGeo, filterArea]);
 
   const createSnapshotMutation = useMutation({
     mutationFn: async (name: string) => {
@@ -523,81 +588,63 @@ export default function ForecastBridge() {
         </CardContent>
       </Card>
 
-      {!!fromId && !!toId && fromId !== toId && filterOptions && (
-        <Card>
-          <CardContent className="pt-4 pb-4">
-            <div className="flex items-center gap-2 mb-3">
-              <Filter className="h-4 w-4 text-muted-foreground" />
-              <span className="text-sm font-semibold text-muted-foreground">Filters</span>
-              {(filterGeo || filterArea || filterRegion || filterQuarter) && (
-                <button
-                  className="text-xs text-primary hover:underline ml-auto"
-                  onClick={() => { setFilterGeo(""); setFilterArea(""); setFilterRegion(""); setFilterQuarter(""); }}
-                  data-testid="button-clear-filters"
-                >
-                  Clear All
-                </button>
-              )}
-            </div>
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1 min-w-[140px]">
-                <Label className="text-xs flex items-center gap-1"><Globe className="h-3 w-3" />Geo</Label>
-                <Select value={filterGeo} onValueChange={(v) => { setFilterGeo(v === "__all__" ? "" : v); setFilterArea(""); setFilterRegion(""); }}>
-                  <SelectTrigger className="h-8 text-xs" data-testid="select-filter-geo"><SelectValue placeholder="All Geos" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">All Geos</SelectItem>
-                    {(filterOptions.geos || []).map((g: string) => (
-                      <SelectItem key={g} value={g}>{g}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+      {snapshotsReady && filterOptionsData && (
+        <div className="flex items-center gap-2 flex-wrap" data-testid="bridge-filter-bar">
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1">
+            <Filter className="h-3.5 w-3.5" />
+            <span className="font-medium">Filters</span>
+            {activeFilterCount > 0 && (
+              <Badge variant="secondary" className="h-4 px-1.5 text-[10px] rounded-full">{activeFilterCount}</Badge>
+            )}
+          </div>
 
-              {(filteredAreas.length > 0 || filterGeo) && (
-                <div className="space-y-1 min-w-[140px]">
-                  <Label className="text-xs flex items-center gap-1"><MapPin className="h-3 w-3" />Area</Label>
-                  <Select value={filterArea} onValueChange={(v) => { setFilterArea(v === "__all__" ? "" : v); setFilterRegion(""); }}>
-                    <SelectTrigger className="h-8 text-xs" data-testid="select-filter-area"><SelectValue placeholder="All Areas" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">All Areas</SelectItem>
-                      {filteredAreas.map((a: any) => (
-                        <SelectItem key={`${a.geo}-${a.area}`} value={a.area}>{a.area}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+          <Select value={selectedQuarter} onValueChange={(v) => setSelectedQuarter(v === "__all__" ? "" : v)}>
+            <SelectTrigger className="h-8 w-[200px] text-xs" data-testid="select-bridge-quarter">
+              <Calendar className="h-3 w-3 mr-1 shrink-0" />
+              <SelectValue placeholder="All Quarters" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__all__">All Quarters</SelectItem>
+              {(snapshotQuarters.length > 0 ? snapshotQuarters : quarters.map(q => q.value)).map((q: string) => (
+                <SelectItem key={q} value={q}>{q}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
 
-              {(filteredRegions.length > 0 || filterArea) && (
-                <div className="space-y-1 min-w-[140px]">
-                  <Label className="text-xs flex items-center gap-1"><MapPin className="h-3 w-3" />Region</Label>
-                  <Select value={filterRegion} onValueChange={(v) => setFilterRegion(v === "__all__" ? "" : v)}>
-                    <SelectTrigger className="h-8 text-xs" data-testid="select-filter-region"><SelectValue placeholder="All Regions" /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__all__">All Regions</SelectItem>
-                      {filteredRegions.map((r: any) => (
-                        <SelectItem key={`${r.geo}-${r.area}-${r.region}`} value={r.region}>{r.region}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+          {visibleFilters.map(key => {
+            const col = allFilterColumns.find((c: any) => c.key === key);
+            if (!col) return null;
+            return (
+              <MultiSelectFilter
+                key={key}
+                label={col.label}
+                filterKey={key}
+                options={filterOptions[key] || []}
+                selected={activeFilters[key] || []}
+                onChange={handleFilterChange}
+              />
+            );
+          })}
 
-              <div className="space-y-1 min-w-[160px]">
-                <Label className="text-xs flex items-center gap-1"><Calendar className="h-3 w-3" />Quarter</Label>
-                <Select value={filterQuarter} onValueChange={(v) => setFilterQuarter(v === "__all__" ? "" : v)}>
-                  <SelectTrigger className="h-8 text-xs" data-testid="select-filter-quarter"><SelectValue placeholder="All Quarters" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all__">All Quarters</SelectItem>
-                    {(filterOptions.quarters || []).map((q: string) => (
-                      <SelectItem key={q} value={q}>{q}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+          <FilterCustomizer
+            allColumns={allFilterColumns}
+            visibleFilters={visibleFilters}
+            onToggle={handleToggleVisibleFilter}
+          />
+
+          {activeFilterCount > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 text-xs text-muted-foreground hover:text-foreground"
+              onClick={handleClearAllFilters}
+              data-testid="button-clear-all-bridge-filters"
+            >
+              <X className="h-3 w-3 mr-1" />
+              Clear all
+            </Button>
+          )}
+        </div>
       )}
 
       {bridgeLoading && (

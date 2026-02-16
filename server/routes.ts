@@ -1826,10 +1826,6 @@ export async function registerRoutes(
       const fromId = parseInt(req.query.from as string);
       const toId = parseInt(req.query.to as string);
       const viewMode = (req.query.view as string) || "opportunities";
-      const filterGeo = req.query.geo as string | undefined;
-      const filterArea = req.query.area as string | undefined;
-      const filterRegion = req.query.region as string | undefined;
-      const filterQuarter = req.query.quarter as string | undefined;
       if (isNaN(fromId) || isNaN(toId)) {
         return res.status(400).json({ message: "from and to snapshot IDs are required" });
       }
@@ -1847,18 +1843,15 @@ export async function registerRoutes(
 
       const tenant = await storage.getTenant(tenantId);
       const fiscalStart = tenant?.fiscalYearStart || "jan";
+      const filterQuarter = req.query.quarter as string | undefined;
       const quarterRange = filterQuarter ? getFiscalQuarterRange(filterQuarter, fiscalStart) : null;
 
-      const filterOpp = (o: any): boolean => {
-        if (filterGeo && (o.territoryUltimateGeo || "") !== filterGeo) return false;
-        if (filterArea && (o.territoryArea || "") !== filterArea) return false;
-        if (filterRegion && (o.territoryRegion || "") !== filterRegion) return false;
-        if (quarterRange && !oppInQuarterRange(o, quarterRange)) return false;
-        return true;
-      };
-
-      const fromOpps = (fromSnap.data as any[]).filter(filterOpp);
-      const toOpps = (toSnap.data as any[]).filter(filterOpp);
+      let fromOpps = applyOppFilters(fromSnap.data as any[], req.query as Record<string, any>);
+      let toOpps = applyOppFilters(toSnap.data as any[], req.query as Record<string, any>);
+      if (quarterRange) {
+        fromOpps = fromOpps.filter(o => oppInQuarterRange(o, quarterRange));
+        toOpps = toOpps.filter(o => oppInQuarterRange(o, quarterRange));
+      }
 
       const getAmt = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
@@ -2075,86 +2068,64 @@ export async function registerRoutes(
     }
   });
 
-  app.get("/api/forecast/bridge/filters", requireAuth, async (req, res) => {
+  app.get("/api/forecast/bridge/filter-options", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
       const fromId = parseInt(req.query.from as string);
       const toId = parseInt(req.query.to as string);
       if (isNaN(fromId) || isNaN(toId)) {
-        return res.json({ geos: [], areas: [], regions: [], quarters: [] });
+        return res.json({ columns: [], options: {}, quarters: [] });
       }
       const [fromSnap, toSnap] = await Promise.all([
         storage.getForecastSnapshot(fromId),
         storage.getForecastSnapshot(toId),
       ]);
       if (!fromSnap || !toSnap || fromSnap.tenantId !== tenantId || toSnap.tenantId !== tenantId) {
-        return res.json({ geos: [], areas: [], regions: [], quarters: [] });
+        return res.json({ columns: [], options: {}, quarters: [] });
       }
       const allOpps = [...(fromSnap.data as any[]), ...(toSnap.data as any[])];
-      const geos = new Set<string>();
-      const areasByGeo = new Map<string, Set<string>>();
-      const regionsByArea = new Map<string, Set<string>>();
-      const quarters = new Set<string>();
 
+      const options: Record<string, string[]> = {};
+      for (const col of FILTERABLE_COLUMNS) {
+        const vals = new Set<string>();
+        for (const o of allOpps) {
+          const v = (o as any)[col.key];
+          if (v != null && v !== "") vals.add(String(v));
+        }
+        options[col.key] = Array.from(vals).sort();
+      }
+
+      const quarters = new Set<string>();
       const tenant = await storage.getTenant(tenantId);
       const fyStart = MONTH_ABBR_TO_NUM[(tenant?.fiscalYearStart || "jan").toLowerCase()] ?? 0;
 
-      const parseDateForQuarter = (raw: any): Date | null => {
-        if (raw == null) return null;
+      for (const o of allOpps) {
+        const raw = o.closeDate;
+        if (raw == null) continue;
+        let d: Date | null = null;
         const numVal = parseFloat(raw);
         if (!isNaN(numVal) && numVal > 30000 && numVal < 70000) {
-          return excelSerialToDate(numVal);
+          d = excelSerialToDate(numVal);
+        } else {
+          d = new Date(raw);
         }
-        const d = new Date(raw);
-        return isNaN(d.getTime()) ? null : d;
-      };
-
-      for (const o of allOpps) {
-        const geo = o.territoryUltimateGeo || "";
-        const area = o.territoryArea || "";
-        const region = o.territoryRegion || "";
-        if (geo) {
-          geos.add(geo);
-          if (area) {
-            if (!areasByGeo.has(geo)) areasByGeo.set(geo, new Set());
-            areasByGeo.get(geo)!.add(area);
-            if (region) {
-              const key = `${geo}|${area}`;
-              if (!regionsByArea.has(key)) regionsByArea.set(key, new Set());
-              regionsByArea.get(key)!.add(region);
-            }
-          }
-        }
-        const d = parseDateForQuarter(o.closeDate);
-        if (d) {
-          const m = d.getMonth();
-          const y = d.getFullYear();
-          const mSince = m >= fyStart ? m - fyStart : 12 - fyStart + m;
-          const qNum = Math.floor(mSince / 3) + 1;
-          const fy = m >= fyStart ? (fyStart === 0 ? y : y + 1) : (fyStart === 0 ? y : y);
-          quarters.add(`Q${qNum}-FY${fy}`);
-        }
-      }
-
-      const areasFlat: { geo: string; area: string }[] = [];
-      for (const [geo, areaSet] of areasByGeo) {
-        for (const area of areaSet) areasFlat.push({ geo, area });
-      }
-      const regionsFlat: { geo: string; area: string; region: string }[] = [];
-      for (const [key, regionSet] of regionsByArea) {
-        const [geo, area] = key.split("|");
-        for (const region of regionSet) regionsFlat.push({ geo, area, region });
+        if (!d || isNaN(d.getTime())) continue;
+        const m = d.getMonth();
+        const y = d.getFullYear();
+        const mSince = m >= fyStart ? m - fyStart : 12 - fyStart + m;
+        const qNum = Math.floor(mSince / 3) + 1;
+        const fy = m >= fyStart ? (fyStart === 0 ? y : y + 1) : (fyStart === 0 ? y : y);
+        quarters.add(`Q${qNum}-FY${fy}`);
       }
 
       res.json({
-        geos: [...geos].sort(),
-        areas: areasFlat.sort((a, b) => a.geo.localeCompare(b.geo) || a.area.localeCompare(b.area)),
-        regions: regionsFlat.sort((a, b) => a.geo.localeCompare(b.geo) || a.area.localeCompare(b.area) || a.region.localeCompare(b.region)),
+        columns: FILTERABLE_COLUMNS.map(c => ({ key: c.key, label: c.label })),
+        options,
         quarters: [...quarters].sort(),
       });
     } catch (err) {
-      console.error("Bridge filters error:", err);
-      res.json({ geos: [], areas: [], regions: [], quarters: [] });
+      console.error("Bridge filter-options error:", err);
+      res.json({ columns: [], options: {}, quarters: [] });
     }
   });
 
