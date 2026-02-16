@@ -50,16 +50,6 @@ import {
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-} from "recharts";
 import { useAuth } from "@/lib/auth";
 
 const formatCurrency = (val: number) => {
@@ -73,7 +63,12 @@ const formatCurrency = (val: number) => {
 const formatCompact = (val: number) => {
   if (Math.abs(val) >= 1000000) return `$${(val / 1000000).toFixed(1)}M`;
   if (Math.abs(val) >= 1000) return `$${(val / 1000).toFixed(0)}K`;
-  return formatCurrency(val);
+  return `$${val.toFixed(0)}`;
+};
+
+const formatCompactSigned = (val: number) => {
+  const prefix = val >= 0 ? "+" : "";
+  return prefix + formatCompact(val);
 };
 
 interface BridgeItem {
@@ -96,58 +91,196 @@ interface ChangeItem {
   impact: number;
 }
 
-const CATEGORY_CONFIG: Record<string, { label: string; color: string; bgColor: string; borderColor: string; icon: typeof Minus; badgeVariant: "default" | "destructive" | "outline" | "secondary" }> = {
-  dropped: { label: "Dropped Deals", color: "text-red-600", bgColor: "bg-red-50", borderColor: "border-red-200", icon: Minus, badgeVariant: "destructive" },
-  decreased: { label: "Decreased Deals", color: "text-orange-600", bgColor: "bg-orange-50", borderColor: "border-orange-200", icon: TrendingDown, badgeVariant: "secondary" },
-  increased: { label: "Increased Deals", color: "text-green-600", bgColor: "bg-green-50", borderColor: "border-green-200", icon: TrendingUp, badgeVariant: "default" },
-  new: { label: "New Deals", color: "text-blue-600", bgColor: "bg-blue-50", borderColor: "border-blue-200", icon: Plus, badgeVariant: "default" },
+const CATEGORY_CONFIG: Record<string, { label: string; color: string; bgColor: string; borderColor: string; hexColor: string; icon: typeof Minus; badgeVariant: "default" | "destructive" | "outline" | "secondary" }> = {
+  dropped: { label: "Dropped Deals", color: "text-red-600", bgColor: "bg-red-50 dark:bg-red-950/30", borderColor: "border-red-200 dark:border-red-800", hexColor: "#dc2626", icon: Minus, badgeVariant: "destructive" },
+  decreased: { label: "Decreased", color: "text-orange-600", bgColor: "bg-orange-50 dark:bg-orange-950/30", borderColor: "border-orange-200 dark:border-orange-800", hexColor: "#ea580c", icon: TrendingDown, badgeVariant: "secondary" },
+  increased: { label: "Increased", color: "text-emerald-600", bgColor: "bg-emerald-50 dark:bg-emerald-950/30", borderColor: "border-emerald-200 dark:border-emerald-800", hexColor: "#059669", icon: TrendingUp, badgeVariant: "default" },
+  new: { label: "New Deals", color: "text-blue-600", bgColor: "bg-blue-50 dark:bg-blue-950/30", borderColor: "border-blue-200 dark:border-blue-800", hexColor: "#2563eb", icon: Plus, badgeVariant: "default" },
 };
 
 const WATERFALL_ORDER: Array<"dropped" | "decreased" | "increased" | "new"> = ["dropped", "decreased", "increased", "new"];
 
 function WaterfallChart({ bridge }: { bridge: BridgeItem[] }) {
-  let runningTotal = 0;
-  const chartData = bridge.map((item) => {
-    if (item.type === "start") {
-      runningTotal = item.value;
-      return { name: item.label, value: item.value, base: 0, fill: "hsl(var(--primary))", isTotal: true };
+  const svgWidth = 700;
+  const svgHeight = 340;
+  const marginTop = 40;
+  const marginBottom = 60;
+  const marginLeft = 70;
+  const marginRight = 30;
+  const chartW = svgWidth - marginLeft - marginRight;
+  const chartH = svgHeight - marginTop - marginBottom;
+
+  const bars = useMemo(() => {
+    let running = 0;
+    return bridge.map((item, idx) => {
+      if (item.type === "start") {
+        running = item.value;
+        return { ...item, top: item.value, bottom: 0, isTotal: true, delta: 0, connectorFrom: 0 };
+      }
+      if (item.type === "end") {
+        return { ...item, top: item.value, bottom: 0, isTotal: true, delta: 0, connectorFrom: running };
+      }
+      const prevRunning = running;
+      running += item.value;
+      const top = Math.max(prevRunning, running);
+      const bottom = Math.min(prevRunning, running);
+      return { ...item, top, bottom, isTotal: false, delta: item.value, connectorFrom: prevRunning };
+    });
+  }, [bridge]);
+
+  const allValues = bars.flatMap(b => [b.top, b.bottom]);
+  const dataMin = Math.min(...allValues);
+  const dataMax = Math.max(...allValues);
+  const range = dataMax - dataMin || 1;
+  const padding = range * 0.15;
+  const yMin = dataMin - padding;
+  const yMax = dataMax + padding;
+
+  const yScale = (v: number) => marginTop + chartH - ((v - yMin) / (yMax - yMin)) * chartH;
+
+  const barCount = bars.length;
+  const barGroupWidth = chartW / barCount;
+  const barWidth = Math.min(barGroupWidth * 0.6, 70);
+  const barGap = (barGroupWidth - barWidth) / 2;
+
+  const barColorMap: Record<string, string> = {
+    "Dropped Deals": "#dc2626",
+    "Decreased": "#ea580c",
+    "Increased": "#059669",
+    "New Deals": "#2563eb",
+  };
+  const totalColor = "#6366f1";
+
+  const yTicks = useMemo(() => {
+    const tickCount = 5;
+    const step = (yMax - yMin) / tickCount;
+    const ticks = [];
+    for (let i = 0; i <= tickCount; i++) {
+      ticks.push(yMin + step * i);
     }
-    if (item.type === "end") {
-      return { name: item.label, value: item.value, base: 0, fill: "hsl(var(--primary))", isTotal: true };
-    }
-    const base = item.value >= 0 ? runningTotal : runningTotal + item.value;
-    runningTotal += item.value;
-    return {
-      name: item.label,
-      value: Math.abs(item.value),
-      base,
-      fill: item.value > 0 ? "hsl(142, 71%, 45%)" : item.value < 0 ? "hsl(0, 84%, 60%)" : "hsl(var(--muted))",
-      isTotal: false,
-    };
-  });
+    return ticks;
+  }, [yMin, yMax]);
 
   return (
-    <ResponsiveContainer width="100%" height={320}>
-      <BarChart data={chartData} margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-        <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} angle={-15} textAnchor="end" height={60} />
-        <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickFormatter={(v) => formatCompact(v)} />
-        <Tooltip
-          contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", borderRadius: "8px" }}
-          formatter={(value: number, name: string, props: any) => {
-            const item = props.payload;
-            if (item.isTotal) return [formatCurrency(item.value), "Total"];
-            return [formatCurrency(item.value), "Change"];
-          }}
-        />
-        <Bar dataKey="base" stackId="waterfall" fill="transparent" radius={0} />
-        <Bar dataKey="value" stackId="waterfall" radius={[4, 4, 0, 0]}>
-          {chartData.map((entry, index) => (
-            <Cell key={index} fill={entry.fill} />
-          ))}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <div className="w-full overflow-x-auto">
+      <svg viewBox={`0 0 ${svgWidth} ${svgHeight}`} className="w-full h-auto" style={{ minHeight: 300, maxHeight: 400 }}>
+        <defs>
+          <linearGradient id="totalGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#818cf8" stopOpacity={0.9} />
+            <stop offset="100%" stopColor="#6366f1" stopOpacity={1} />
+          </linearGradient>
+          <linearGradient id="dropGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#f87171" stopOpacity={0.85} />
+            <stop offset="100%" stopColor="#dc2626" stopOpacity={1} />
+          </linearGradient>
+          <linearGradient id="decGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fb923c" stopOpacity={0.85} />
+            <stop offset="100%" stopColor="#ea580c" stopOpacity={1} />
+          </linearGradient>
+          <linearGradient id="incGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#34d399" stopOpacity={0.85} />
+            <stop offset="100%" stopColor="#059669" stopOpacity={1} />
+          </linearGradient>
+          <linearGradient id="newGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#60a5fa" stopOpacity={0.85} />
+            <stop offset="100%" stopColor="#2563eb" stopOpacity={1} />
+          </linearGradient>
+          <filter id="barShadow" x="-10%" y="-10%" width="120%" height="130%">
+            <feDropShadow dx="0" dy="2" stdDeviation="3" floodColor="#000" floodOpacity="0.08" />
+          </filter>
+        </defs>
+
+        {yTicks.map((t, i) => (
+          <g key={i}>
+            <line x1={marginLeft} y1={yScale(t)} x2={svgWidth - marginRight} y2={yScale(t)} stroke="#e5e7eb" strokeWidth={1} strokeDasharray={i === 0 ? "0" : "4 3"} />
+            <text x={marginLeft - 8} y={yScale(t) + 4} textAnchor="end" fontSize={10} fill="#9ca3af" fontFamily="Inter, system-ui, sans-serif">
+              {formatCompact(t)}
+            </text>
+          </g>
+        ))}
+
+        {bars.map((bar, i) => {
+          const x = marginLeft + i * barGroupWidth + barGap;
+          const yTop = yScale(bar.top);
+          const yBot = yScale(bar.bottom);
+          const h = Math.max(yBot - yTop, 2);
+
+          const gradMap: Record<string, string> = {
+            "Dropped Deals": "url(#dropGrad)",
+            "Decreased": "url(#decGrad)",
+            "Increased": "url(#incGrad)",
+            "New Deals": "url(#newGrad)",
+          };
+          const fill = bar.isTotal ? "url(#totalGrad)" : (gradMap[bar.label] || "#94a3b8");
+
+          const connectorY = yScale(bar.connectorFrom);
+          const prevBar = i > 0 ? bars[i - 1] : null;
+          const prevX = prevBar ? marginLeft + (i - 1) * barGroupWidth + barGap + barWidth : 0;
+          const showConnector = i > 0 && prevBar;
+
+          const labelMinY = marginTop + 4;
+          const labelMaxY = marginTop + chartH - 4;
+          let rawLabelY: number;
+          if (bar.isTotal) {
+            rawLabelY = yTop - 10;
+          } else {
+            rawLabelY = bar.delta >= 0 ? yTop - 10 : yBot + 15;
+          }
+          const labelY = Math.max(labelMinY, Math.min(labelMaxY, rawLabelY));
+
+          return (
+            <g key={i}>
+              {showConnector && (
+                <line
+                  x1={prevX}
+                  y1={connectorY}
+                  x2={x + barWidth}
+                  y2={connectorY}
+                  stroke="#d1d5db"
+                  strokeWidth={1}
+                  strokeDasharray="3 2"
+                />
+              )}
+
+              <rect
+                x={x}
+                y={yTop}
+                width={barWidth}
+                height={h}
+                rx={4}
+                fill={fill}
+                filter="url(#barShadow)"
+              />
+
+              <text
+                x={x + barWidth / 2}
+                y={labelY}
+                textAnchor="middle"
+                fontSize={11}
+                fontWeight={600}
+                fontFamily="Inter, system-ui, sans-serif"
+                fill={bar.isTotal ? "#6366f1" : (barColorMap[bar.label] || "#64748b")}
+              >
+                {bar.isTotal ? formatCompact(bar.value) : formatCompactSigned(bar.delta)}
+              </text>
+
+              <text
+                x={x + barWidth / 2}
+                y={svgHeight - marginBottom + 16}
+                textAnchor="middle"
+                fontSize={10}
+                fill="#6b7280"
+                fontFamily="Inter, system-ui, sans-serif"
+              >
+                {bar.label.length > 12 ? bar.label.split(" ").map((w: string, wi: number) => (
+                  <tspan key={wi} x={x + barWidth / 2} dy={wi === 0 ? 0 : 12}>{w}</tspan>
+                )) : bar.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }
 
@@ -289,6 +422,10 @@ export default function ForecastBridge() {
     return grouped;
   }, [bridgeData]);
 
+  const activeCategories = useMemo(() => {
+    return WATERFALL_ORDER.filter(type => (categorizedChanges[type] || []).length > 0);
+  }, [categorizedChanges]);
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -373,6 +510,99 @@ export default function ForecastBridge() {
         </CardContent>
       </Card>
 
+      {bridgeLoading && (
+        <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      )}
+
+      {bridgeData && !bridgeLoading && (
+        <>
+          <div className="grid grid-cols-3 gap-4">
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{bridgeData.from.name}</p>
+                <p className="text-2xl font-bold mt-1" data-testid="text-from-total">{formatCurrency(bridgeData.from.total)}</p>
+                <p className="text-xs text-muted-foreground">{new Date(bridgeData.from.date).toLocaleDateString()}</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Net Change</p>
+                <p className={`text-2xl font-bold mt-1 ${bridgeData.summary.netChange >= 0 ? "text-emerald-600" : "text-red-600"}`} data-testid="text-net-change">
+                  {bridgeData.summary.netChange >= 0 ? "+" : ""}{formatCurrency(bridgeData.summary.netChange)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {bridgeData.from.total > 0 ? `${((bridgeData.summary.netChange / bridgeData.from.total) * 100).toFixed(1)}% change` : "N/A"}
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="pt-4 pb-4">
+                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{bridgeData.to.name}</p>
+                <p className="text-2xl font-bold mt-1" data-testid="text-to-total">{formatCurrency(bridgeData.to.total)}</p>
+                <p className="text-xs text-muted-foreground">{new Date(bridgeData.to.date).toLocaleDateString()}</p>
+              </CardContent>
+            </Card>
+          </div>
+
+          {activeCategories.length > 0 && (
+            <div className={`grid gap-3`} style={{ gridTemplateColumns: `repeat(${activeCategories.length}, minmax(0, 1fr))` }}>
+              {activeCategories.map(type => {
+                const deals = categorizedChanges[type] || [];
+                const config = CATEGORY_CONFIG[type];
+                const totalImpact = deals.reduce((s: number, d: ChangeItem) => s + d.impact, 0);
+                const Icon = config.icon;
+                return (
+                  <Card key={type} className={`${config.borderColor} border`}>
+                    <CardContent className="pt-3 pb-3">
+                      <div className="flex items-center gap-2">
+                        <div className={`p-1.5 rounded-md ${config.bgColor}`}><Icon className={`h-4 w-4 ${config.color}`} /></div>
+                        <div>
+                          <p className="text-xs text-muted-foreground font-medium">{config.label}</p>
+                          <p className={`text-lg font-bold ${config.color}`} data-testid={`text-${type}-impact`}>
+                            {totalImpact >= 0 ? "+" : ""}{formatCurrency(totalImpact)}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">{deals.length} deal{deals.length !== 1 ? "s" : ""}</p>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-lg">Forecast Waterfall</CardTitle>
+              <CardDescription>
+                {bridgeData.from.name} → {bridgeData.to.name}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <WaterfallChart bridge={bridgeData.bridge} />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Deal-Level Breakdown</CardTitle>
+              <CardDescription>Click each category to see the individual deals driving the forecast change</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {WATERFALL_ORDER.map(type => (
+                <CategorySection key={type} type={type} deals={categorizedChanges[type] || []} fromName={bridgeData.from.name} toName={bridgeData.to.name} />
+              ))}
+              {bridgeData.changes.length === 0 && (
+                <div className="text-center py-8 text-muted-foreground">
+                  <Info className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                  <p>No forecast-impacting changes found between these two snapshots</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
       {snapshots?.length > 0 && (
         <Card>
           <CardHeader>
@@ -408,97 +638,6 @@ export default function ForecastBridge() {
             </Table>
           </CardContent>
         </Card>
-      )}
-
-      {bridgeLoading && (
-        <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-      )}
-
-      {bridgeData && !bridgeLoading && (
-        <>
-          <div className="grid grid-cols-3 gap-4">
-            <Card>
-              <CardContent className="pt-4 pb-4">
-                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{bridgeData.from.name}</p>
-                <p className="text-2xl font-bold mt-1" data-testid="text-from-total">{formatCurrency(bridgeData.from.total)}</p>
-                <p className="text-xs text-muted-foreground">{new Date(bridgeData.from.date).toLocaleDateString()}</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-4 pb-4">
-                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Net Change</p>
-                <p className={`text-2xl font-bold mt-1 ${bridgeData.summary.netChange >= 0 ? "text-green-600" : "text-red-600"}`} data-testid="text-net-change">
-                  {bridgeData.summary.netChange >= 0 ? "+" : ""}{formatCurrency(bridgeData.summary.netChange)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {bridgeData.from.total > 0 ? `${((bridgeData.summary.netChange / bridgeData.from.total) * 100).toFixed(1)}% change` : "N/A"}
-                </p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="pt-4 pb-4">
-                <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{bridgeData.to.name}</p>
-                <p className="text-2xl font-bold mt-1" data-testid="text-to-total">{formatCurrency(bridgeData.to.total)}</p>
-                <p className="text-xs text-muted-foreground">{new Date(bridgeData.to.date).toLocaleDateString()}</p>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-4 gap-3">
-            {WATERFALL_ORDER.map(type => {
-              const deals = categorizedChanges[type] || [];
-              const config = CATEGORY_CONFIG[type];
-              const totalImpact = deals.reduce((s: number, d: ChangeItem) => s + d.impact, 0);
-              const Icon = config.icon;
-              return (
-                <Card key={type} className={`${config.borderColor} border`}>
-                  <CardContent className="pt-3 pb-3">
-                    <div className="flex items-center gap-2">
-                      <div className={`p-1.5 rounded-md ${config.bgColor}`}><Icon className={`h-4 w-4 ${config.color}`} /></div>
-                      <div>
-                        <p className="text-xs text-muted-foreground font-medium">{config.label}</p>
-                        <p className={`text-lg font-bold ${config.color}`} data-testid={`text-${type}-impact`}>
-                          {totalImpact >= 0 ? "+" : ""}{formatCurrency(totalImpact)}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">{deals.length} deal{deals.length !== 1 ? "s" : ""}</p>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Forecast Waterfall</CardTitle>
-              <CardDescription>
-                {bridgeData.from.name} → {bridgeData.to.name}: Dropped, Decreased, Increased, New Deals
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <WaterfallChart bridge={bridgeData.bridge} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Deal-Level Breakdown</CardTitle>
-              <CardDescription>Click each category to see the individual deals driving the forecast change</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {WATERFALL_ORDER.map(type => (
-                <CategorySection key={type} type={type} deals={categorizedChanges[type] || []} fromName={bridgeData.from.name} toName={bridgeData.to.name} />
-              ))}
-              {bridgeData.changes.length === 0 && (
-                <div className="text-center py-8 text-muted-foreground">
-                  <Info className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                  <p>No changes found between these two snapshots</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
       )}
     </div>
   );
