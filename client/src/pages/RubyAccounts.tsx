@@ -518,9 +518,13 @@ export default function RubyAccounts() {
   }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts, activeFilters, sortField, sortDir]);
 
   const totalRubyArr = rubyAccounts.reduce((s, a) => s + a.totalArr, 0);
+  const totalRubyIarr = rubyAccounts.reduce((s, a) => s + a.pipelineSum, 0);
   const totalEmeraldArr = emeraldAccounts.reduce((s, a) => s + a.totalArr, 0);
-  const atRiskCount = rubyAccounts.filter(a => a.status === "at_risk").length;
-  const withPlanCount = rubyAccounts.filter(a => a.actionPlan.length > 0).length;
+  const totalEmeraldIarr = emeraldAccounts.reduce((s, a) => s + a.pipelineSum, 0);
+  const totalTopazArr = topazAccounts.reduce((s, a) => s + a.totalArr, 0);
+  const totalTopazIarr = topazAccounts.reduce((s, a) => s + a.pipelineSum, 0);
+  const totalLargeDealsArr = largeDealsAccounts.reduce((s, a) => s + a.totalArr, 0);
+  const totalLargeDealsIarr = largeDealsAccounts.reduce((s, a) => s + a.pipelineSum, 0);
 
   const getStatusBadge = (status: string) => {
     const opt = STATUS_OPTIONS.find(s => s.value === status) || STATUS_OPTIONS[0];
@@ -566,124 +570,119 @@ export default function RubyAccounts() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card
+          className={`cursor-pointer transition-all hover:shadow-md ${activeTab === "ruby" ? "ring-2 ring-rose-500 shadow-md" : "hover:border-rose-300"}`}
+          onClick={() => setActiveTab("ruby")}
+          data-testid="button-tab-ruby"
+        >
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center gap-3 mb-3">
               <div className="p-2 rounded-lg bg-rose-100">
                 <Gem className="h-5 w-5 text-rose-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Ruby</p>
-                <p className="text-2xl font-bold" data-testid="text-ruby-count">{rubyAccounts.length}</p>
+                <p className="text-sm font-semibold text-rose-700">Ruby</p>
+                <p className="text-xs text-muted-foreground">Negative pipeline</p>
+              </div>
+              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-ruby-count">{rubyAccounts.length}</Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-muted/50 rounded-md px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
+                <p className="text-sm font-bold tabular-nums" data-testid="text-ruby-arr">{formatCurrency(totalRubyArr)}</p>
+              </div>
+              <div className="bg-muted/50 rounded-md px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
+                <p className="text-sm font-bold tabular-nums" data-testid="text-ruby-iarr">{formatCurrency(totalRubyIarr)}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
+        <Card
+          className={`cursor-pointer transition-all hover:shadow-md ${activeTab === "emerald" ? "ring-2 ring-emerald-500 shadow-md" : "hover:border-emerald-300"}`}
+          onClick={() => setActiveTab("emerald")}
+          data-testid="button-tab-emerald"
+        >
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center gap-3 mb-3">
               <div className="p-2 rounded-lg bg-emerald-100">
                 <Diamond className="h-5 w-5 text-emerald-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Emerald</p>
-                <p className="text-2xl font-bold" data-testid="text-emerald-count">{emeraldAccounts.length}</p>
+                <p className="text-sm font-semibold text-emerald-700">Emerald</p>
+                <p className="text-xs text-muted-foreground">Positive pipeline</p>
+              </div>
+              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-emerald-count">{emeraldAccounts.length}</Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-muted/50 rounded-md px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
+                <p className="text-sm font-bold tabular-nums" data-testid="text-emerald-arr">{formatCurrency(totalEmeraldArr)}</p>
+              </div>
+              <div className="bg-muted/50 rounded-md px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
+                <p className="text-sm font-bold tabular-nums" data-testid="text-emerald-iarr">{formatCurrency(totalEmeraldIarr)}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
+        <Card
+          className={`cursor-pointer transition-all hover:shadow-md ${activeTab === "topaz" ? "ring-2 ring-amber-500 shadow-md" : "hover:border-amber-300"}`}
+          onClick={() => setActiveTab("topaz")}
+          data-testid="button-tab-topaz"
+        >
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center gap-3 mb-3">
               <div className="p-2 rounded-lg bg-amber-100">
                 <CircleDot className="h-5 w-5 text-amber-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Topaz</p>
-                <p className="text-2xl font-bold" data-testid="text-topaz-count">{topazAccounts.length}</p>
+                <p className="text-sm font-semibold text-amber-700">Topaz</p>
+                <p className="text-xs text-muted-foreground">Stagnant (&lt;3%)</p>
+              </div>
+              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-topaz-count">{topazAccounts.length}</Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-muted/50 rounded-md px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
+                <p className="text-sm font-bold tabular-nums" data-testid="text-topaz-arr">{formatCurrency(totalTopazArr)}</p>
+              </div>
+              <div className="bg-muted/50 rounded-md px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
+                <p className="text-sm font-bold tabular-nums" data-testid="text-topaz-iarr">{formatCurrency(totalTopazIarr)}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
+        <Card
+          className={`cursor-pointer transition-all hover:shadow-md ${activeTab === "large_deals" ? "ring-2 ring-indigo-500 shadow-md" : "hover:border-indigo-300"}`}
+          onClick={() => setActiveTab("large_deals")}
+          data-testid="button-tab-large-deals"
+        >
+          <CardContent className="pt-5 pb-4">
+            <div className="flex items-center gap-3 mb-3">
               <div className="p-2 rounded-lg bg-indigo-100">
                 <TrendingUp className="h-5 w-5 text-indigo-600" />
               </div>
               <div>
-                <p className="text-sm text-muted-foreground">Large Deals</p>
-                <p className="text-2xl font-bold" data-testid="text-large-deals-count">{largeDealsAccounts.length}</p>
+                <p className="text-sm font-semibold text-indigo-700">Large Deals</p>
+                <p className="text-xs text-muted-foreground">Forecast &ge; {formatCurrency(dealThreshold)}</p>
+              </div>
+              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-large-deals-count">{largeDealsAccounts.length}</Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="bg-muted/50 rounded-md px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
+                <p className="text-sm font-bold tabular-nums" data-testid="text-large-deals-arr">{formatCurrency(totalLargeDealsArr)}</p>
+              </div>
+              <div className="bg-muted/50 rounded-md px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
+                <p className="text-sm font-bold tabular-nums" data-testid="text-large-deals-iarr">{formatCurrency(totalLargeDealsIarr)}</p>
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-slate-100">
-                <DollarSign className="h-5 w-5 text-slate-600" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Ruby Total $ARR</p>
-                <p className="text-2xl font-bold" data-testid="text-ruby-arr">{formatCurrency(totalRubyArr)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-blue-100">
-                <CheckCircle2 className="h-5 w-5 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Ruby At Risk</p>
-                <p className="text-2xl font-bold" data-testid="text-ruby-risk">{atRiskCount}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="flex gap-2">
-        <Button
-          variant={activeTab === "ruby" ? "default" : "outline"}
-          onClick={() => setActiveTab("ruby")}
-          className="gap-2"
-          data-testid="button-tab-ruby"
-        >
-          <Gem className="h-4 w-4" />
-          Ruby ({rubyAccounts.length})
-        </Button>
-        <Button
-          variant={activeTab === "emerald" ? "default" : "outline"}
-          onClick={() => setActiveTab("emerald")}
-          className="gap-2"
-          data-testid="button-tab-emerald"
-        >
-          <Diamond className="h-4 w-4" />
-          Emerald ({emeraldAccounts.length})
-        </Button>
-        <Button
-          variant={activeTab === "topaz" ? "default" : "outline"}
-          onClick={() => setActiveTab("topaz")}
-          className="gap-2"
-          data-testid="button-tab-topaz"
-        >
-          <CircleDot className="h-4 w-4" />
-          Topaz ({topazAccounts.length})
-        </Button>
-        <Button
-          variant={activeTab === "large_deals" ? "default" : "outline"}
-          onClick={() => setActiveTab("large_deals")}
-          className="gap-2"
-          data-testid="button-tab-large-deals"
-        >
-          <TrendingUp className="h-4 w-4" />
-          Large Deals ({largeDealsAccounts.length})
-        </Button>
       </div>
 
       <Card>
