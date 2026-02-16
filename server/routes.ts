@@ -1903,11 +1903,6 @@ export async function registerRoutes(
         if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
         return 0;
       };
-      const calcForecast = (o: any) => {
-        if (isClosedWon(o.stage || "") || o.forecastCategory === "Closed") return getAmt(o);
-        if (o.forecastCategory === "Commit" || o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") return getAmt(o);
-        return 0;
-      };
 
       const changes: any[] = [];
 
@@ -1917,7 +1912,7 @@ export async function registerRoutes(
           for (const o of opps) {
             const key = o.accountName || o.customerName || "Unknown";
             const existing = map.get(key) || { accountName: key, totalForecast: 0, totalValue: 0, oppCount: 0 };
-            existing.totalForecast += calcForecast(o);
+            existing.totalForecast += getAmt(o);
             existing.totalValue += getAmt(o);
             existing.oppCount += 1;
             map.set(key, existing);
@@ -2012,32 +2007,32 @@ export async function registerRoutes(
       const toMap = new Map<string, any>();
       toOpps.forEach((o) => toMap.set(o.opportunityId, o));
 
-      const fromTotal = fromOpps.reduce((sum, o) => sum + calcForecast(o), 0);
-      const toTotal = toOpps.reduce((sum, o) => sum + calcForecast(o), 0);
+      const fromTotal = fromOpps.reduce((sum, o) => sum + getAmt(o), 0);
+      const toTotal = toOpps.reduce((sum, o) => sum + getAmt(o), 0);
 
       for (const [oppId, fromOpp] of fromMap) {
         const toOpp = toMap.get(oppId);
-        const fromFcVal = calcForecast(fromOpp);
+        const fromVal = getAmt(fromOpp);
         if (!toOpp) {
-          if (fromFcVal !== 0) {
+          if (fromVal !== 0) {
             changes.push({
               type: "dropped",
               id: oppId,
               opportunityId: oppId,
               name: fromOpp.name,
               accountName: fromOpp.accountName,
-              fromValue: getAmt(fromOpp),
+              fromValue: fromVal,
               toValue: 0,
               fromStage: fromOpp.stage,
               toStage: null,
               fromForecastCategory: fromOpp.forecastCategory,
               toForecastCategory: null,
-              impact: -fromFcVal,
+              impact: -fromVal,
             });
           }
         } else {
-          const toFcVal = calcForecast(toOpp);
-          const impact = toFcVal - fromFcVal;
+          const toVal = getAmt(toOpp);
+          const impact = toVal - fromVal;
           if (impact !== 0) {
             changes.push({
               type: impact < 0 ? "decreased" : "increased",
@@ -2045,8 +2040,8 @@ export async function registerRoutes(
               opportunityId: oppId,
               name: toOpp.name,
               accountName: toOpp.accountName,
-              fromValue: getAmt(fromOpp),
-              toValue: getAmt(toOpp),
+              fromValue: fromVal,
+              toValue: toVal,
               fromStage: fromOpp.stage,
               toStage: toOpp.stage,
               fromForecastCategory: fromOpp.forecastCategory,
@@ -2059,8 +2054,8 @@ export async function registerRoutes(
 
       for (const [oppId, toOpp] of toMap) {
         if (!fromMap.has(oppId)) {
-          const toFcVal = calcForecast(toOpp);
-          if (toFcVal !== 0) {
+          const toVal = getAmt(toOpp);
+          if (toVal !== 0) {
             changes.push({
               type: "new",
               id: oppId,
@@ -2068,12 +2063,12 @@ export async function registerRoutes(
               name: toOpp.name,
               accountName: toOpp.accountName,
               fromValue: 0,
-              toValue: getAmt(toOpp),
+              toValue: toVal,
               fromStage: null,
               toStage: toOpp.stage,
               fromForecastCategory: null,
               toForecastCategory: toOpp.forecastCategory,
-              impact: toFcVal,
+              impact: toVal,
             });
           }
         }
