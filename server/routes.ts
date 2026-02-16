@@ -1823,6 +1823,7 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const fromId = parseInt(req.query.from as string);
       const toId = parseInt(req.query.to as string);
+      const viewMode = (req.query.view as string) || "opportunities";
       if (isNaN(fromId) || isNaN(toId)) {
         return res.status(400).json({ message: "from and to snapshot IDs are required" });
       }
@@ -1841,11 +1842,6 @@ export async function registerRoutes(
       const fromOpps = fromSnap.data as any[];
       const toOpps = toSnap.data as any[];
 
-      const fromMap = new Map<string, any>();
-      fromOpps.forEach((o) => fromMap.set(o.opportunityId, o));
-      const toMap = new Map<string, any>();
-      toOpps.forEach((o) => toMap.set(o.opportunityId, o));
-
       const getAmt = (o: any) => {
         if (o.iArr != null && o.iArr !== 0) return o.iArr;
         if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
@@ -1857,10 +1853,111 @@ export async function registerRoutes(
         return 0;
       };
 
+      const changes: any[] = [];
+
+      if (viewMode === "accounts") {
+        const groupByAccount = (opps: any[]) => {
+          const map = new Map<string, { accountName: string; totalForecast: number; totalValue: number; oppCount: number }>();
+          for (const o of opps) {
+            const key = o.accountName || o.customerName || "Unknown";
+            const existing = map.get(key) || { accountName: key, totalForecast: 0, totalValue: 0, oppCount: 0 };
+            existing.totalForecast += calcForecast(o);
+            existing.totalValue += getAmt(o);
+            existing.oppCount += 1;
+            map.set(key, existing);
+          }
+          return map;
+        };
+        const fromAccounts = groupByAccount(fromOpps);
+        const toAccounts = groupByAccount(toOpps);
+        const fromTotal = [...fromAccounts.values()].reduce((s, a) => s + a.totalForecast, 0);
+        const toTotal = [...toAccounts.values()].reduce((s, a) => s + a.totalForecast, 0);
+
+        for (const [acctName, fromAcct] of fromAccounts) {
+          const toAcct = toAccounts.get(acctName);
+          if (!toAcct) {
+            if (fromAcct.totalForecast !== 0) {
+              changes.push({
+                type: "dropped",
+                id: acctName,
+                name: acctName,
+                accountName: acctName,
+                fromValue: fromAcct.totalValue,
+                toValue: 0,
+                detail: `${fromAcct.oppCount} opportunities`,
+                impact: -fromAcct.totalForecast,
+              });
+            }
+          } else {
+            const impact = toAcct.totalForecast - fromAcct.totalForecast;
+            if (impact !== 0) {
+              changes.push({
+                type: impact < 0 ? "decreased" : "increased",
+                id: acctName,
+                name: acctName,
+                accountName: acctName,
+                fromValue: fromAcct.totalValue,
+                toValue: toAcct.totalValue,
+                detail: `${toAcct.oppCount} opportunities`,
+                impact,
+              });
+            }
+          }
+        }
+        for (const [acctName, toAcct] of toAccounts) {
+          if (!fromAccounts.has(acctName)) {
+            if (toAcct.totalForecast !== 0) {
+              changes.push({
+                type: "new",
+                id: acctName,
+                name: acctName,
+                accountName: acctName,
+                fromValue: 0,
+                toValue: toAcct.totalValue,
+                detail: `${toAcct.oppCount} opportunities`,
+                impact: toAcct.totalForecast,
+              });
+            }
+          }
+        }
+
+        const droppedImpact = changes.filter((c) => c.type === "dropped").reduce((s: number, c: any) => s + c.impact, 0);
+        const decreasedImpact = changes.filter((c) => c.type === "decreased").reduce((s: number, c: any) => s + c.impact, 0);
+        const increasedImpact = changes.filter((c) => c.type === "increased").reduce((s: number, c: any) => s + c.impact, 0);
+        const newImpact = changes.filter((c) => c.type === "new").reduce((s: number, c: any) => s + c.impact, 0);
+
+        const bridge = [
+          { label: fromSnap.snapshotName, value: fromTotal, type: "start" },
+          { label: "Dropped", value: droppedImpact, type: "delta" },
+          { label: "Decreased", value: decreasedImpact, type: "delta" },
+          { label: "Increased", value: increasedImpact, type: "delta" },
+          { label: "New", value: newImpact, type: "delta" },
+          { label: toSnap.snapshotName, value: toTotal, type: "end" },
+        ];
+
+        return res.json({
+          viewMode: "accounts",
+          from: { id: fromSnap.id, name: fromSnap.snapshotName, date: fromSnap.snapshotDate, total: fromTotal },
+          to: { id: toSnap.id, name: toSnap.snapshotName, date: toSnap.snapshotDate, total: toTotal },
+          bridge,
+          changes: changes.sort((a: any, b: any) => Math.abs(b.impact) - Math.abs(a.impact)),
+          summary: {
+            netChange: toTotal - fromTotal,
+            droppedDeals: changes.filter((c) => c.type === "dropped").length,
+            newDeals: changes.filter((c) => c.type === "new").length,
+            decreasedDeals: changes.filter((c) => c.type === "decreased").length,
+            increasedDeals: changes.filter((c) => c.type === "increased").length,
+          },
+        });
+      }
+
+      const fromMap = new Map<string, any>();
+      fromOpps.forEach((o) => fromMap.set(o.opportunityId, o));
+      const toMap = new Map<string, any>();
+      toOpps.forEach((o) => toMap.set(o.opportunityId, o));
+
       const fromTotal = fromOpps.reduce((sum, o) => sum + calcForecast(o), 0);
       const toTotal = toOpps.reduce((sum, o) => sum + calcForecast(o), 0);
-
-      const changes: any[] = [];
 
       for (const [oppId, fromOpp] of fromMap) {
         const toOpp = toMap.get(oppId);
@@ -1869,6 +1966,7 @@ export async function registerRoutes(
           if (fromFcVal !== 0) {
             changes.push({
               type: "dropped",
+              id: oppId,
               opportunityId: oppId,
               name: fromOpp.name,
               accountName: fromOpp.accountName,
@@ -1887,6 +1985,7 @@ export async function registerRoutes(
           if (impact !== 0) {
             changes.push({
               type: impact < 0 ? "decreased" : "increased",
+              id: oppId,
               opportunityId: oppId,
               name: toOpp.name,
               accountName: toOpp.accountName,
@@ -1908,6 +2007,7 @@ export async function registerRoutes(
           if (toFcVal !== 0) {
             changes.push({
               type: "new",
+              id: oppId,
               opportunityId: oppId,
               name: toOpp.name,
               accountName: toOpp.accountName,
@@ -1938,6 +2038,7 @@ export async function registerRoutes(
       ];
 
       res.json({
+        viewMode: "opportunities",
         from: { id: fromSnap.id, name: fromSnap.snapshotName, date: fromSnap.snapshotDate, total: fromTotal },
         to: { id: toSnap.id, name: toSnap.snapshotName, date: toSnap.snapshotDate, total: toTotal },
         bridge,
