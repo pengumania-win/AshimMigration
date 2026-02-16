@@ -11,6 +11,7 @@ import {
   Settings2,
   Search,
   Check,
+  Minus,
 } from "lucide-react";
 
 export interface MultiSelectFilterProps {
@@ -58,6 +59,27 @@ export const MultiSelectFilter = ({ label, filterKey, options, selected, onChang
           </div>
         </div>
         <div className="max-h-[240px] overflow-y-auto p-1">
+          {filtered.length > 0 && (
+            <button
+              className="w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm hover:bg-muted/80 text-left border-b mb-1 pb-1.5 font-medium text-primary"
+              onClick={() => {
+                const allFilteredSelected = filtered.every(o => selected.includes(o));
+                if (allFilteredSelected) {
+                  onChange(filterKey, selected.filter(s => !filtered.includes(s)));
+                } else {
+                  const merged = new Set([...selected, ...filtered]);
+                  onChange(filterKey, Array.from(merged));
+                }
+              }}
+              data-testid={`filter-select-all-${filterKey}`}
+            >
+              <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${filtered.every(o => selected.includes(o)) ? "bg-primary border-primary" : filtered.some(o => selected.includes(o)) ? "bg-primary/50 border-primary" : "border-muted-foreground/30"}`}>
+                {filtered.every(o => selected.includes(o)) && <Check className="h-3 w-3 text-primary-foreground" />}
+                {!filtered.every(o => selected.includes(o)) && filtered.some(o => selected.includes(o)) && <Minus className="h-3 w-3 text-primary-foreground" />}
+              </div>
+              <span>{filtered.every(o => selected.includes(o)) ? "Deselect All" : "Select All"}{search ? ` (${filtered.length})` : ""}</span>
+            </button>
+          )}
           {filtered.length === 0 ? (
             <div className="px-3 py-2 text-sm text-muted-foreground">No matches</div>
           ) : (

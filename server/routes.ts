@@ -580,6 +580,27 @@ export async function registerRoutes(
     }
   });
 
+  const ENRICHABLE_FIELDS = ["territoryUltimateGeo", "territoryArea", "territoryRegion", "type", "dealType", "dealSubType", "billingCycle", "iArrCurrency", "ownerName", "status", "customerName", "customerNumber", "accountName", "ultimateParentName"];
+
+  async function enrichSnapshotData(snapshotOpps: any[], tenantId: number): Promise<any[]> {
+    const liveOpps = await storage.getOpportunities(tenantId);
+    const lookup = new Map<string, any>();
+    for (const o of liveOpps) {
+      if (o.opportunityId) lookup.set(o.opportunityId, o);
+    }
+    return snapshotOpps.map(o => {
+      const live = o.opportunityId ? lookup.get(o.opportunityId) : null;
+      if (!live) return o;
+      const enriched = { ...o };
+      for (const field of ENRICHABLE_FIELDS) {
+        if ((enriched[field] == null || enriched[field] === "") && live[field] != null) {
+          enriched[field] = live[field];
+        }
+      }
+      return enriched;
+    });
+  }
+
   function applyOppFilters(opps: any[], query: Record<string, any>): any[] {
     let filtered = opps;
     for (const col of FILTERABLE_COLUMNS) {
@@ -1866,8 +1887,12 @@ export async function registerRoutes(
       const filterQuarter = req.query.quarter as string | undefined;
       const quarterRange = filterQuarter ? getFiscalQuarterRange(filterQuarter, fiscalStart) : null;
 
-      let fromOpps = applyOppFilters(fromSnap.data as any[], req.query as Record<string, any>);
-      let toOpps = applyOppFilters(toSnap.data as any[], req.query as Record<string, any>);
+      const [enrichedFrom, enrichedTo] = await Promise.all([
+        enrichSnapshotData(fromSnap.data as any[], tenantId),
+        enrichSnapshotData(toSnap.data as any[], tenantId),
+      ]);
+      let fromOpps = applyOppFilters(enrichedFrom, req.query as Record<string, any>);
+      let toOpps = applyOppFilters(enrichedTo, req.query as Record<string, any>);
       if (quarterRange) {
         fromOpps = fromOpps.filter(o => oppInQuarterRange(o, quarterRange));
         toOpps = toOpps.filter(o => oppInQuarterRange(o, quarterRange));
@@ -2103,7 +2128,11 @@ export async function registerRoutes(
       if (!fromSnap || !toSnap || fromSnap.tenantId !== tenantId || toSnap.tenantId !== tenantId) {
         return res.json({ columns: [], options: {}, quarters: [] });
       }
-      const allOpps = [...(fromSnap.data as any[]), ...(toSnap.data as any[])];
+      const [enrichedFrom, enrichedTo] = await Promise.all([
+        enrichSnapshotData(fromSnap.data as any[], tenantId),
+        enrichSnapshotData(toSnap.data as any[], tenantId),
+      ]);
+      const allOpps = [...enrichedFrom, ...enrichedTo];
 
       const options: Record<string, string[]> = {};
       for (const col of FILTERABLE_COLUMNS) {
