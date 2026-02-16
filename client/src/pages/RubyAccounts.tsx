@@ -1,4 +1,5 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, Fragment } from "react";
+import { useLocation } from "wouter";
 import {
   Card,
   CardContent,
@@ -416,6 +417,7 @@ function FunctionalAssignmentRow({ account, assignments, onSave, isSaving }: {
 }
 
 export default function RubyAccounts() {
+  const [, navigate] = useLocation();
   const queryClient = useQueryClient();
   const [editingRow, setEditingRow] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Record<string, { csm: string; actionPlan: string; status: string }>>({});
@@ -765,9 +767,8 @@ export default function RubyAccounts() {
                     const hasAssignments = acctAssignments.some(a => a.action && a.action !== "");
 
                     return (
-                      <>
+                      <Fragment key={account.ultimateParentIdLong}>
                         <TableRow
-                          key={account.ultimateParentIdLong}
                           data-testid={`row-${activeTab}-${account.ultimateParentIdLong}`}
                           className={`${isEditing ? "bg-muted/40" : "cursor-pointer hover:bg-muted/20"}`}
                         >
@@ -776,9 +777,15 @@ export default function RubyAccounts() {
                               {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                             </Button>
                           </TableCell>
-                          <TableCell className="font-medium" onClick={() => !isEditing && handleEdit(account)}>
+                          <TableCell className="font-medium">
                             <div className="flex items-center gap-1.5">
-                              <CopyableAccountName name={account.ultimateParentName} accountId={account.ultimateParentIdLong} />
+                              <button
+                                className="text-left font-medium text-primary hover:underline"
+                                onClick={(e) => { e.stopPropagation(); navigate(`/app/account/${encodeURIComponent(account.ultimateParentIdLong)}`); }}
+                                data-testid={`link-account-${account.ultimateParentIdLong}`}
+                              >
+                                {account.ultimateParentName}
+                              </button>
                               {hasAssignments && (
                                 <Badge variant="secondary" className="text-[9px] h-4 px-1 gap-0.5"><Users className="h-2.5 w-2.5" />{acctAssignments.filter(a => a.action).length}</Badge>
                               )}
@@ -826,7 +833,7 @@ export default function RubyAccounts() {
                             isSaving={assignmentMutation.isPending}
                           />
                         )}
-                      </>
+                      </Fragment>
                     );
                   })}
                 </TableBody>

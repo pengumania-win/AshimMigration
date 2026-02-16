@@ -1,0 +1,525 @@
+import { useState, useMemo } from "react";
+import { useRoute, useLocation } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  ArrowLeft,
+  Building2,
+  MapPin,
+  Globe,
+  DollarSign,
+  TrendingUp,
+  TrendingDown,
+  Loader2,
+  Save,
+  X,
+  UserCheck,
+  Users,
+  Briefcase,
+  Wrench,
+  Megaphone,
+  Crown,
+  Shield,
+  CheckCircle2,
+  AlertTriangle,
+  Clock,
+  PlayCircle,
+  CircleDot,
+  BarChart3,
+} from "lucide-react";
+
+interface AccountDashboardData {
+  accountKey: string;
+  accountName: string;
+  territory: string;
+  geo: string;
+  area: string;
+  totalArr: number;
+  pipelineSum: number;
+  closedWon: number;
+  committed: number;
+  probable: number;
+  upside: number;
+  mathForecast: number;
+  opportunities: OpportunityEntry[];
+  assignments: FunctionalAssignment[];
+  actionPlan: { id: number; csm: string; actionPlan: string; status: string } | null;
+}
+
+interface OpportunityEntry {
+  id: number;
+  opportunityId: string;
+  name: string;
+  accountName: string;
+  iArr: number;
+  stage: string;
+  forecastCategory: string;
+  closeDate: string | null;
+  status: string;
+  type: string | null;
+  dealType: string | null;
+}
+
+interface FunctionalAssignment {
+  id: number;
+  accountKey: string;
+  accountName: string;
+  functionType: string;
+  action: string;
+  assignedPersonName: string;
+  assignedPersonEmail: string | null;
+  notes: string | null;
+  quarter: string | null;
+}
+
+const FUNCTION_TYPES = [
+  { key: "cs", label: "CS", fullLabel: "Customer Success", icon: UserCheck, color: "text-blue-600", bg: "bg-blue-50", border: "border-blue-200" },
+  { key: "tam", label: "TAM", fullLabel: "Technical Account Manager", icon: Users, color: "text-purple-600", bg: "bg-purple-50", border: "border-purple-200" },
+  { key: "product", label: "Product", fullLabel: "Product", icon: Briefcase, color: "text-green-600", bg: "bg-green-50", border: "border-green-200" },
+  { key: "services", label: "Services", fullLabel: "Professional Services", icon: Wrench, color: "text-orange-600", bg: "bg-orange-50", border: "border-orange-200" },
+  { key: "marketing", label: "Marketing", fullLabel: "Marketing", icon: Megaphone, color: "text-pink-600", bg: "bg-pink-50", border: "border-pink-200" },
+  { key: "exec1", label: "Exec 1", fullLabel: "Executive Sponsor 1", icon: Crown, color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-200" },
+  { key: "exec2", label: "Exec 2", fullLabel: "Executive Sponsor 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50", border: "border-slate-200" },
+];
+
+const PRESET_ACTIONS = [
+  "No Action",
+  "Review",
+  "Follow Up",
+  "Escalate",
+  "Monitor",
+  "QBR Required",
+  "Renewal Review",
+  "Executive Sponsor",
+  "Product Demo",
+  "Health Check",
+  "Custom",
+];
+
+const STATUS_OPTIONS = [
+  { value: "not_started", label: "Not Started", icon: Clock, color: "bg-gray-100 text-gray-700" },
+  { value: "in_progress", label: "In Progress", icon: PlayCircle, color: "bg-blue-100 text-blue-700" },
+  { value: "on_track", label: "On Track", icon: CircleDot, color: "bg-emerald-100 text-emerald-700" },
+  { value: "at_risk", label: "At Risk", icon: AlertTriangle, color: "bg-amber-100 text-amber-700" },
+  { value: "completed", label: "Completed", icon: CheckCircle2, color: "bg-green-100 text-green-700" },
+];
+
+function formatCurrency(val: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
+}
+
+function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
+  fn: typeof FUNCTION_TYPES[0];
+  assignment: FunctionalAssignment | undefined;
+  accountKey: string;
+  accountName: string;
+  onSaved: () => void;
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [action, setAction] = useState(assignment?.action || "");
+  const [personName, setPersonName] = useState(assignment?.assignedPersonName || "");
+  const [personEmail, setPersonEmail] = useState(assignment?.assignedPersonEmail || "");
+  const [notes, setNotes] = useState(assignment?.notes || "");
+
+  const mutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/account-assignments", {
+        accountKey,
+        accountName,
+        functionType: fn.key,
+        action,
+        assignedPersonName: personName,
+        assignedPersonEmail: personEmail || null,
+        notes: notes || null,
+      });
+    },
+    onSuccess: () => {
+      onSaved();
+      setIsEditing(false);
+    },
+  });
+
+  const startEdit = () => {
+    setAction(assignment?.action || "");
+    setPersonName(assignment?.assignedPersonName || "");
+    setPersonEmail(assignment?.assignedPersonEmail || "");
+    setNotes(assignment?.notes || "");
+    setIsEditing(true);
+  };
+
+  const Icon = fn.icon;
+  const hasData = assignment?.action && assignment.action !== "";
+
+  return (
+    <Card className={`transition-all hover:shadow-md ${isEditing ? "ring-2 ring-primary shadow-md" : hasData ? `${fn.border}` : "border-dashed"}`} data-testid={`dashboard-fn-card-${fn.key}`}>
+      <CardHeader className="pb-2">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className={`p-1.5 rounded-md ${fn.bg}`}>
+              <Icon className={`h-4 w-4 ${fn.color}`} />
+            </div>
+            <div>
+              <CardTitle className="text-sm">{fn.fullLabel}</CardTitle>
+            </div>
+          </div>
+          {!isEditing && (
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={startEdit} data-testid={`btn-edit-fn-${fn.key}`}>
+              Edit
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isEditing ? (
+          <div className="space-y-3" data-testid={`edit-panel-fn-${fn.key}`}>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Action</label>
+              <Select value={action || "__none__"} onValueChange={v => setAction(v === "__none__" ? "" : v)}>
+                <SelectTrigger className="h-8 text-sm" data-testid={`select-dashboard-action-${fn.key}`}><SelectValue placeholder="Select action" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">No Action</SelectItem>
+                  {PRESET_ACTIONS.filter(a => a !== "No Action").map(a => <SelectItem key={a} value={a}>{a}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Owner Name</label>
+              <Input className="h-8 text-sm" placeholder="Enter name" value={personName} onChange={e => setPersonName(e.target.value)} data-testid={`input-dashboard-person-${fn.key}`} />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Owner Email</label>
+              <Input className="h-8 text-sm" placeholder="Enter email" value={personEmail} onChange={e => setPersonEmail(e.target.value)} data-testid={`input-dashboard-email-${fn.key}`} />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Notes</label>
+              <Textarea className="text-sm min-h-[60px] resize-none" placeholder="Add notes..." value={notes} onChange={e => setNotes(e.target.value)} rows={2} data-testid={`input-dashboard-notes-${fn.key}`} />
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button size="sm" className="h-7 gap-1 text-xs" onClick={() => mutation.mutate()} disabled={mutation.isPending} data-testid={`btn-save-dashboard-fn-${fn.key}`}>
+                {mutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                Save
+              </Button>
+              <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setIsEditing(false)} data-testid={`btn-cancel-dashboard-fn-${fn.key}`}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : hasData ? (
+          <div className="space-y-2 cursor-pointer" onClick={startEdit}>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary" className="text-xs" data-testid={`text-dashboard-action-${fn.key}`}>{assignment!.action}</Badge>
+            </div>
+            {assignment!.assignedPersonName && (
+              <div>
+                <p className="text-xs text-muted-foreground">Owner</p>
+                <p className="text-sm font-medium" data-testid={`text-dashboard-person-${fn.key}`}>{assignment!.assignedPersonName}</p>
+                {assignment!.assignedPersonEmail && (
+                  <p className="text-xs text-muted-foreground">{assignment!.assignedPersonEmail}</p>
+                )}
+              </div>
+            )}
+            {assignment!.notes && (
+              <div>
+                <p className="text-xs text-muted-foreground">Notes</p>
+                <p className="text-sm text-muted-foreground line-clamp-2" data-testid={`text-dashboard-notes-${fn.key}`}>{assignment!.notes}</p>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="text-center py-4 cursor-pointer" onClick={startEdit}>
+            <p className="text-xs text-muted-foreground/50 italic">No assignment yet</p>
+            <p className="text-[10px] text-muted-foreground/40 mt-1">Click to add</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function AccountDashboard() {
+  const [, params] = useRoute("/app/account/:accountKey");
+  const [, navigate] = useLocation();
+  const queryClient = useQueryClient();
+  const accountKey = params?.accountKey || "";
+
+  const { data, isLoading } = useQuery<AccountDashboardData>({
+    queryKey: ["/api/account-dashboard", accountKey],
+    queryFn: async () => {
+      const res = await fetch(`/api/account-dashboard/${encodeURIComponent(accountKey)}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load account data");
+      return res.json();
+    },
+    enabled: !!accountKey,
+  });
+
+  const [editingPlan, setEditingPlan] = useState(false);
+  const [planCsm, setPlanCsm] = useState("");
+  const [planAction, setPlanAction] = useState("");
+  const [planStatus, setPlanStatus] = useState("not_started");
+
+  const planMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/ruby/action-plans", {
+        ultimateParentName: data?.accountName || "",
+        ultimateParentIdLong: accountKey,
+        csmName: planCsm,
+        actionPlan: planAction,
+        status: planStatus,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/account-dashboard", accountKey] });
+      queryClient.invalidateQueries({ queryKey: ["/api/ruby/accounts"] });
+      setEditingPlan(false);
+    },
+  });
+
+  const startEditPlan = () => {
+    setPlanCsm(data?.actionPlan?.csm || "");
+    setPlanAction(data?.actionPlan?.actionPlan || "");
+    setPlanStatus(data?.actionPlan?.status || "not_started");
+    setEditingPlan(true);
+  };
+
+  const handleAssignmentSaved = () => {
+    queryClient.invalidateQueries({ queryKey: ["/api/account-dashboard", accountKey] });
+    queryClient.invalidateQueries({ queryKey: ["/api/account-assignments"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/ruby/accounts"] });
+  };
+
+  const assignmentMap = useMemo(() => {
+    const m: Record<string, FunctionalAssignment> = {};
+    (data?.assignments || []).forEach(a => { m[a.functionType] = a; });
+    return m;
+  }, [data?.assignments]);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-[60vh]">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="text-center py-20">
+        <Building2 className="h-12 w-12 mx-auto mb-4 text-muted-foreground/30" />
+        <p className="text-lg font-medium text-muted-foreground">Account not found</p>
+        <Button variant="ghost" className="mt-4" onClick={() => navigate("/app/ruby")}>Back to Accounts</Button>
+      </div>
+    );
+  }
+
+  const statusOpt = STATUS_OPTIONS.find(s => s.value === (data.actionPlan?.status || "not_started")) || STATUS_OPTIONS[0];
+  const StatusIcon = statusOpt.icon;
+
+  return (
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" className="h-8 gap-1" onClick={() => navigate("/app/ruby")} data-testid="btn-back-to-accounts">
+          <ArrowLeft className="h-4 w-4" /> Back
+        </Button>
+      </div>
+
+      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2" data-testid="text-account-dashboard-name">
+            <Building2 className="h-7 w-7 text-primary" />
+            {data.accountName}
+          </h1>
+          <div className="flex items-center gap-4 mt-1 text-sm text-muted-foreground">
+            {data.geo && <span className="flex items-center gap-1"><Globe className="h-3.5 w-3.5" />{data.geo}</span>}
+            {data.area && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{data.area}</span>}
+            {data.territory && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{data.territory}</span>}
+          </div>
+        </div>
+        <Badge variant="outline" className={`${statusOpt.color} gap-1 text-sm px-3 py-1`}>
+          <StatusIcon className="h-4 w-4" />
+          {statusOpt.label}
+        </Badge>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        {[
+          { label: "Closed Won", value: data.closedWon, icon: CheckCircle2, color: "text-green-600" },
+          { label: "Committed", value: data.committed, icon: TrendingUp, color: "text-blue-600" },
+          { label: "Probable", value: data.probable, icon: BarChart3, color: "text-purple-600" },
+          { label: "Upside", value: data.upside, icon: TrendingUp, color: "text-amber-600" },
+          { label: "Pipeline", value: data.pipelineSum, icon: DollarSign, color: "text-slate-600" },
+          { label: "Math Forecast", value: data.mathForecast, icon: TrendingUp, color: "text-primary" },
+        ].map(kpi => (
+          <Card key={kpi.label}>
+            <CardContent className="pt-4 pb-3 px-4">
+              <div className="flex items-center gap-1.5 mb-1">
+                <kpi.icon className={`h-3.5 w-3.5 ${kpi.color}`} />
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">{kpi.label}</p>
+              </div>
+              <p className="text-lg font-bold tabular-nums" data-testid={`text-kpi-${kpi.label.toLowerCase().replace(/\s/g, '-')}`}>
+                {formatCurrency(kpi.value)}
+              </p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-6">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle>Action Plan</CardTitle>
+                  <CardDescription>Overall account strategy and CSM assignment</CardDescription>
+                </div>
+                {!editingPlan && (
+                  <Button variant="outline" size="sm" className="h-7 text-xs" onClick={startEditPlan} data-testid="btn-edit-action-plan">Edit</Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent>
+              {editingPlan ? (
+                <div className="space-y-4" data-testid="edit-action-plan-panel">
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground mb-1 block">CSM</label>
+                    <Input value={planCsm} onChange={e => setPlanCsm(e.target.value)} placeholder="CSM name" className="h-9" data-testid="input-plan-csm" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground mb-1 block">Action Plan</label>
+                    <Textarea value={planAction} onChange={e => setPlanAction(e.target.value)} placeholder="Describe the action plan..." rows={3} className="resize-none" data-testid="input-plan-action" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground mb-1 block">Status</label>
+                    <Select value={planStatus} onValueChange={setPlanStatus}>
+                      <SelectTrigger className="h-9" data-testid="select-plan-status"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {STATUS_OPTIONS.map(opt => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            <span className="flex items-center gap-1.5"><opt.icon className="h-3 w-3" />{opt.label}</span>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" className="gap-1" onClick={() => planMutation.mutate()} disabled={planMutation.isPending} data-testid="btn-save-plan">
+                      {planMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                      Save
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditingPlan(false)} data-testid="btn-cancel-plan">Cancel</Button>
+                  </div>
+                </div>
+              ) : data.actionPlan ? (
+                <div className="space-y-3 cursor-pointer" onClick={startEditPlan}>
+                  {data.actionPlan.csm && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">CSM</p>
+                      <p className="text-sm font-medium" data-testid="text-plan-csm">{data.actionPlan.csm}</p>
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-xs text-muted-foreground">Plan</p>
+                    <p className="text-sm" data-testid="text-plan-action">{data.actionPlan.actionPlan || "No plan set"}</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center py-6 cursor-pointer" onClick={startEditPlan}>
+                  <p className="text-sm text-muted-foreground/50 italic">No action plan yet — click to add</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Opportunities ({data.opportunities.length})</CardTitle>
+              <CardDescription>All deals associated with this account</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.opportunities.length === 0 ? (
+                <p className="text-center py-8 text-sm text-muted-foreground/50">No opportunities found</p>
+              ) : (
+                <div className="rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead className="text-right w-[110px]">iARR</TableHead>
+                        <TableHead className="w-[110px]">Stage</TableHead>
+                        <TableHead className="w-[110px]">Category</TableHead>
+                        <TableHead className="w-[100px]">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {data.opportunities.map(opp => {
+                        const isClosed = (opp.status || "").toLowerCase().includes("closed") || (opp.forecastCategory || "").toLowerCase().includes("closed");
+                        return (
+                          <TableRow key={opp.id} data-testid={`row-opp-${opp.id}`}>
+                            <TableCell>
+                              <div>
+                                <p className="text-sm font-medium">{opp.name}</p>
+                                <p className="text-xs text-muted-foreground">{opp.accountName}</p>
+                              </div>
+                            </TableCell>
+                            <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(opp.iArr)}</TableCell>
+                            <TableCell><Badge variant="outline" className="text-xs">{opp.stage}</Badge></TableCell>
+                            <TableCell>
+                              <Badge variant={isClosed ? "default" : "secondary"} className="text-xs">{opp.forecastCategory}</Badge>
+                            </TableCell>
+                            <TableCell>
+                              <span className={`text-xs font-medium ${isClosed ? "text-green-600" : "text-blue-600"}`}>{opp.status || "Open"}</span>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Functional Owners</h3>
+          {FUNCTION_TYPES.map(fn => (
+            <FunctionCard
+              key={fn.key}
+              fn={fn}
+              assignment={assignmentMap[fn.key]}
+              accountKey={accountKey}
+              accountName={data.accountName}
+              onSaved={handleAssignmentSaved}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -2717,6 +2717,89 @@ Guidelines:
     }
   });
 
+  // ── Account Dashboard Data ──
+  app.get("/api/account-dashboard/:accountKey", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const accountKey = req.params.accountKey;
+      const groupBy = (req.query.groupBy as string) || "parent";
+
+      const allOpps = await storage.getOpportunities(tenantId);
+      const opps = allOpps.filter(o => {
+        if (groupBy === "account") {
+          return (o.accountIdLong || o.ultimateParentIdLong) === accountKey;
+        }
+        return (o.ultimateParentIdLong || o.accountIdLong) === accountKey;
+      });
+
+      const accountName = opps[0]?.ultimateParentName || opps[0]?.accountName || accountKey;
+      const territory = opps[0]?.territoryRegion || "";
+      const geo = opps[0]?.territoryUltimateGeo || "";
+      const area = opps[0]?.territoryArea || "";
+
+      let totalArr = 0;
+      let pipelineSum = 0;
+      let closedWon = 0;
+      let committed = 0;
+      let probable = 0;
+      let upside = 0;
+
+      const oppDetails: any[] = [];
+      for (const o of opps) {
+        const iArr = o.iArr ?? 0;
+        const tag = (o.forecastCategory || "pipeline").toLowerCase();
+
+        if (tag === "closed" || tag === "closed won") {
+          closedWon += iArr;
+          totalArr += iArr;
+        } else {
+          pipelineSum += iArr;
+          if (tag === "commit" || tag === "committed") committed += iArr;
+          else if (tag === "probable" || tag === "most likely") probable += iArr;
+          else if (tag === "upside" || tag === "best case") upside += iArr;
+        }
+
+        oppDetails.push({
+          id: o.id,
+          opportunityId: o.opportunityId,
+          name: o.name,
+          accountName: o.accountName,
+          iArr,
+          stage: o.stage,
+          forecastCategory: o.forecastCategory,
+          closeDate: o.closeDate,
+          type: o.type,
+          dealType: o.dealType,
+        });
+      }
+
+      const assignments = await storage.getAccountFunctionalAssignmentsByAccount(tenantId, accountKey);
+
+      const plan = await storage.getRubyActionPlanByAccount(tenantId, accountKey) || null;
+
+      res.json({
+        accountKey,
+        accountName,
+        territory,
+        geo,
+        area,
+        totalArr,
+        pipelineSum,
+        closedWon,
+        committed,
+        probable,
+        upside,
+        mathForecast: closedWon + committed + probable,
+        opportunities: oppDetails,
+        assignments,
+        actionPlan: plan ? { id: plan.id, csm: plan.csmName, actionPlan: plan.actionPlan, status: plan.status } : null,
+      });
+    } catch (err) {
+      console.error("Account dashboard error:", err);
+      res.status(500).json({ message: "Failed to load account dashboard" });
+    }
+  });
+
   // ── Account Functional Assignments ──
   app.get("/api/account-assignments", requireAuth, async (req: Request, res: Response) => {
     try {
