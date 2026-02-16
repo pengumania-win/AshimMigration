@@ -3418,11 +3418,6 @@ Guidelines:
         opps = opps.filter(o => regions.includes(o.territoryRegion || "Unassigned"));
       }
 
-      const allBillingSegments = await storage.getBillingSegments(tenantId);
-      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, tenant?.fiscalYearStart || "jan") : null;
-      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
-      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
-
       const adjustments = quarterParam
         ? await storage.getBuilderAdjustments(tenantId, quarterParam)
         : [];
@@ -3444,22 +3439,30 @@ Guidelines:
             opps: [],
           });
         }
-        accountMap.get(accountKey)!.opps.push({ ...o, _amount: getAmount(o) });
+        accountMap.get(accountKey)!.opps.push(o);
       }
 
       const buildCategory = (filterFn: (totalForecast: number) => boolean) => {
         const accounts: any[] = [];
         for (const [accountKey, acctData] of accountMap.entries()) {
-          const closedOpps = acctData.opps.filter(o => isClosed(o.stage) || o.forecastCategory === "Closed");
-          const openCommit = acctData.opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit");
-          const openProbable = acctData.opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Probable");
-          const openPipeline = acctData.opps.filter(o => isOpen(o.stage) && o.forecastCategory !== "Closed" && o.forecastCategory !== "Omitted");
-
-          const closed = closedOpps.reduce((s, o) => s + o._amount, 0);
-          const commit = openCommit.reduce((s, o) => s + o._amount, 0);
-          const probable = openProbable.reduce((s, o) => s + o._amount, 0);
+          const closedWonBooked = acctData.opps
+            .filter(o => o.stage === "Closed Won Booked")
+            .reduce((s, o) => s + getOppIarr(o), 0);
+          const cwp = acctData.opps
+            .filter(o => o.stage === "Closed Won Pending")
+            .reduce((s, o) => s + getOppIarr(o), 0);
+          const closed = closedWonBooked + cwp;
+          const remaining = acctData.opps.filter(o => o.stage !== "Closed Won Booked" && o.stage !== "Closed Won Pending" && isOpen(o.stage));
+          const commit = remaining
+            .filter(o => o.forecastCategory === "Commit")
+            .reduce((s, o) => s + getOppIarr(o), 0);
+          const probable = remaining
+            .filter(o => o.forecastCategory === "Probable")
+            .reduce((s, o) => s + getOppIarr(o), 0);
           const totalForecast = closed + commit + probable;
-          const pipeline = openPipeline.reduce((s, o) => s + o._amount, 0);
+          const pipeline = remaining
+            .filter(o => o.forecastCategory !== "Omitted")
+            .reduce((s, o) => s + getOppIarr(o), 0);
 
           if (!filterFn(totalForecast)) continue;
 
@@ -3469,6 +3472,8 @@ Guidelines:
             geo: acctData.geo,
             area: acctData.area,
             region: acctData.region,
+            closedWonBooked,
+            cwp,
             closed,
             commit,
             probable,
@@ -3485,13 +3490,15 @@ Guidelines:
       const largeDscAccounts = buildCategory(tf => tf < 0 && Math.abs(tf) >= dscThreshold);
 
       const summarize = (accounts: any[], catKey: string) => {
-        let totalClosed = 0, totalToGo = 0, handicapTotal = 0;
+        let totalCWB = 0, totalCWP = 0, totalClosed = 0, totalToGo = 0, handicapTotal = 0;
         const accountsWithAdj = accounts.map(a => {
           const adj = adjMap.get(`${catKey}:${a.accountKey}`);
           const handicap = adj?.handicapAmount ?? 0;
           const isFlagged = adj?.isFlagged ?? false;
           const flagNote = adj?.flagNote ?? "";
           const flaggedByName = adj?.flaggedByName ?? "";
+          totalCWB += a.closedWonBooked;
+          totalCWP += a.cwp;
           totalClosed += a.closed;
           totalToGo += (a.commit + a.probable);
           handicapTotal += handicap;
@@ -3499,6 +3506,8 @@ Guidelines:
         });
         return {
           accounts: accountsWithAdj,
+          totalCWB,
+          totalCWP,
           totalClosed,
           totalToGo,
           handicapTotal,
@@ -3547,8 +3556,10 @@ Guidelines:
       for (const [accountKey, acctData] of accountMap.entries()) {
         if (!flowAccountKeys.has(accountKey)) continue;
         for (const opp of acctData.opps) {
-          const amt = Math.abs(opp._amount);
-          if (isOpen(opp.stage) && opp.forecastCategory !== "Closed" && opp.forecastCategory !== "Omitted") {
+          const amt = Math.abs(getOppIarr(opp));
+          const isCWB = opp.stage === "Closed Won Booked";
+          const isCWP = opp.stage === "Closed Won Pending";
+          if (!isCWB && !isCWP && isOpen(opp.stage) && opp.forecastCategory !== "Omitted") {
             for (const b of flowBuckets) {
               if (amt >= b.min && amt < b.max) {
                 b.dealCount++;
@@ -3556,11 +3567,11 @@ Guidelines:
                 break;
               }
             }
-          } else if (isClosed(opp.stage) || opp.forecastCategory === "Closed") {
+          } else if (isCWB || isCWP) {
             for (const b of flowBuckets) {
               if (amt >= b.min && amt < b.max) {
                 b.closedDealCount++;
-                b.closedAmount += opp._amount;
+                b.closedAmount += getOppIarr(opp);
                 break;
               }
             }

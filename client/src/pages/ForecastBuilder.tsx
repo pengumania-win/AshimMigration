@@ -101,6 +101,8 @@ interface AccountRow {
   geo: string;
   area: string;
   region: string;
+  closedWonBooked: number;
+  cwp: number;
   closed: number;
   commit: number;
   probable: number;
@@ -127,6 +129,8 @@ interface FlowBucket {
 
 interface CategorySummary {
   accounts: AccountRow[];
+  totalCWB: number;
+  totalCWP: number;
   totalClosed: number;
   totalToGo: number;
   handicapTotal: number;
@@ -354,6 +358,8 @@ export default function ForecastBuilder() {
       let vb: number | string = 0;
       switch (field) {
         case 'name': va = a.name.toLowerCase(); vb = b.name.toLowerCase(); break;
+        case 'cwb': va = a.closedWonBooked; vb = b.closedWonBooked; break;
+        case 'cwp': va = a.cwp; vb = b.cwp; break;
         case 'closed': va = a.closed; vb = b.closed; break;
         case 'toGo': va = a.commit + a.probable; vb = b.commit + b.probable; break;
         case 'pipeline': va = a.pipeline; vb = b.pipeline; break;
@@ -408,15 +414,23 @@ export default function ForecastBuilder() {
   const timing = builderData?.quarterTiming;
   const hasActiveFilters = geoFilter.length > 0 || areaFilter.length > 0 || regionFilter.length > 0;
 
+  const ldCWB = builderData?.largeDeals?.totalCWB ?? 0;
+  const ldCWP = builderData?.largeDeals?.totalCWP ?? 0;
   const ldClosed = builderData?.largeDeals?.totalClosed ?? 0;
   const ldToGo = builderData?.largeDeals?.adjustedToGo ?? 0;
   const ldTotal = ldClosed + ldToGo;
+  const flowCWB = builderData?.flow?.totalCWB ?? 0;
+  const flowCWP = builderData?.flow?.totalCWP ?? 0;
   const flowClosed = builderData?.flow?.totalClosed ?? 0;
   const flowToGo = builderData?.flow?.convertedToGo ?? builderData?.flow?.adjustedToGo ?? 0;
   const flowTot = flowClosed + flowToGo;
+  const dscCWB = builderData?.largeDsc?.totalCWB ?? 0;
+  const dscCWP = builderData?.largeDsc?.totalCWP ?? 0;
   const dscClosed = builderData?.largeDsc?.totalClosed ?? 0;
   const dscToGo = builderData?.largeDsc?.adjustedToGo ?? 0;
   const dscTotal = dscClosed + dscToGo;
+  const grandCWB = ldCWB + flowCWB + dscCWB;
+  const grandCWP = ldCWP + flowCWP + dscCWP;
   const grandClosed = ldClosed + flowClosed + dscClosed;
   const grandToGo = ldToGo + flowToGo + dscToGo;
   const grandTotal = grandClosed + grandToGo;
@@ -441,133 +455,40 @@ export default function ForecastBuilder() {
     </Select>
   );
 
+  const SortableHeaderCell = ({ cat, field, label, align = "right" }: { cat: string; field: string; label: string; align?: "left" | "right" }) => (
+    <td className={`py-1 px-3 text-${align} ${align === "left" ? "pl-12" : ""}`}>
+      <span
+        className={`text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 ${align === "right" ? "justify-end" : ""} select-none group`}
+        onClick={() => handleBuilderSort(cat, field)}
+        data-testid={`sort-${cat}-${field}`}
+      >
+        {label}
+        {builderSort?.cat === cat && builderSort.field === field
+          ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
+          : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
+      </span>
+    </td>
+  );
+
   const AccountSortHeaders = ({ cat }: { cat: string }) => (
     <tr className="border-b border-border/20 bg-muted/10">
-      <td className="py-1 px-3 pl-12">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 select-none group"
-          onClick={() => handleBuilderSort(cat, 'name')}
-          data-testid={`sort-${cat}-name`}
-        >
-          Account
-          {builderSort?.cat === cat && builderSort.field === 'name'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
-      <td className="py-1 px-3 text-right">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
-          onClick={() => handleBuilderSort(cat, 'closed')}
-          data-testid={`sort-${cat}-closed`}
-        >
-          Closed
-          {builderSort?.cat === cat && builderSort.field === 'closed'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
-      <td className="py-1 px-3 text-right">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
-          onClick={() => handleBuilderSort(cat, 'toGo')}
-          data-testid={`sort-${cat}-toGo`}
-        >
-          To Go
-          {builderSort?.cat === cat && builderSort.field === 'toGo'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
-      <td className="py-1 px-3 text-right">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
-          onClick={() => handleBuilderSort(cat, 'handicap')}
-          data-testid={`sort-${cat}-handicap`}
-        >
-          Handicap
-          {builderSort?.cat === cat && builderSort.field === 'handicap'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
-      <td className="py-1 px-3 text-right">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
-          onClick={() => handleBuilderSort(cat, 'total')}
-          data-testid={`sort-${cat}-total`}
-        >
-          Total
-          {builderSort?.cat === cat && builderSort.field === 'total'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
+      <SortableHeaderCell cat={cat} field="name" label="Account" align="left" />
+      <SortableHeaderCell cat={cat} field="cwb" label="CWB" />
+      <SortableHeaderCell cat={cat} field="cwp" label="CWP" />
+      <SortableHeaderCell cat={cat} field="toGo" label="To Go" />
+      <SortableHeaderCell cat={cat} field="handicap" label="Handicap" />
+      <SortableHeaderCell cat={cat} field="total" label="Total" />
     </tr>
   );
 
   const FlowSortHeaders = () => (
     <tr className="border-b border-border/20 bg-muted/10">
-      <td className="py-1 px-3 pl-12">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 select-none group"
-          onClick={() => handleBuilderSort('flow', 'name')}
-          data-testid="sort-flow-name"
-        >
-          Account
-          {builderSort?.cat === 'flow' && builderSort.field === 'name'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
-      <td className="py-1 px-3 text-right">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
-          onClick={() => handleBuilderSort('flow', 'closed')}
-          data-testid="sort-flow-closed"
-        >
-          Closed
-          {builderSort?.cat === 'flow' && builderSort.field === 'closed'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
-      <td className="py-1 px-3 text-right">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
-          onClick={() => handleBuilderSort('flow', 'pipeline')}
-          data-testid="sort-flow-pipeline"
-        >
-          Pipeline
-          {builderSort?.cat === 'flow' && builderSort.field === 'pipeline'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
-      <td className="py-1 px-3 text-right">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
-          onClick={() => handleBuilderSort('flow', 'override')}
-          data-testid="sort-flow-override"
-        >
-          Override
-          {builderSort?.cat === 'flow' && builderSort.field === 'override'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
-      <td className="py-1 px-3 text-right">
-        <span
-          className="text-[10px] uppercase tracking-wider text-muted-foreground cursor-pointer hover:text-foreground inline-flex items-center gap-1 justify-end select-none group"
-          onClick={() => handleBuilderSort('flow', 'total')}
-          data-testid="sort-flow-total"
-        >
-          Total
-          {builderSort?.cat === 'flow' && builderSort.field === 'total'
-            ? builderSort.dir === 'asc' ? <ArrowUp className="size-2.5" /> : <ArrowDown className="size-2.5" />
-            : <ArrowUpDown className="size-2.5 opacity-0 group-hover:opacity-50" />}
-        </span>
-      </td>
+      <SortableHeaderCell cat="flow" field="name" label="Account" align="left" />
+      <SortableHeaderCell cat="flow" field="cwb" label="CWB" />
+      <SortableHeaderCell cat="flow" field="cwp" label="CWP" />
+      <SortableHeaderCell cat="flow" field="pipeline" label="Pipeline" />
+      <SortableHeaderCell cat="flow" field="override" label="Override" />
+      <SortableHeaderCell cat="flow" field="total" label="Total" />
     </tr>
   );
 
@@ -592,7 +513,8 @@ export default function ForecastBuilder() {
                 )}
               </div>
             </td>
-            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.closed)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.closedWonBooked)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.cwp)}</td>
             <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(toGo)}</td>
             <td className="py-1.5 px-3 text-right tabular-nums">
               {showHandicap ? (
@@ -645,7 +567,8 @@ export default function ForecastBuilder() {
                 <span className="text-[10px] text-muted-foreground/60 tabular-nums">pipe: {fmtShort(acct.pipeline)}</span>
               </div>
             </td>
-            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.closed)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.closedWonBooked)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.cwp)}</td>
             <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.pipeline)}</td>
             <td className="py-1.5 px-3 text-right tabular-nums">
               {isEditing ? (
@@ -723,6 +646,7 @@ export default function ForecastBuilder() {
             <Badge variant="secondary" className="ml-2 text-[10px] tabular-nums">{b.dealCount} deals</Badge>
             <Badge variant="outline" className="ml-1 text-[10px] tabular-nums">{b.conversionRate}% conv</Badge>
           </td>
+          <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
           <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
           <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(b.totalAmount)}</td>
           <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
@@ -849,7 +773,8 @@ export default function ForecastBuilder() {
                 <thead>
                   <tr className="bg-muted/40 border-b border-border/60">
                     <th className={`text-left py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.label}`}>Category</th>
-                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>Closed</th>
+                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>CWB</th>
+                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>CWP</th>
                     <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>To Go / Pipeline</th>
                     <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>Handicap</th>
                     <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>Total</th>
@@ -872,7 +797,8 @@ export default function ForecastBuilder() {
                         <span className="text-xs text-muted-foreground">≥ {fmtShort(localDealThreshold)}</span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(ldClosed)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(ldCWB)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(ldCWP)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(ldToGo)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-muted-foreground">
                       {builderData.largeDeals.handicapTotal !== 0 ? fmtComma(builderData.largeDeals.handicapTotal) : "—"}
@@ -894,7 +820,8 @@ export default function ForecastBuilder() {
                             <Badge variant="secondary" className="text-[10px]">{builderData.largeDeals.accounts.filter(a => a.closed !== 0).length}</Badge>
                           </div>
                         </td>
-                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(ldClosed)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(ldCWB)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(ldCWP)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(ldClosed)}</td>
@@ -922,6 +849,7 @@ export default function ForecastBuilder() {
                           </div>
                         </td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(builderData.largeDeals.totalToGo)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">
                           {builderData.largeDeals.handicapTotal !== 0 ? fmtComma(builderData.largeDeals.handicapTotal) : "—"}
@@ -936,8 +864,6 @@ export default function ForecastBuilder() {
                       )}
                     </>
                   )}
-
-                  {/* ── Flow Business ── */}
                   <tr
                     className="border-b border-border/50 bg-blue-500/[0.04] cursor-pointer hover:bg-blue-500/[0.08] transition-colors"
                     onClick={() => toggle("flow")}
@@ -976,7 +902,8 @@ export default function ForecastBuilder() {
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowClosed)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowCWB)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowCWP)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">{localConversionRate}%</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowTot)}</td>
@@ -996,7 +923,8 @@ export default function ForecastBuilder() {
                             <Badge variant="secondary" className="text-[10px]">{builderData.flow.accounts.filter(a => a.closed !== 0).length}</Badge>
                           </div>
                         </td>
-                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowClosed)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowCWB)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowCWP)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowClosed)}</td>
@@ -1024,6 +952,7 @@ export default function ForecastBuilder() {
                             )}
                           </div>
                         </td>
+                        <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm text-blue-600">{localConversionRate}%</td>
@@ -1054,7 +983,8 @@ export default function ForecastBuilder() {
                         <span className="text-xs text-muted-foreground">≥ {fmtShort(localDscThreshold)}</span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-bold text-red-500">{fmtComma(dscClosed)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold text-red-500">{fmtComma(dscCWB)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold text-red-500">{fmtComma(dscCWP)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold text-red-500">{fmtComma(dscToGo)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-muted-foreground">
                       {builderData.largeDsc.handicapTotal !== 0 ? fmtComma(builderData.largeDsc.handicapTotal) : "—"}
@@ -1076,7 +1006,8 @@ export default function ForecastBuilder() {
                             <Badge variant="secondary" className="text-[10px]">{builderData.largeDsc.accounts.filter(a => a.closed !== 0).length}</Badge>
                           </div>
                         </td>
-                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(dscClosed)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(dscCWB)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(dscCWP)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(dscClosed)}</td>
@@ -1104,6 +1035,7 @@ export default function ForecastBuilder() {
                           </div>
                         </td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(builderData.largeDsc.totalToGo)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">
                           {builderData.largeDsc.handicapTotal !== 0 ? fmtComma(builderData.largeDsc.handicapTotal) : "—"}
@@ -1123,7 +1055,8 @@ export default function ForecastBuilder() {
                     <td className="py-3 px-3">
                       <span className="font-extrabold text-base">Grand Total</span>
                     </td>
-                    <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandClosed)}</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandCWB)}</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandCWP)}</td>
                     <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandToGo)}</td>
                     <td className="py-3 px-3 text-right tabular-nums font-bold text-muted-foreground">—</td>
                     <td className="py-3 px-3 text-right tabular-nums font-black text-lg">{fmtComma(grandTotal)}</td>
@@ -1145,7 +1078,8 @@ export default function ForecastBuilder() {
                         </Badge>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(grandClosed)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(grandCWB)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(grandCWP)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(grandClosed)}</td>
@@ -1183,6 +1117,7 @@ export default function ForecastBuilder() {
                         )}
                       </div>
                     </td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(ldToGo)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-muted-foreground">
@@ -1236,6 +1171,7 @@ export default function ForecastBuilder() {
                       </div>
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">{localConversionRate}%</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowToGo)}</td>
@@ -1267,6 +1203,7 @@ export default function ForecastBuilder() {
                       </div>
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(dscToGo)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-muted-foreground">
                       {builderData.largeDsc.handicapTotal !== 0 ? fmtComma(builderData.largeDsc.handicapTotal) : "—"}
@@ -1284,7 +1221,8 @@ export default function ForecastBuilder() {
                     <td className="py-3 px-3">
                       <span className="font-extrabold text-base">Grand Total</span>
                     </td>
-                    <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandClosed)}</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandCWB)}</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandCWP)}</td>
                     <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandToGo)}</td>
                     <td className="py-3 px-3 text-right tabular-nums font-bold text-muted-foreground">—</td>
                     <td className="py-3 px-3 text-right tabular-nums font-black text-lg">{fmtComma(grandTotal)}</td>
