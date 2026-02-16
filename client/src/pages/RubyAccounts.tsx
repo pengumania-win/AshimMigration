@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import {
   Card,
   CardContent,
@@ -40,7 +40,6 @@ import {
   Gem,
   Save,
   Loader2,
-  DollarSign,
   CheckCircle2,
   AlertTriangle,
   Clock,
@@ -58,6 +57,15 @@ import {
   Search,
   X,
   TrendingUp,
+  ChevronDown,
+  ChevronRight,
+  Users,
+  UserCheck,
+  Briefcase,
+  Megaphone,
+  Shield,
+  Wrench,
+  Crown,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -80,6 +88,42 @@ interface AccountEntry {
   probable?: number;
   totalForecast?: number;
 }
+
+interface FunctionalAssignment {
+  id: number;
+  accountKey: string;
+  accountName: string;
+  functionType: string;
+  action: string;
+  assignedPersonName: string;
+  assignedPersonEmail: string | null;
+  notes: string | null;
+  quarter: string | null;
+}
+
+const FUNCTION_TYPES = [
+  { key: "cs", label: "CS", icon: UserCheck, color: "text-blue-600 bg-blue-50" },
+  { key: "tam", label: "TAM", icon: Users, color: "text-purple-600 bg-purple-50" },
+  { key: "product", label: "Product", icon: Briefcase, color: "text-green-600 bg-green-50" },
+  { key: "services", label: "Services", icon: Wrench, color: "text-orange-600 bg-orange-50" },
+  { key: "marketing", label: "Marketing", icon: Megaphone, color: "text-pink-600 bg-pink-50" },
+  { key: "exec1", label: "Exec 1", icon: Crown, color: "text-indigo-600 bg-indigo-50" },
+  { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600 bg-slate-50" },
+];
+
+const PRESET_ACTIONS = [
+  "No Action",
+  "Review",
+  "Follow Up",
+  "Escalate",
+  "Monitor",
+  "QBR Required",
+  "Renewal Review",
+  "Executive Sponsor",
+  "Product Demo",
+  "Health Check",
+  "Custom",
+];
 
 const STATUS_OPTIONS = [
   { value: "not_started", label: "Not Started", icon: Clock, color: "bg-gray-100 text-gray-700 border-gray-200" },
@@ -120,155 +164,16 @@ function saveRubyVisibleFilters(filters: string[]) {
   localStorage.setItem(RUBY_STORAGE_KEY_FILTERS, JSON.stringify(filters));
 }
 
-const RubyMultiSelectFilter = ({ label, filterKey, options, selected, onChange }: { label: string; filterKey: string; options: string[]; selected: string[]; onChange: (key: string, values: string[]) => void }) => {
-  const [search, setSearch] = useState("");
-  const filtered = options.filter(o => o.toLowerCase().includes(search.toLowerCase()));
-  const hasSelection = selected.length > 0;
-
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant={hasSelection ? "default" : "outline"}
-          size="sm"
-          className={`h-8 gap-1.5 text-xs ${hasSelection ? "bg-primary/10 text-primary border-primary/30 hover:bg-primary/20" : ""}`}
-          data-testid={`ruby-filter-trigger-${filterKey}`}
-        >
-          <Filter className="h-3 w-3" />
-          {label}
-          {hasSelection && (
-            <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px] rounded-full">
-              {selected.length}
-            </Badge>
-          )}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[240px] p-0" align="start">
-        <div className="p-2 border-b">
-          <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-muted/50">
-            <Search className="h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              className="flex-1 text-sm bg-transparent border-none outline-none placeholder:text-muted-foreground"
-              placeholder={`Search ${label.toLowerCase()}...`}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              data-testid={`ruby-filter-search-${filterKey}`}
-            />
-          </div>
-        </div>
-        <div className="max-h-[240px] overflow-y-auto p-1">
-          {filtered.length === 0 ? (
-            <div className="px-3 py-2 text-sm text-muted-foreground">No matches</div>
-          ) : (
-            filtered.map(option => {
-              const isSelected = selected.includes(option);
-              return (
-                <button
-                  key={option}
-                  className={`w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm hover:bg-muted/80 text-left ${isSelected ? "bg-primary/5" : ""}`}
-                  onClick={() => {
-                    const next = isSelected
-                      ? selected.filter(s => s !== option)
-                      : [...selected, option];
-                    onChange(filterKey, next);
-                  }}
-                  data-testid={`ruby-filter-option-${filterKey}-${option}`}
-                >
-                  <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${isSelected ? "bg-primary border-primary" : "border-muted-foreground/30"}`}>
-                    {isSelected && <Check className="h-3 w-3 text-primary-foreground" />}
-                  </div>
-                  <span className="truncate">{option}</span>
-                </button>
-              );
-            })
-          )}
-        </div>
-        {hasSelection && (
-          <div className="p-2 border-t">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full h-7 text-xs"
-              onClick={() => onChange(filterKey, [])}
-              data-testid={`ruby-filter-clear-${filterKey}`}
-            >
-              Clear selection
-            </Button>
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-};
-
-const RubyFilterCustomizer = ({ visibleFilters, onToggle }: { visibleFilters: string[]; onToggle: (key: string) => void }) => {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" data-testid="ruby-button-customize-filters">
-          <Settings2 className="h-3 w-3" />
-          Customize
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent className="w-[260px] p-0" align="end">
-        <div className="p-3 border-b">
-          <h4 className="text-sm font-medium">Visible Filters</h4>
-          <p className="text-xs text-muted-foreground mt-0.5">Choose which filters to show</p>
-        </div>
-        <div className="max-h-[320px] overflow-y-auto p-2">
-          {RUBY_FILTER_COLUMNS.map(col => {
-            const isVisible = visibleFilters.includes(col.key);
-            return (
-              <button
-                key={col.key}
-                className="w-full flex items-center gap-2.5 px-2 py-2 text-sm rounded-sm hover:bg-muted/80 text-left"
-                onClick={() => onToggle(col.key)}
-                data-testid={`ruby-customize-filter-${col.key}`}
-              >
-                <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${isVisible ? "bg-primary border-primary" : "border-muted-foreground/30"}`}>
-                  {isVisible && <Check className="h-3 w-3 text-primary-foreground" />}
-                </div>
-                <span>{col.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-};
-
-const RubySortableHeader = ({ field, label, currentSort, currentDir, onSort, className = "" }: { field: RubySortField; label: string; currentSort: RubySortField; currentDir: RubySortDir; onSort: (f: RubySortField) => void; className?: string }) => {
-  const isActive = currentSort === field;
-  return (
-    <TableHead
-      className={`cursor-pointer select-none hover:bg-muted/80 transition-colors ${className}`}
-      onClick={() => onSort(field)}
-      data-testid={`ruby-sort-${field}`}
-    >
-      <div className={`flex items-center gap-1 ${field === "ultimateParentName" || field === "territory" || field === "csm" || field === "status" ? "justify-start" : "justify-end"}`}>
-        <span>{label}</span>
-        {isActive ? (
-          currentDir === "asc" ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />
-        ) : (
-          <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/50" />
-        )}
-      </div>
-    </TableHead>
-  );
-};
-
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
   jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
 };
 
-function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { value: string; label: string; isCurrent: boolean; start: string; end: string }[] {
+function generateFiscalQuarters(fiscalYearStart: string, count: number = 8) {
   const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
   const now = new Date();
   const currentMonth = now.getMonth();
   const currentYear = now.getFullYear();
-
   const currentFY = currentMonth >= fyStartMonth
     ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
     : (fyStartMonth === 0 ? currentYear : currentYear);
@@ -276,25 +181,22 @@ function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { v
     ? currentMonth - fyStartMonth
     : 12 - fyStartMonth + currentMonth;
   const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
-
   const quarters: { value: string; label: string; isCurrent: boolean; start: string; end: string }[] = [];
   const startOffset = -2;
   for (let i = startOffset; i < startOffset + count; i++) {
     const qIndex = currentQ - 1 + i;
     let qNum = ((qIndex % 4) + 4) % 4 + 1;
-    const fyOffset = Math.floor(qIndex / 4);
-    const fy = currentFY + fyOffset;
+    const fy = currentFY + Math.floor(qIndex / 4);
     const qStartMonth = fyStartMonth + (qNum - 1) * 3;
     const startYear = qStartMonth >= 12 ? fy : (fyStartMonth === 0 ? fy : fy - 1);
     const actualStartMonth = qStartMonth % 12;
     const startDate = new Date(startYear, actualStartMonth, 1);
     const endDate = new Date(startYear, actualStartMonth + 3, 0);
-    const isCurrent = i === 0;
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     quarters.push({
       value: `FY${fy}-Q${qNum}`,
       label: `FY${fy} Q${qNum} (${monthNames[actualStartMonth]} - ${monthNames[endDate.getMonth()]})`,
-      isCurrent,
+      isCurrent: i === 0,
       start: startDate.toISOString().split("T")[0],
       end: endDate.toISOString().split("T")[0],
     });
@@ -302,18 +204,93 @@ function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { v
   return quarters;
 }
 
+const RubyMultiSelectFilter = ({ label, filterKey, options, selected, onChange }: { label: string; filterKey: string; options: string[]; selected: string[]; onChange: (key: string, values: string[]) => void }) => {
+  const [search, setSearch] = useState("");
+  const filtered = options.filter(o => o.toLowerCase().includes(search.toLowerCase()));
+  const hasSelection = selected.length > 0;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant={hasSelection ? "default" : "outline"} size="sm" className={`h-8 gap-1.5 text-xs ${hasSelection ? "bg-primary/10 text-primary border-primary/30 hover:bg-primary/20" : ""}`} data-testid={`ruby-filter-trigger-${filterKey}`}>
+          <Filter className="h-3 w-3" />
+          {label}
+          {hasSelection && <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px] rounded-full">{selected.length}</Badge>}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[240px] p-0" align="start">
+        <div className="p-2 border-b">
+          <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-muted/50">
+            <Search className="h-3.5 w-3.5 text-muted-foreground" />
+            <input className="flex-1 text-sm bg-transparent border-none outline-none placeholder:text-muted-foreground" placeholder={`Search...`} value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+        </div>
+        <div className="max-h-[240px] overflow-y-auto p-1">
+          {filtered.map(option => {
+            const isSelected = selected.includes(option);
+            return (
+              <button key={option} className={`w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm hover:bg-muted/80 text-left ${isSelected ? "bg-primary/5" : ""}`} onClick={() => onChange(filterKey, isSelected ? selected.filter(s => s !== option) : [...selected, option])}>
+                <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${isSelected ? "bg-primary border-primary" : "border-muted-foreground/30"}`}>
+                  {isSelected && <Check className="h-3 w-3 text-primary-foreground" />}
+                </div>
+                <span className="truncate">{option}</span>
+              </button>
+            );
+          })}
+        </div>
+        {hasSelection && (
+          <div className="p-2 border-t">
+            <Button variant="ghost" size="sm" className="w-full h-7 text-xs" onClick={() => onChange(filterKey, [])}>Clear</Button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+const RubyFilterCustomizer = ({ visibleFilters, onToggle }: { visibleFilters: string[]; onToggle: (key: string) => void }) => (
+  <Popover>
+    <PopoverTrigger asChild>
+      <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" data-testid="ruby-button-customize-filters">
+        <Settings2 className="h-3 w-3" /> Customize
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent className="w-[260px] p-0" align="end">
+      <div className="p-3 border-b"><h4 className="text-sm font-medium">Visible Filters</h4></div>
+      <div className="p-2">
+        {RUBY_FILTER_COLUMNS.map(col => {
+          const isVisible = visibleFilters.includes(col.key);
+          return (
+            <button key={col.key} className="w-full flex items-center gap-2.5 px-2 py-2 text-sm rounded-sm hover:bg-muted/80 text-left" onClick={() => onToggle(col.key)}>
+              <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${isVisible ? "bg-primary border-primary" : "border-muted-foreground/30"}`}>
+                {isVisible && <Check className="h-3 w-3 text-primary-foreground" />}
+              </div>
+              <span>{col.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </PopoverContent>
+  </Popover>
+);
+
+const RubySortableHeader = ({ field, label, currentSort, currentDir, onSort, className = "" }: { field: RubySortField; label: string; currentSort: RubySortField; currentDir: RubySortDir; onSort: (f: RubySortField) => void; className?: string }) => {
+  const isActive = currentSort === field;
+  return (
+    <TableHead className={`cursor-pointer select-none hover:bg-muted/80 transition-colors ${className}`} onClick={() => onSort(field)}>
+      <div className={`flex items-center gap-1 ${field === "ultimateParentName" || field === "territory" || field === "csm" || field === "status" ? "justify-start" : "justify-end"}`}>
+        <span>{label}</span>
+        {isActive ? (currentDir === "asc" ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />) : <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/50" />}
+      </div>
+    </TableHead>
+  );
+};
+
 function CopyableAccountName({ name, accountId }: { name: string; accountId: string }) {
   const [copied, setCopied] = useState(false);
-
   const handleCopy = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    try {
-      await navigator.clipboard.writeText(accountId);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {}
+    try { await navigator.clipboard.writeText(accountId); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {}
   };
-
   return (
     <TooltipProvider>
       <Tooltip>
@@ -322,16 +299,119 @@ function CopyableAccountName({ name, accountId }: { name: string; accountId: str
         </TooltipTrigger>
         <TooltipContent className="flex items-center gap-2">
           <span className="text-xs font-mono">{accountId}</span>
-          <button
-            onClick={handleCopy}
-            className="p-0.5 rounded hover:bg-muted/50 transition-colors"
-            data-testid={`button-copy-account-${accountId}`}
-          >
+          <button onClick={handleCopy} className="p-0.5 rounded hover:bg-muted/50 transition-colors">
             {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3 text-muted-foreground" />}
           </button>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
+  );
+}
+
+function FunctionalAssignmentRow({ account, assignments, onSave, isSaving }: {
+  account: AccountEntry;
+  assignments: FunctionalAssignment[];
+  onSave: (fn: string, action: string, personName: string, personEmail: string, notes: string) => void;
+  isSaving: boolean;
+}) {
+  const [editingFn, setEditingFn] = useState<string | null>(null);
+  const [editAction, setEditAction] = useState("");
+  const [editPerson, setEditPerson] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+
+  const assignmentMap = useMemo(() => {
+    const m: Record<string, FunctionalAssignment> = {};
+    assignments.forEach(a => { m[a.functionType] = a; });
+    return m;
+  }, [assignments]);
+
+  const startEdit = (fnKey: string) => {
+    const existing = assignmentMap[fnKey];
+    setEditingFn(fnKey);
+    setEditAction(existing?.action || "");
+    setEditPerson(existing?.assignedPersonName || "");
+    setEditEmail(existing?.assignedPersonEmail || "");
+    setEditNotes(existing?.notes || "");
+  };
+
+  const handleSave = () => {
+    if (!editingFn) return;
+    onSave(editingFn, editAction, editPerson, editEmail, editNotes);
+    setEditingFn(null);
+  };
+
+  return (
+    <TableRow className="bg-muted/10 hover:bg-muted/10" data-testid={`row-fn-assignments-${account.ultimateParentIdLong}`}>
+      <TableCell colSpan={8} className="p-0">
+        <div className="px-4 py-3">
+          <div className="grid grid-cols-7 gap-2">
+            {FUNCTION_TYPES.map(fn => {
+              const existing = assignmentMap[fn.key];
+              const isEditing = editingFn === fn.key;
+              const Icon = fn.icon;
+
+              if (isEditing) {
+                return (
+                  <div key={fn.key} className="border rounded-lg p-2.5 bg-background shadow-sm space-y-2" data-testid={`edit-fn-${fn.key}-${account.ultimateParentIdLong}`}>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5">
+                        <Icon className={`h-3.5 w-3.5 ${fn.color.split(" ")[0]}`} />
+                        <span className="text-xs font-semibold">{fn.label}</span>
+                      </div>
+                      <div className="flex gap-1">
+                        <Button size="sm" variant="default" className="h-5 px-1.5 text-[10px]" onClick={handleSave} disabled={isSaving} data-testid={`btn-save-fn-${fn.key}-${account.ultimateParentIdLong}`}>
+                          {isSaving ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : "Save"}
+                        </Button>
+                        <Button size="sm" variant="ghost" className="h-5 px-1 text-[10px]" onClick={() => setEditingFn(null)} data-testid={`btn-cancel-fn-${fn.key}-${account.ultimateParentIdLong}`}>
+                          <X className="h-2.5 w-2.5" />
+                        </Button>
+                      </div>
+                    </div>
+                    <Select value={editAction || "__none__"} onValueChange={v => setEditAction(v === "__none__" ? "" : v)}>
+                      <SelectTrigger className="h-6 text-[10px]" data-testid={`select-fn-action-${fn.key}-${account.ultimateParentIdLong}`}><SelectValue placeholder="Action" /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">No Action</SelectItem>
+                        {PRESET_ACTIONS.filter(a => a !== "No Action").map(a => <SelectItem key={a} value={a}>{a}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <Input className="h-6 text-[10px]" placeholder="Person name" value={editPerson} onChange={e => setEditPerson(e.target.value)} data-testid={`input-fn-person-${fn.key}-${account.ultimateParentIdLong}`} />
+                    <Input className="h-6 text-[10px]" placeholder="Email" value={editEmail} onChange={e => setEditEmail(e.target.value)} data-testid={`input-fn-email-${fn.key}-${account.ultimateParentIdLong}`} />
+                    <Input className="h-6 text-[10px]" placeholder="Notes" value={editNotes} onChange={e => setEditNotes(e.target.value)} data-testid={`input-fn-notes-${fn.key}-${account.ultimateParentIdLong}`} />
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={fn.key}
+                  className={`border rounded-lg p-2 cursor-pointer hover:shadow-sm hover:border-primary/30 transition-all ${existing?.action ? "border-primary/20 bg-background" : "border-dashed border-muted-foreground/20 bg-muted/5"}`}
+                  onClick={() => startEdit(fn.key)}
+                  data-testid={`fn-cell-${fn.key}-${account.ultimateParentIdLong}`}
+                >
+                  <div className="flex items-center gap-1 mb-1">
+                    <div className={`p-0.5 rounded ${fn.color.split(" ")[1]}`}>
+                      <Icon className={`h-2.5 w-2.5 ${fn.color.split(" ")[0]}`} />
+                    </div>
+                    <span className="text-[10px] font-semibold text-muted-foreground">{fn.label}</span>
+                  </div>
+                  {existing?.action && existing.action !== "" ? (
+                    <div className="space-y-0.5">
+                      <Badge variant="secondary" className="text-[9px] h-4 px-1" data-testid={`text-fn-action-${fn.key}-${account.ultimateParentIdLong}`}>{existing.action}</Badge>
+                      {existing.assignedPersonName && (
+                        <p className="text-[10px] text-foreground font-medium truncate" data-testid={`text-fn-person-${fn.key}-${account.ultimateParentIdLong}`}>{existing.assignedPersonName}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-[10px] text-muted-foreground/50 italic">Click to add</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </TableCell>
+    </TableRow>
   );
 }
 
@@ -347,11 +427,9 @@ export default function RubyAccounts() {
   const [sortDir, setSortDir] = useState<RubySortDir>("desc");
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadRubyVisibleFilters);
   const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
+  const [expandedAccounts, setExpandedAccounts] = useState<Set<string>>(new Set());
 
-  const { data: tenant } = useQuery<any>({
-    queryKey: ["/api/tenant"],
-  });
-
+  const { data: tenant } = useQuery<any>({ queryKey: ["/api/tenant"] });
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
 
@@ -377,6 +455,19 @@ export default function RubyAccounts() {
     },
   });
 
+  const { data: allAssignments } = useQuery<FunctionalAssignment[]>({
+    queryKey: ["/api/account-assignments"],
+  });
+
+  const assignmentsByAccount = useMemo(() => {
+    const map: Record<string, FunctionalAssignment[]> = {};
+    (allAssignments || []).forEach(a => {
+      if (!map[a.accountKey]) map[a.accountKey] = [];
+      map[a.accountKey].push(a);
+    });
+    return map;
+  }, [allAssignments]);
+
   const saveMutation = useMutation({
     mutationFn: async (params: { account: AccountEntry; csm: string; actionPlan: string; status: string }) => {
       await apiRequest("POST", "/api/ruby/action-plans", {
@@ -387,20 +478,19 @@ export default function RubyAccounts() {
         status: params.status,
       });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/ruby/accounts"] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/ruby/accounts"] }),
+  });
+
+  const assignmentMutation = useMutation({
+    mutationFn: async (body: any) => apiRequest("POST", "/api/account-assignments", body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/account-assignments"] }),
   });
 
   const handleEdit = (account: AccountEntry) => {
     setEditingRow(account.ultimateParentIdLong);
     setEditValues(prev => ({
       ...prev,
-      [account.ultimateParentIdLong]: {
-        csm: account.csm,
-        actionPlan: account.actionPlan,
-        status: account.status,
-      },
+      [account.ultimateParentIdLong]: { csm: account.csm, actionPlan: account.actionPlan, status: account.status },
     }));
   };
 
@@ -409,20 +499,31 @@ export default function RubyAccounts() {
     if (!vals) return;
     setSavingRow(account.ultimateParentIdLong);
     try {
-      await saveMutation.mutateAsync({
-        account,
-        csm: vals.csm,
-        actionPlan: vals.actionPlan,
-        status: vals.status,
-      });
+      await saveMutation.mutateAsync({ account, csm: vals.csm, actionPlan: vals.actionPlan, status: vals.status });
       setEditingRow(null);
     } finally {
       setSavingRow(null);
     }
   };
 
-  const handleCancel = () => {
-    setEditingRow(null);
+  const handleSaveAssignment = (account: AccountEntry, functionType: string, action: string, personName: string, personEmail: string, notes: string) => {
+    assignmentMutation.mutate({
+      accountKey: account.ultimateParentIdLong,
+      accountName: account.ultimateParentName,
+      functionType,
+      action,
+      assignedPersonName: personName,
+      assignedPersonEmail: personEmail || null,
+      notes: notes || null,
+    });
+  };
+
+  const toggleExpand = (id: string) => {
+    setExpandedAccounts(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
   };
 
   const rubyAccounts = data?.accounts ?? [];
@@ -433,51 +534,32 @@ export default function RubyAccounts() {
   const topazThreshold = data?.topazThreshold ?? 100000;
   const dealThreshold = data?.dealThreshold ?? 100000;
 
-  const allAccounts = useMemo(() => [...rubyAccounts, ...emeraldAccounts, ...topazAccounts, ...largeDealsAccounts], [rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts]);
-
   const filterOptionValues = useMemo(() => {
-    const opts: Record<string, string[]> = {};
     const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : topazAccounts;
-    const geos = new Set<string>();
-    const areas = new Set<string>();
-    const territories = new Set<string>();
-    const statuses = new Set<string>();
-    const csms = new Set<string>();
-    const tiers = new Set<string>();
+    const opts: Record<string, string[]> = {};
+    const sets: Record<string, Set<string>> = { geo: new Set(), area: new Set(), territory: new Set(), status: new Set(), csm: new Set(), tier: new Set() };
     tabAccounts.forEach(a => {
-      if (a.geo) geos.add(a.geo);
-      if (a.area) areas.add(a.area);
-      if (a.territory) territories.add(a.territory);
-      if (a.status) statuses.add(STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status);
-      if (a.csm) csms.add(a.csm);
-      tiers.add(a.tier);
+      if (a.geo) sets.geo.add(a.geo);
+      if (a.area) sets.area.add(a.area);
+      if (a.territory) sets.territory.add(a.territory);
+      if (a.status) sets.status.add(STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status);
+      if (a.csm) sets.csm.add(a.csm);
+      sets.tier.add(a.tier);
     });
-    opts.geo = Array.from(geos).sort();
-    opts.area = Array.from(areas).sort();
-    opts.territory = Array.from(territories).sort();
-    opts.status = Array.from(statuses).sort();
-    opts.csm = Array.from(csms).sort();
-    opts.tier = Array.from(tiers).sort();
+    Object.keys(sets).forEach(k => { opts[k] = Array.from(sets[k]).sort(); });
     return opts;
   }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts]);
 
   const handleSort = (field: RubySortField) => {
-    if (sortField === field) {
-      setSortDir(d => d === "asc" ? "desc" : "asc");
-    } else {
-      setSortField(field);
-      setSortDir("desc");
-    }
+    if (sortField === field) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortField(field); setSortDir("desc"); }
   };
 
   const handleFilterChange = (key: string, values: string[]) => {
     setActiveFilters(prev => {
       const next = { ...prev };
-      if (values.length === 0) {
-        delete next[key];
-      } else {
-        next[key] = values;
-      }
+      if (values.length === 0) delete next[key];
+      else next[key] = values;
       return next;
     });
   };
@@ -491,49 +573,6 @@ export default function RubyAccounts() {
   };
 
   const activeFilterCount = Object.values(activeFilters).reduce((sum, v) => sum + v.length, 0);
-
-  const displayAccounts = useMemo(() => {
-    let accounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : topazAccounts;
-
-    if (activeFilters.geo?.length) {
-      accounts = accounts.filter(a => activeFilters.geo.includes(a.geo));
-    }
-    if (activeFilters.area?.length) {
-      accounts = accounts.filter(a => activeFilters.area.includes(a.area));
-    }
-    if (activeFilters.territory?.length) {
-      accounts = accounts.filter(a => activeFilters.territory.includes(a.territory));
-    }
-    if (activeFilters.status?.length) {
-      accounts = accounts.filter(a => {
-        const statusLabel = STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status;
-        return activeFilters.status.includes(statusLabel);
-      });
-    }
-    if (activeFilters.csm?.length) {
-      accounts = accounts.filter(a => activeFilters.csm.includes(a.csm));
-    }
-    if (activeFilters.tier?.length) {
-      accounts = accounts.filter(a => activeFilters.tier.includes(a.tier));
-    }
-
-    return [...accounts].sort((a, b) => {
-      let aVal: any, bVal: any;
-      if (sortField === "status") {
-        aVal = (STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status).toLowerCase();
-        bVal = (STATUS_OPTIONS.find(s => s.value === b.status)?.label || b.status).toLowerCase();
-      } else if (sortField === "ultimateParentName" || sortField === "territory" || sortField === "csm") {
-        aVal = (a[sortField] || "").toLowerCase();
-        bVal = (b[sortField] || "").toLowerCase();
-      } else {
-        aVal = a[sortField] ?? 0;
-        bVal = b[sortField] ?? 0;
-      }
-      if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
-      if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
-      return 0;
-    });
-  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts, activeFilters, sortField, sortDir]);
 
   const applyFiltersToList = useCallback((accounts: AccountEntry[]) => {
     let filtered = accounts;
@@ -554,25 +593,43 @@ export default function RubyAccounts() {
   const filteredTopaz = useMemo(() => applyFiltersToList(topazAccounts), [topazAccounts, applyFiltersToList]);
   const filteredLargeDeals = useMemo(() => applyFiltersToList(largeDealsAccounts), [largeDealsAccounts, applyFiltersToList]);
 
-  const totalRubyArr = filteredRuby.reduce((s, a) => s + a.totalArr, 0);
-  const totalRubyIarr = filteredRuby.reduce((s, a) => s + a.pipelineSum, 0);
-  const totalEmeraldArr = filteredEmerald.reduce((s, a) => s + a.totalArr, 0);
-  const totalEmeraldIarr = filteredEmerald.reduce((s, a) => s + a.pipelineSum, 0);
-  const totalTopazArr = filteredTopaz.reduce((s, a) => s + a.totalArr, 0);
-  const totalTopazIarr = filteredTopaz.reduce((s, a) => s + a.pipelineSum, 0);
-  const totalLargeDealsArr = filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0);
-  const totalLargeDealsIarr = filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0);
+  const displayAccounts = useMemo(() => {
+    let accounts = activeTab === "ruby" ? filteredRuby : activeTab === "emerald" ? filteredEmerald : activeTab === "large_deals" ? filteredLargeDeals : filteredTopaz;
+    return [...accounts].sort((a, b) => {
+      let aVal: any, bVal: any;
+      if (sortField === "status") {
+        aVal = (STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status).toLowerCase();
+        bVal = (STATUS_OPTIONS.find(s => s.value === b.status)?.label || b.status).toLowerCase();
+      } else if (sortField === "ultimateParentName" || sortField === "territory" || sortField === "csm") {
+        aVal = (a[sortField] || "").toLowerCase();
+        bVal = (b[sortField] || "").toLowerCase();
+      } else {
+        aVal = a[sortField] ?? 0;
+        bVal = b[sortField] ?? 0;
+      }
+      if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
+      if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [activeTab, filteredRuby, filteredEmerald, filteredTopaz, filteredLargeDeals, sortField, sortDir]);
+
+  const totalArr = displayAccounts.reduce((s, a) => s + a.totalArr, 0);
+  const totalIarr = displayAccounts.reduce((s, a) => s + a.pipelineSum, 0);
 
   const getStatusBadge = (status: string) => {
     const opt = STATUS_OPTIONS.find(s => s.value === status) || STATUS_OPTIONS[0];
     const Icon = opt.icon;
-    return (
-      <Badge variant="outline" className={`${opt.color} gap-1`}>
-        <Icon className="h-3 w-3" />
-        {opt.label}
-      </Badge>
-    );
+    return <Badge variant="outline" className={`${opt.color} gap-1`}><Icon className="h-3 w-3" />{opt.label}</Badge>;
   };
+
+  const tabConfig = [
+    { key: "ruby" as const, label: "Ruby", desc: "Negative pipeline", icon: Gem, ringColor: "ring-rose-500", hoverColor: "hover:border-rose-300", iconBg: "bg-rose-100", iconColor: "text-rose-600", labelColor: "text-rose-700", count: filteredRuby.length, arr: filteredRuby.reduce((s, a) => s + a.totalArr, 0), iarr: filteredRuby.reduce((s, a) => s + a.pipelineSum, 0) },
+    { key: "emerald" as const, label: "Emerald", desc: "Positive pipeline", icon: Diamond, ringColor: "ring-emerald-500", hoverColor: "hover:border-emerald-300", iconBg: "bg-emerald-100", iconColor: "text-emerald-600", labelColor: "text-emerald-700", count: filteredEmerald.length, arr: filteredEmerald.reduce((s, a) => s + a.totalArr, 0), iarr: filteredEmerald.reduce((s, a) => s + a.pipelineSum, 0) },
+    { key: "topaz" as const, label: "Topaz", desc: "Stagnant (<3%)", icon: CircleDot, ringColor: "ring-amber-500", hoverColor: "hover:border-amber-300", iconBg: "bg-amber-100", iconColor: "text-amber-600", labelColor: "text-amber-700", count: filteredTopaz.length, arr: filteredTopaz.reduce((s, a) => s + a.totalArr, 0), iarr: filteredTopaz.reduce((s, a) => s + a.pipelineSum, 0) },
+    { key: "large_deals" as const, label: "Large Deals", desc: `Forecast ≥ ${formatCurrency(dealThreshold)}`, icon: TrendingUp, ringColor: "ring-indigo-500", hoverColor: "hover:border-indigo-300", iconBg: "bg-indigo-100", iconColor: "text-indigo-600", labelColor: "text-indigo-700", count: filteredLargeDeals.length, arr: filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0), iarr: filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0) },
+  ];
+
+  const rawTotal = activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : activeTab === "large_deals" ? largeDealsAccounts.length : topazAccounts.length;
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -580,36 +637,20 @@ export default function RubyAccounts() {
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2" data-testid="text-ruby-title">
             <Gem className="h-8 w-8 text-rose-500" />
-            Ruby, Emerald & Topaz Accounts
+            Account Management
           </h1>
           <p className="text-muted-foreground">
-            Ruby: negative pipeline &middot; Emerald: positive pipeline &middot; Topaz: stagnant pipeline (&lt;3% of $ARR)
+            Ruby: negative pipeline &middot; Emerald: positive pipeline &middot; Topaz: stagnant (&lt;3% of $ARR)
           </p>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1 border rounded-md p-0.5 bg-background">
-            <Button
-              variant={groupBy === "parent" ? "default" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5"
-              onClick={() => setGroupBy("parent")}
-              data-testid="btn-ruby-group-parent"
-            >
-              Parent Account
-            </Button>
-            <Button
-              variant={groupBy === "account" ? "default" : "ghost"}
-              size="sm"
-              className="h-7 text-xs px-2.5"
-              onClick={() => setGroupBy("account")}
-              data-testid="btn-ruby-group-account"
-            >
-              Account
-            </Button>
+            <Button variant={groupBy === "parent" ? "default" : "ghost"} size="sm" className="h-7 text-xs px-2.5" onClick={() => setGroupBy("parent")} data-testid="btn-ruby-group-parent">Parent Account</Button>
+            <Button variant={groupBy === "account" ? "default" : "ghost"} size="sm" className="h-7 text-xs px-2.5" onClick={() => setGroupBy("account")} data-testid="btn-ruby-group-account">Account</Button>
           </div>
           <div className="h-5 w-px bg-border" />
           <Calendar className="h-4 w-4 text-muted-foreground" />
-          <Select value={activeQuarter} onValueChange={setSelectedQuarter} data-testid="select-ruby-quarter">
+          <Select value={activeQuarter} onValueChange={setSelectedQuarter}>
             <SelectTrigger className="w-[220px] h-9" data-testid="select-ruby-quarter-trigger">
               <SelectValue placeholder="Select quarter" />
             </SelectTrigger>
@@ -629,118 +670,33 @@ export default function RubyAccounts() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card
-          className={`cursor-pointer transition-all hover:shadow-md ${activeTab === "ruby" ? "ring-2 ring-rose-500 shadow-md" : "hover:border-rose-300"}`}
-          onClick={() => setActiveTab("ruby")}
-          data-testid="button-tab-ruby"
-        >
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="p-2 rounded-lg bg-rose-100">
-                <Gem className="h-5 w-5 text-rose-600" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-rose-700">Ruby</p>
-                <p className="text-xs text-muted-foreground">Negative pipeline</p>
-              </div>
-              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-ruby-count">{filteredRuby.length}</Badge>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-muted/50 rounded-md px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
-                <p className="text-sm font-bold tabular-nums" data-testid="text-ruby-arr">{formatCurrency(totalRubyArr)}</p>
-              </div>
-              <div className="bg-muted/50 rounded-md px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
-                <p className="text-sm font-bold tabular-nums" data-testid="text-ruby-iarr">{formatCurrency(totalRubyIarr)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card
-          className={`cursor-pointer transition-all hover:shadow-md ${activeTab === "emerald" ? "ring-2 ring-emerald-500 shadow-md" : "hover:border-emerald-300"}`}
-          onClick={() => setActiveTab("emerald")}
-          data-testid="button-tab-emerald"
-        >
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="p-2 rounded-lg bg-emerald-100">
-                <Diamond className="h-5 w-5 text-emerald-600" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-emerald-700">Emerald</p>
-                <p className="text-xs text-muted-foreground">Positive pipeline</p>
-              </div>
-              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-emerald-count">{filteredEmerald.length}</Badge>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-muted/50 rounded-md px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
-                <p className="text-sm font-bold tabular-nums" data-testid="text-emerald-arr">{formatCurrency(totalEmeraldArr)}</p>
-              </div>
-              <div className="bg-muted/50 rounded-md px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
-                <p className="text-sm font-bold tabular-nums" data-testid="text-emerald-iarr">{formatCurrency(totalEmeraldIarr)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card
-          className={`cursor-pointer transition-all hover:shadow-md ${activeTab === "topaz" ? "ring-2 ring-amber-500 shadow-md" : "hover:border-amber-300"}`}
-          onClick={() => setActiveTab("topaz")}
-          data-testid="button-tab-topaz"
-        >
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="p-2 rounded-lg bg-amber-100">
-                <CircleDot className="h-5 w-5 text-amber-600" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-amber-700">Topaz</p>
-                <p className="text-xs text-muted-foreground">Stagnant (&lt;3%)</p>
-              </div>
-              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-topaz-count">{filteredTopaz.length}</Badge>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-muted/50 rounded-md px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
-                <p className="text-sm font-bold tabular-nums" data-testid="text-topaz-arr">{formatCurrency(totalTopazArr)}</p>
-              </div>
-              <div className="bg-muted/50 rounded-md px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
-                <p className="text-sm font-bold tabular-nums" data-testid="text-topaz-iarr">{formatCurrency(totalTopazIarr)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card
-          className={`cursor-pointer transition-all hover:shadow-md ${activeTab === "large_deals" ? "ring-2 ring-indigo-500 shadow-md" : "hover:border-indigo-300"}`}
-          onClick={() => setActiveTab("large_deals")}
-          data-testid="button-tab-large-deals"
-        >
-          <CardContent className="pt-5 pb-4">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="p-2 rounded-lg bg-indigo-100">
-                <TrendingUp className="h-5 w-5 text-indigo-600" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-indigo-700">Large Deals</p>
-                <p className="text-xs text-muted-foreground">Forecast &ge; {formatCurrency(dealThreshold)}</p>
-              </div>
-              <Badge variant="secondary" className="ml-auto text-sm font-bold" data-testid="text-large-deals-count">{filteredLargeDeals.length}</Badge>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="bg-muted/50 rounded-md px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
-                <p className="text-sm font-bold tabular-nums" data-testid="text-large-deals-arr">{formatCurrency(totalLargeDealsArr)}</p>
-              </div>
-              <div className="bg-muted/50 rounded-md px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
-                <p className="text-sm font-bold tabular-nums" data-testid="text-large-deals-iarr">{formatCurrency(totalLargeDealsIarr)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        {tabConfig.map(tab => {
+          const Icon = tab.icon;
+          return (
+            <Card key={tab.key} className={`cursor-pointer transition-all hover:shadow-md ${activeTab === tab.key ? `ring-2 ${tab.ringColor} shadow-md` : tab.hoverColor}`} onClick={() => setActiveTab(tab.key)} data-testid={`button-tab-${tab.key}`}>
+              <CardContent className="pt-5 pb-4">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className={`p-2 rounded-lg ${tab.iconBg}`}><Icon className={`h-5 w-5 ${tab.iconColor}`} /></div>
+                  <div>
+                    <p className={`text-sm font-semibold ${tab.labelColor}`}>{tab.label}</p>
+                    <p className="text-xs text-muted-foreground">{tab.desc}</p>
+                  </div>
+                  <Badge variant="secondary" className="ml-auto text-sm font-bold">{tab.count}</Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="bg-muted/50 rounded-md px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
+                    <p className="text-sm font-bold tabular-nums">{formatCurrency(tab.arr)}</p>
+                  </div>
+                  <div className="bg-muted/50 rounded-md px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
+                    <p className="text-sm font-bold tabular-nums">{formatCurrency(tab.iarr)}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
 
       <Card>
@@ -748,18 +704,11 @@ export default function RubyAccounts() {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle>{activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : activeTab === "large_deals" ? "Large Deals" : "Topaz"} Account Action Plans</CardTitle>
-              <CardDescription>Click any row to edit the CSM, action plan, or status inline</CardDescription>
+              <CardDescription>Click a row to edit action plans. Expand rows to assign functional owners (CS, TAM, Product, etc.)</CardDescription>
             </div>
             {activeFilterCount > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-7 gap-1 text-xs text-muted-foreground"
-                onClick={() => setActiveFilters({})}
-                data-testid="ruby-button-clear-all-filters"
-              >
-                <X className="h-3 w-3" />
-                Clear {activeFilterCount} filter{activeFilterCount > 1 ? "s" : ""}
+              <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-muted-foreground" onClick={() => setActiveFilters({})} data-testid="ruby-button-clear-all-filters">
+                <X className="h-3 w-3" /> Clear {activeFilterCount} filter{activeFilterCount > 1 ? "s" : ""}
               </Button>
             )}
           </div>
@@ -767,46 +716,27 @@ export default function RubyAccounts() {
             {visibleFilters.map(fKey => {
               const col = RUBY_FILTER_COLUMNS.find(c => c.key === fKey);
               if (!col) return null;
-              return (
-                <RubyMultiSelectFilter
-                  key={fKey}
-                  label={col.label}
-                  filterKey={fKey}
-                  options={filterOptionValues[fKey] || []}
-                  selected={activeFilters[fKey] || []}
-                  onChange={handleFilterChange}
-                />
-              );
+              return <RubyMultiSelectFilter key={fKey} label={col.label} filterKey={fKey} options={filterOptionValues[fKey] || []} selected={activeFilters[fKey] || []} onChange={handleFilterChange} />;
             })}
-            <RubyFilterCustomizer
-              visibleFilters={visibleFilters}
-              onToggle={handleToggleVisibleFilter}
-            />
-            {displayAccounts.length !== (activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : activeTab === "large_deals" ? largeDealsAccounts.length : topazAccounts.length) && (
-              <span className="text-xs text-muted-foreground ml-2">
-                Showing {displayAccounts.length} of {activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : activeTab === "large_deals" ? largeDealsAccounts.length : topazAccounts.length}
-              </span>
+            <RubyFilterCustomizer visibleFilters={visibleFilters} onToggle={handleToggleVisibleFilter} />
+            {displayAccounts.length !== rawTotal && (
+              <span className="text-xs text-muted-foreground ml-2">Showing {displayAccounts.length} of {rawTotal}</span>
             )}
           </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
+            <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
           ) : displayAccounts.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Gem className="h-12 w-12 mx-auto mb-4 opacity-30" />
               <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : activeTab === "large_deals" ? "Large Deals" : "Topaz"} Accounts</p>
               <p className="text-sm">
                 {activeFilterCount > 0
-                  ? "No accounts match the current filters. Try adjusting or clearing your filters."
-                  : activeTab === "ruby"
-                  ? `No accounts with $ARR >= ${formatCurrency(threshold)} and negative pipeline found.`
-                  : activeTab === "emerald"
-                  ? `No accounts with $ARR >= ${formatCurrency(threshold)} and positive pipeline found.`
-                  : activeTab === "large_deals"
-                  ? `No accounts with total forecast >= ${formatCurrency(dealThreshold)} found.`
+                  ? "No accounts match the current filters."
+                  : activeTab === "ruby" ? `No accounts with $ARR >= ${formatCurrency(threshold)} and negative pipeline found.`
+                  : activeTab === "emerald" ? `No accounts with $ARR >= ${formatCurrency(threshold)} and positive pipeline found.`
+                  : activeTab === "large_deals" ? `No accounts with total forecast >= ${formatCurrency(dealThreshold)} found.`
                   : `No accounts with $ARR >= ${formatCurrency(topazThreshold)} and pipeline < 3% of $ARR found.`}
               </p>
             </div>
@@ -815,143 +745,88 @@ export default function RubyAccounts() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-[30px]"></TableHead>
                     <RubySortableHeader field="ultimateParentName" label="Account Name" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[180px]" />
                     <RubySortableHeader field="totalArr" label={activeTab === "large_deals" ? "Total Forecast" : "$ARR"} currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
                     <RubySortableHeader field="pipelineSum" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
-                    <RubySortableHeader field="territory" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[140px]" />
-                    <RubySortableHeader field="csm" label="CSM" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[140px]" />
-                    <TableHead>Action Plan</TableHead>
-                    <RubySortableHeader field="status" label="Status" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[140px]" />
+                    <RubySortableHeader field="territory" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px]" />
+                    <RubySortableHeader field="csm" label="CSM" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[100px]" />
+                    <RubySortableHeader field="status" label="Status" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px]" />
                     <TableHead className="w-[80px]"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {displayAccounts.map((account) => {
                     const isEditing = editingRow === account.ultimateParentIdLong;
+                    const isExpanded = expandedAccounts.has(account.ultimateParentIdLong);
                     const vals = editValues[account.ultimateParentIdLong];
                     const isSaving = savingRow === account.ultimateParentIdLong;
+                    const acctAssignments = assignmentsByAccount[account.ultimateParentIdLong] || [];
+                    const hasAssignments = acctAssignments.some(a => a.action && a.action !== "");
 
                     return (
-                      <TableRow
-                        key={account.ultimateParentIdLong}
-                        data-testid={`row-${activeTab}-${account.ultimateParentIdLong}`}
-                        className={`${isEditing ? "bg-muted/40" : "cursor-pointer hover:bg-muted/20"}`}
-                        onClick={() => !isEditing && handleEdit(account)}
-                      >
-                        <TableCell className="font-medium">
-                          <CopyableAccountName
-                            name={account.ultimateParentName}
-                            accountId={account.ultimateParentIdLong}
-                          />
-                        </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums" data-testid={`text-arr-${account.ultimateParentIdLong}`}>
-                          {formatCurrency(account.totalArr)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums text-muted-foreground" data-testid={`text-pipeline-${account.ultimateParentIdLong}`}>
-                          {formatCurrency(account.pipelineSum)}
-                        </TableCell>
-                        <TableCell className="text-sm" data-testid={`text-territory-${account.ultimateParentIdLong}`}>
-                          {account.territory}
-                        </TableCell>
-                        <TableCell>
-                          {isEditing ? (
-                            <Input
-                              data-testid={`input-csm-${account.ultimateParentIdLong}`}
-                              value={vals?.csm ?? ""}
-                              onChange={(e) =>
-                                setEditValues(prev => ({
-                                  ...prev,
-                                  [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], csm: e.target.value },
-                                }))
-                              }
-                              className="h-8 text-sm"
-                              onClick={(e) => e.stopPropagation()}
-                            />
-                          ) : (
-                            <span className="text-sm" data-testid={`text-csm-${account.ultimateParentIdLong}`}>{account.csm || "—"}</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {isEditing ? (
-                            <Textarea
-                              data-testid={`input-action-plan-${account.ultimateParentIdLong}`}
-                              value={vals?.actionPlan ?? ""}
-                              onChange={(e) =>
-                                setEditValues(prev => ({
-                                  ...prev,
-                                  [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], actionPlan: e.target.value },
-                                }))
-                              }
-                              className="min-h-[60px] text-sm resize-none"
-                              rows={2}
-                              placeholder="Enter action plan..."
-                              onClick={(e) => e.stopPropagation()}
-                            />
-                          ) : (
-                            <span className="text-sm text-muted-foreground line-clamp-2" data-testid={`text-action-plan-${account.ultimateParentIdLong}`}>
-                              {account.actionPlan || "No action plan yet — click to add"}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {isEditing ? (
-                            <Select
-                              value={vals?.status ?? "not_started"}
-                              onValueChange={(val) =>
-                                setEditValues(prev => ({
-                                  ...prev,
-                                  [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], status: val },
-                                }))
-                              }
-                            >
-                              <SelectTrigger
-                                className="h-8 text-xs"
-                                data-testid={`select-status-${account.ultimateParentIdLong}`}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {STATUS_OPTIONS.map(opt => (
-                                  <SelectItem key={opt.value} value={opt.value}>
-                                    <span className="flex items-center gap-1.5">
-                                      <opt.icon className="h-3 w-3" />
-                                      {opt.label}
-                                    </span>
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          ) : (
-                            <span data-testid={`text-status-${account.ultimateParentIdLong}`}>{getStatusBadge(account.status)}</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {isEditing && (
-                            <div className="flex gap-1">
-                              <Button
-                                size="sm"
-                                variant="default"
-                                className="h-7 px-2"
-                                data-testid={`button-save-${account.ultimateParentIdLong}`}
-                                disabled={isSaving}
-                                onClick={(e) => { e.stopPropagation(); handleSave(account); }}
-                              >
-                                {isSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 px-2 text-xs"
-                                data-testid={`button-cancel-${account.ultimateParentIdLong}`}
-                                onClick={(e) => { e.stopPropagation(); handleCancel(); }}
-                              >
-                                Cancel
-                              </Button>
+                      <>
+                        <TableRow
+                          key={account.ultimateParentIdLong}
+                          data-testid={`row-${activeTab}-${account.ultimateParentIdLong}`}
+                          className={`${isEditing ? "bg-muted/40" : "cursor-pointer hover:bg-muted/20"}`}
+                        >
+                          <TableCell className="pr-0">
+                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0" onClick={(e) => { e.stopPropagation(); toggleExpand(account.ultimateParentIdLong); }} data-testid={`btn-expand-${account.ultimateParentIdLong}`}>
+                              {isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                            </Button>
+                          </TableCell>
+                          <TableCell className="font-medium" onClick={() => !isEditing && handleEdit(account)}>
+                            <div className="flex items-center gap-1.5">
+                              <CopyableAccountName name={account.ultimateParentName} accountId={account.ultimateParentIdLong} />
+                              {hasAssignments && (
+                                <Badge variant="secondary" className="text-[9px] h-4 px-1 gap-0.5"><Users className="h-2.5 w-2.5" />{acctAssignments.filter(a => a.action).length}</Badge>
+                              )}
                             </div>
-                          )}
-                        </TableCell>
-                      </TableRow>
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums" onClick={() => !isEditing && handleEdit(account)}>{formatCurrency(account.totalArr)}</TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground" onClick={() => !isEditing && handleEdit(account)}>{formatCurrency(account.pipelineSum)}</TableCell>
+                          <TableCell className="text-sm" onClick={() => !isEditing && handleEdit(account)}>{account.territory}</TableCell>
+                          <TableCell onClick={() => !isEditing && handleEdit(account)}>
+                            {isEditing ? (
+                              <Input value={vals?.csm ?? ""} onChange={e => setEditValues(prev => ({ ...prev, [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], csm: e.target.value } }))} className="h-8 text-sm" onClick={e => e.stopPropagation()} />
+                            ) : (
+                              <span className="text-sm">{account.csm || "—"}</span>
+                            )}
+                          </TableCell>
+                          <TableCell onClick={() => !isEditing && handleEdit(account)}>
+                            {isEditing ? (
+                              <Select value={vals?.status ?? "not_started"} onValueChange={val => setEditValues(prev => ({ ...prev, [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], status: val } }))}>
+                                <SelectTrigger className="h-8 text-xs" onClick={e => e.stopPropagation()}><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                  {STATUS_OPTIONS.map(opt => <SelectItem key={opt.value} value={opt.value}><span className="flex items-center gap-1.5"><opt.icon className="h-3 w-3" />{opt.label}</span></SelectItem>)}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              getStatusBadge(account.status)
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {isEditing && (
+                              <div className="flex gap-1">
+                                <Button size="sm" variant="default" className="h-7 px-2" disabled={isSaving} onClick={e => { e.stopPropagation(); handleSave(account); }}>
+                                  {isSaving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                                </Button>
+                                <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={e => { e.stopPropagation(); setEditingRow(null); }}>Cancel</Button>
+                              </div>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                        {isExpanded && (
+                          <FunctionalAssignmentRow
+                            key={`fn-${account.ultimateParentIdLong}`}
+                            account={account}
+                            assignments={acctAssignments}
+                            onSave={(fn, action, personName, personEmail, notes) => handleSaveAssignment(account, fn, action, personName, personEmail, notes)}
+                            isSaving={assignmentMutation.isPending}
+                          />
+                        )}
+                      </>
                     );
                   })}
                 </TableBody>

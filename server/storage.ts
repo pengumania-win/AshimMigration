@@ -20,10 +20,11 @@ import {
   type RubyActionPlan, type InsertRubyActionPlan,
   type ForecastBuilderAdjustment, type InsertForecastBuilderAdjustment,
   type ForecastBuilderSettings, type InsertForecastBuilderSettings,
+  type AccountFunctionalAssignment, type InsertAccountFunctionalAssignment,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
-  forecastBuilderAdjustments, forecastBuilderSettings,
+  forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -90,6 +91,11 @@ export interface IStorage {
   upsertBuilderAdjustment(adj: InsertForecastBuilderAdjustment): Promise<ForecastBuilderAdjustment>;
   getBuilderSettings(tenantId: number, quarter: string): Promise<ForecastBuilderSettings | undefined>;
   upsertBuilderSettings(settings: InsertForecastBuilderSettings): Promise<ForecastBuilderSettings>;
+  getAccountFunctionalAssignments(tenantId: number, quarter?: string): Promise<AccountFunctionalAssignment[]>;
+  getAccountFunctionalAssignmentsByAccount(tenantId: number, accountKey: string): Promise<AccountFunctionalAssignment[]>;
+  getAccountFunctionalAssignmentsByPerson(tenantId: number, personEmail: string): Promise<AccountFunctionalAssignment[]>;
+  upsertAccountFunctionalAssignment(assignment: InsertAccountFunctionalAssignment): Promise<AccountFunctionalAssignment>;
+  deleteAccountFunctionalAssignment(id: number, tenantId: number): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -477,6 +483,61 @@ export class DatabaseStorage implements IStorage {
     }
     const [created] = await db.insert(forecastBuilderSettings).values(settings).returning();
     return created;
+  }
+  async getAccountFunctionalAssignments(tenantId: number, quarter?: string): Promise<AccountFunctionalAssignment[]> {
+    if (quarter) {
+      return db.select().from(accountFunctionalAssignments)
+        .where(and(
+          eq(accountFunctionalAssignments.tenantId, tenantId),
+          eq(accountFunctionalAssignments.quarter, quarter),
+        ));
+    }
+    return db.select().from(accountFunctionalAssignments)
+      .where(eq(accountFunctionalAssignments.tenantId, tenantId));
+  }
+
+  async getAccountFunctionalAssignmentsByAccount(tenantId: number, accountKey: string): Promise<AccountFunctionalAssignment[]> {
+    return db.select().from(accountFunctionalAssignments)
+      .where(and(
+        eq(accountFunctionalAssignments.tenantId, tenantId),
+        eq(accountFunctionalAssignments.accountKey, accountKey),
+      ));
+  }
+
+  async getAccountFunctionalAssignmentsByPerson(tenantId: number, personEmail: string): Promise<AccountFunctionalAssignment[]> {
+    return db.select().from(accountFunctionalAssignments)
+      .where(and(
+        eq(accountFunctionalAssignments.tenantId, tenantId),
+        eq(accountFunctionalAssignments.assignedPersonEmail, personEmail),
+      ));
+  }
+
+  async upsertAccountFunctionalAssignment(assignment: InsertAccountFunctionalAssignment): Promise<AccountFunctionalAssignment> {
+    const existing = await db.select().from(accountFunctionalAssignments)
+      .where(and(
+        eq(accountFunctionalAssignments.tenantId, assignment.tenantId),
+        eq(accountFunctionalAssignments.accountKey, assignment.accountKey),
+        eq(accountFunctionalAssignments.functionType, assignment.functionType),
+        ...(assignment.quarter ? [eq(accountFunctionalAssignments.quarter, assignment.quarter)] : []),
+      ));
+    if (existing.length > 0) {
+      const [updated] = await db.update(accountFunctionalAssignments)
+        .set({ ...assignment, updatedAt: new Date() })
+        .where(eq(accountFunctionalAssignments.id, existing[0].id))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(accountFunctionalAssignments).values(assignment).returning();
+    return created;
+  }
+
+  async deleteAccountFunctionalAssignment(id: number, tenantId: number): Promise<boolean> {
+    const result = await db.delete(accountFunctionalAssignments)
+      .where(and(
+        eq(accountFunctionalAssignments.id, id),
+        eq(accountFunctionalAssignments.tenantId, tenantId),
+      ));
+    return true;
   }
 }
 

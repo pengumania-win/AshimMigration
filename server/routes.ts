@@ -2717,5 +2717,142 @@ Guidelines:
     }
   });
 
+  // ── Account Functional Assignments ──
+  app.get("/api/account-assignments", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const quarter = req.query.quarter as string | undefined;
+      const assignments = await storage.getAccountFunctionalAssignments(tenantId, quarter);
+      res.json(assignments);
+    } catch (err) {
+      console.error("Account assignments error:", err);
+      res.status(500).json({ message: "Failed to load assignments" });
+    }
+  });
+
+  app.get("/api/account-assignments/account/:accountKey", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const assignments = await storage.getAccountFunctionalAssignmentsByAccount(tenantId, req.params.accountKey);
+      res.json(assignments);
+    } catch (err) {
+      console.error("Account assignments error:", err);
+      res.status(500).json({ message: "Failed to load assignments" });
+    }
+  });
+
+  app.get("/api/account-assignments/my-actions", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const userEmail = (req as any).user.email;
+      const assignments = await storage.getAccountFunctionalAssignmentsByPerson(tenantId, userEmail);
+      res.json(assignments);
+    } catch (err) {
+      console.error("My actions error:", err);
+      res.status(500).json({ message: "Failed to load your actions" });
+    }
+  });
+
+  app.post("/api/account-assignments", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const userId = (req as any).user.id;
+      const { accountKey, accountName, functionType, action, assignedPersonName, assignedPersonEmail, notes, quarter } = req.body;
+      if (!accountKey || !functionType) {
+        return res.status(400).json({ message: "accountKey and functionType are required" });
+      }
+      const assignment = await storage.upsertAccountFunctionalAssignment({
+        tenantId,
+        accountKey,
+        accountName: accountName || "",
+        functionType,
+        action: action || "",
+        assignedPersonName: assignedPersonName || "",
+        assignedPersonEmail: assignedPersonEmail || null,
+        notes: notes || null,
+        quarter: quarter || null,
+        updatedBy: userId,
+      });
+      res.json(assignment);
+    } catch (err) {
+      console.error("Save assignment error:", err);
+      res.status(500).json({ message: "Failed to save assignment" });
+    }
+  });
+
+  app.delete("/api/account-assignments/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      await storage.deleteAccountFunctionalAssignment(parseInt(req.params.id), tenantId);
+      res.json({ success: true });
+    } catch (err) {
+      console.error("Delete assignment error:", err);
+      res.status(500).json({ message: "Failed to delete assignment" });
+    }
+  });
+
+  // ── NLP Theme Summarization ──
+  app.post("/api/account-assignments/summarize", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const { functionType, quarter } = req.body;
+      const assignments = await storage.getAccountFunctionalAssignments(tenantId, quarter);
+      const filtered = functionType
+        ? assignments.filter(a => a.functionType === functionType)
+        : assignments;
+
+      if (filtered.length === 0) {
+        return res.json({ summary: "No assignments found to summarize.", themes: [] });
+      }
+
+      const OpenAI = (await import("openai")).default;
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const accountData = filtered.map(a => ({
+        account: a.accountName,
+        function: a.functionType,
+        action: a.action,
+        person: a.assignedPersonName,
+        notes: a.notes,
+      }));
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-5.1",
+        messages: [
+          {
+            role: "system",
+            content: `You are a revenue operations analyst. Analyze the following account functional assignments and provide:
+1. A brief executive summary (2-3 sentences)
+2. Key themes/patterns you see across accounts
+3. Priority areas that need attention
+4. Any gaps or risks you identify
+
+Return your response as JSON with this structure:
+{
+  "summary": "executive summary string",
+  "themes": [{"name": "theme name", "description": "details", "accountCount": number}],
+  "priorities": [{"area": "area name", "urgency": "high|medium|low", "description": "details"}],
+  "gaps": [{"description": "gap description", "affectedAccounts": ["account names"]}]
+}`,
+          },
+          {
+            role: "user",
+            content: `Analyze these ${filtered.length} account assignments for function "${functionType || 'all functions'}":\n\n${JSON.stringify(accountData, null, 2)}`,
+          },
+        ],
+        response_format: { type: "json_object" },
+      });
+
+      const result = JSON.parse(response.choices[0]?.message?.content || "{}");
+      res.json(result);
+    } catch (err) {
+      console.error("NLP summarization error:", err);
+      res.status(500).json({ message: "Failed to generate summary" });
+    }
+  });
+
   return httpServer;
 }

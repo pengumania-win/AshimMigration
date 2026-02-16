@@ -1,0 +1,313 @@
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Loader2,
+  ClipboardList,
+  UserCheck,
+  Users,
+  Briefcase,
+  Wrench,
+  Megaphone,
+  Crown,
+  Shield,
+  Sparkles,
+  ChevronDown,
+  ChevronRight,
+} from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
+
+interface AssignmentEntry {
+  id: number;
+  accountKey: string;
+  accountName: string;
+  functionType: string;
+  action: string;
+  assignedPersonName: string;
+  assignedPersonEmail: string | null;
+  notes: string | null;
+  quarter: string | null;
+}
+
+interface NlpResult {
+  summary: string;
+  themes: { name: string; description: string; accountCount: number }[];
+  priorities: { area: string; urgency: string; description: string }[];
+  gaps: { description: string; affectedAccounts: string[] }[];
+}
+
+const FUNCTION_TYPES = [
+  { key: "cs", label: "CS", icon: UserCheck, color: "text-blue-600", bg: "bg-blue-50" },
+  { key: "tam", label: "TAM", icon: Users, color: "text-purple-600", bg: "bg-purple-50" },
+  { key: "product", label: "Product", icon: Briefcase, color: "text-green-600", bg: "bg-green-50" },
+  { key: "services", label: "Services", icon: Wrench, color: "text-orange-600", bg: "bg-orange-50" },
+  { key: "marketing", label: "Marketing", icon: Megaphone, color: "text-pink-600", bg: "bg-pink-50" },
+  { key: "exec1", label: "Exec 1", icon: Crown, color: "text-indigo-600", bg: "bg-indigo-50" },
+  { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50" },
+];
+
+export default function MyActions() {
+  const [filterFunction, setFilterFunction] = useState<string>("all");
+  const [nlpResult, setNlpResult] = useState<NlpResult | null>(null);
+  const [nlpLoading, setNlpLoading] = useState(false);
+  const [expandedThemes, setExpandedThemes] = useState(false);
+
+  const { data: assignments, isLoading } = useQuery<AssignmentEntry[]>({
+    queryKey: ["/api/account-assignments/my-actions"],
+  });
+
+  const filtered = useMemo(() => {
+    if (!assignments) return [];
+    if (filterFunction === "all") return assignments.filter(a => a.action && a.action !== "");
+    return assignments.filter(a => a.functionType === filterFunction && a.action && a.action !== "");
+  }, [assignments, filterFunction]);
+
+  const functionCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    (assignments || []).filter(a => a.action && a.action !== "").forEach(a => {
+      counts[a.functionType] = (counts[a.functionType] || 0) + 1;
+    });
+    return counts;
+  }, [assignments]);
+
+  const totalActions = Object.values(functionCounts).reduce((s, c) => s + c, 0);
+
+  const runNlpSummary = async () => {
+    setNlpLoading(true);
+    try {
+      const res = await apiRequest("POST", "/api/account-assignments/summarize", {
+        functionType: filterFunction === "all" ? null : filterFunction,
+      });
+      const data = await res.json();
+      setNlpResult(data);
+      setExpandedThemes(true);
+    } catch (err) {
+      console.error("NLP error:", err);
+    } finally {
+      setNlpLoading(false);
+    }
+  };
+
+  const getFnConfig = (key: string) => FUNCTION_TYPES.find(f => f.key === key) || FUNCTION_TYPES[0];
+
+  return (
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2" data-testid="text-my-actions-title">
+            <ClipboardList className="h-7 w-7 text-primary" />
+            My Actions
+          </h1>
+          <p className="text-muted-foreground text-sm mt-0.5">
+            Accounts where you are assigned as a functional owner
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Select value={filterFunction} onValueChange={setFilterFunction}>
+            <SelectTrigger className="w-[200px] h-9" data-testid="select-function-filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Functions ({totalActions})</SelectItem>
+              {FUNCTION_TYPES.map(fn => (
+                <SelectItem key={fn.key} value={fn.key}>
+                  <span className="flex items-center gap-2">
+                    <fn.icon className={`h-3.5 w-3.5 ${fn.color}`} />
+                    {fn.label}
+                    {functionCounts[fn.key] ? ` (${functionCounts[fn.key]})` : ""}
+                  </span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={runNlpSummary}
+            disabled={nlpLoading || filtered.length === 0}
+            data-testid="btn-nlp-summarize"
+          >
+            {nlpLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+            AI Summary
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+        {FUNCTION_TYPES.map(fn => {
+          const count = functionCounts[fn.key] || 0;
+          const Icon = fn.icon;
+          const isActive = filterFunction === fn.key;
+          return (
+            <Card
+              key={fn.key}
+              className={`cursor-pointer transition-all hover:shadow-sm ${isActive ? "ring-2 ring-primary shadow-sm" : "hover:border-primary/30"}`}
+              onClick={() => setFilterFunction(isActive ? "all" : fn.key)}
+              data-testid={`card-fn-${fn.key}`}
+            >
+              <CardContent className="pt-3 pb-3 px-3">
+                <div className="flex items-center gap-2">
+                  <div className={`p-1.5 rounded-md ${fn.bg}`}>
+                    <Icon className={`h-3.5 w-3.5 ${fn.color}`} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold">{fn.label}</p>
+                    <p className="text-lg font-bold tabular-nums">{count}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {nlpResult && (
+        <Card className="border-primary/20 bg-primary/[0.02]" data-testid="card-nlp-result">
+          <CardHeader className="pb-3 cursor-pointer" onClick={() => setExpandedThemes(!expandedThemes)}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                <CardTitle className="text-base">AI Analysis</CardTitle>
+              </div>
+              {expandedThemes ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </div>
+            <CardDescription className="text-sm">{nlpResult.summary}</CardDescription>
+          </CardHeader>
+          {expandedThemes && (
+            <CardContent className="pt-0 space-y-4">
+              {nlpResult.themes?.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold mb-2">Key Themes</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {nlpResult.themes.map((t, i) => (
+                      <div key={i} className="border rounded-md p-2.5 bg-background">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-sm font-medium">{t.name}</span>
+                          <Badge variant="secondary" className="text-[10px]">{t.accountCount} accounts</Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">{t.description}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {nlpResult.priorities?.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold mb-2">Priorities</h4>
+                  <div className="space-y-1.5">
+                    {nlpResult.priorities.map((p, i) => (
+                      <div key={i} className="flex items-start gap-2 text-sm">
+                        <Badge variant={p.urgency === "high" ? "destructive" : p.urgency === "medium" ? "default" : "secondary"} className="text-[10px] mt-0.5">
+                          {p.urgency}
+                        </Badge>
+                        <div>
+                          <span className="font-medium">{p.area}</span>
+                          <span className="text-muted-foreground ml-1">— {p.description}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {nlpResult.gaps?.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold mb-2">Gaps Identified</h4>
+                  <div className="space-y-1.5">
+                    {nlpResult.gaps.map((g, i) => (
+                      <div key={i} className="text-sm border-l-2 border-amber-400 pl-2">
+                        <p>{g.description}</p>
+                        {g.affectedAccounts?.length > 0 && (
+                          <p className="text-xs text-muted-foreground mt-0.5">Affects: {g.affectedAccounts.join(", ")}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          )}
+        </Card>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Your Assigned Actions</CardTitle>
+          <CardDescription>
+            {filtered.length === 0
+              ? "No actions assigned to you yet."
+              : `${filtered.length} action${filtered.length > 1 ? "s" : ""} across ${new Set(filtered.map(a => a.accountKey)).size} account${new Set(filtered.map(a => a.accountKey)).size > 1 ? "s" : ""}`}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <ClipboardList className="h-12 w-12 mx-auto mb-4 opacity-30" />
+              <p className="text-lg font-medium">No Actions Yet</p>
+              <p className="text-sm">You haven't been assigned to any accounts. Ask your team lead to add you via the Account Management page.</p>
+            </div>
+          ) : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[200px]">Account</TableHead>
+                    <TableHead className="w-[100px]">Function</TableHead>
+                    <TableHead className="w-[140px]">Action</TableHead>
+                    <TableHead>Notes</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((entry) => {
+                    const fnConfig = getFnConfig(entry.functionType);
+                    const Icon = fnConfig.icon;
+                    return (
+                      <TableRow key={entry.id} data-testid={`row-action-${entry.id}`}>
+                        <TableCell className="font-medium">{entry.accountName}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            <div className={`p-1 rounded ${fnConfig.bg}`}>
+                              <Icon className={`h-3 w-3 ${fnConfig.color}`} />
+                            </div>
+                            <span className="text-xs font-medium">{fnConfig.label}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">{entry.action}</Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {entry.notes || "—"}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

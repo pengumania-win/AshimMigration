@@ -230,7 +230,24 @@ export const forecastBuilderSettings = pgTable("forecast_builder_settings", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const accountFunctionalAssignments = pgTable("account_functional_assignments", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  accountKey: text("account_key").notNull(),
+  accountName: text("account_name").notNull(),
+  functionType: text("function_type").notNull(),
+  action: text("action").notNull().default(""),
+  assignedPersonName: text("assigned_person_name").notNull().default(""),
+  assignedPersonEmail: text("assigned_person_email"),
+  notes: text("notes"),
+  quarter: text("quarter"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+  updatedBy: integer("updated_by"),
+});
+
 // Insert schemas
+export const insertAccountFunctionalAssignmentSchema = createInsertSchema(accountFunctionalAssignments).omit({ id: true });
+
 export const insertUserSchema = createInsertSchema(users, {
   email: z.string().email(),
   password: z.string().min(6),
@@ -289,3 +306,5 @@ export type ForecastBuilderAdjustment = typeof forecastBuilderAdjustments.$infer
 export type InsertForecastBuilderAdjustment = z.infer<typeof insertForecastBuilderAdjustmentSchema>;
 export type ForecastBuilderSettings = typeof forecastBuilderSettings.$inferSelect;
 export type InsertForecastBuilderSettings = z.infer<typeof insertForecastBuilderSettingsSchema>;
+export type AccountFunctionalAssignment = typeof accountFunctionalAssignments.$inferSelect;
+export type InsertAccountFunctionalAssignment = z.infer<typeof insertAccountFunctionalAssignmentSchema>;
