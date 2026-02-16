@@ -46,6 +46,7 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-16: Added `accountArrData` table for separate Account ARR uploads (fields: Sfdc_UltimateParentAccountID, AccountUltimateParentName, AccountSfdcID, AccountName, OpportunityID, Geo, Area, Region, TerritoryName, ARR_CC_4Q26, AE, CSM, TAM, Exec Sponsor)
 - 2026-02-16: Added "Account ARR Data" upload option in Admin Center Data Upload tab
 - 2026-02-16: Updated Account Management (/api/ruby/accounts): ARR now sourced from accountArrData table, pipeline from opportunities table, joined by account/parent ID (union of both datasets)
+- 2026-02-16: Added upload activation feature: `isActive` flag on dataUploads, `snapshotId` linking uploads to snapshots, POST /api/admin/uploads/:id/activate endpoint to restore data from snapshot, Admin UI shows Active badge and "Set as Active" button with confirmation
 
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.

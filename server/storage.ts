@@ -137,6 +137,7 @@ export interface IStorage {
   activateUpload(uploadId: number, tenantId: number): Promise<void>;
   deactivateUploadsByType(tenantId: number, dataType: string): Promise<void>;
   getUploadById(id: number, tenantId: number): Promise<DataUpload | undefined>;
+  createAccountArrSnapshot(tenantId: number, name: string, data: any[]): Promise<OpportunitySnapshot>;
   getAccountArrData(tenantId: number): Promise<AccountArrData[]>;
   bulkInsertAccountArrData(records: InsertAccountArrData[]): Promise<number>;
   deleteAccountArrDataByTenant(tenantId: number): Promise<number>;
@@ -658,7 +659,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getDataUploads(tenantId: number): Promise<DataUpload[]> {
-    return db.select().from(dataUploads).where(eq(dataUploads.tenantId, tenantId));
+    return db.select().from(dataUploads).where(eq(dataUploads.tenantId, tenantId)).orderBy(sql`${dataUploads.createdAt} DESC`);
   }
 
   async createDataUpload(upload: InsertDataUpload): Promise<DataUpload> {
@@ -981,6 +982,16 @@ export class DatabaseStorage implements IStorage {
       and(eq(dataUploads.id, id), eq(dataUploads.tenantId, tenantId))
     );
     return upload;
+  }
+
+  async createAccountArrSnapshot(tenantId: number, name: string, data: any[]): Promise<OpportunitySnapshot> {
+    const [snapshot] = await db.insert(opportunitySnapshots).values({
+      tenantId,
+      snapshotName: name,
+      recordCount: data.length,
+      data,
+    }).returning();
+    return snapshot;
   }
 
   async getAccountArrData(tenantId: number): Promise<AccountArrData[]> {

@@ -66,6 +66,8 @@ import {
   Loader2,
   X,
   Download,
+  Star,
+  RotateCcw,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -1353,7 +1355,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Upload History</CardTitle>
-            <CardDescription>Previous data imports</CardDescription>
+            <CardDescription>Previous data imports. The active upload for each data type is the one currently used by the app.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="rounded-md border">
@@ -1365,11 +1367,12 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
                     <TableHead>File</TableHead>
                     <TableHead>Records</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {uploads.map((upload: any) => (
-                    <TableRow key={upload.id} data-testid={`row-upload-${upload.id}`}>
+                    <TableRow key={upload.id} data-testid={`row-upload-${upload.id}`} className={upload.isActive ? "bg-primary/5" : ""}>
                       <TableCell className="text-sm text-muted-foreground">
                         {new Date(upload.createdAt).toLocaleString()}
                       </TableCell>
@@ -1379,16 +1382,28 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
                       <TableCell className="text-sm">{upload.fileName}</TableCell>
                       <TableCell className="text-sm font-medium">{upload.recordCount}</TableCell>
                       <TableCell>
-                        {upload.status === "completed" ? (
-                          <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200">
-                            <CheckCircle2 className="h-3 w-3 mr-1" /> Completed
-                          </Badge>
-                        ) : upload.status === "partial" ? (
-                          <Badge className="bg-amber-100 text-amber-800 border-amber-200">
-                            <AlertCircle className="h-3 w-3 mr-1" /> Partial
-                          </Badge>
-                        ) : (
-                          <Badge variant="secondary">{upload.status}</Badge>
+                        <div className="flex items-center gap-2">
+                          {upload.status === "completed" ? (
+                            <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200">
+                              <CheckCircle2 className="h-3 w-3 mr-1" /> Completed
+                            </Badge>
+                          ) : upload.status === "partial" ? (
+                            <Badge className="bg-amber-100 text-amber-800 border-amber-200">
+                              <AlertCircle className="h-3 w-3 mr-1" /> Partial
+                            </Badge>
+                          ) : (
+                            <Badge variant="secondary">{upload.status}</Badge>
+                          )}
+                          {upload.isActive && (
+                            <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200">
+                              <Star className="h-3 w-3 mr-1 fill-current" /> Active
+                            </Badge>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {!upload.isActive && upload.status === "completed" && (
+                          <ActivateUploadButton uploadId={upload.id} fileName={upload.fileName} queryClient={queryClient} />
                         )}
                       </TableCell>
                     </TableRow>
@@ -1400,5 +1415,52 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
         </Card>
       )}
     </>
+  );
+}
+
+function ActivateUploadButton({ uploadId, fileName, queryClient }: { uploadId: number; fileName: string; queryClient: any }) {
+  const [confirming, setConfirming] = useState(false);
+  const activateMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/admin/uploads/${uploadId}/activate`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries();
+      setConfirming(false);
+    },
+  });
+
+  if (confirming) {
+    return (
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-muted-foreground">Switch to this?</span>
+        <Button
+          size="sm"
+          variant="default"
+          disabled={activateMutation.isPending}
+          onClick={() => activateMutation.mutate()}
+          data-testid={`button-confirm-activate-${uploadId}`}
+        >
+          {activateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : "Yes"}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setConfirming(false)} data-testid={`button-cancel-activate-${uploadId}`}>
+          No
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={() => setConfirming(true)}
+      data-testid={`button-activate-upload-${uploadId}`}
+      className="text-xs"
+    >
+      <RotateCcw className="h-3 w-3 mr-1" />
+      Set as Active
+    </Button>
   );
 }
