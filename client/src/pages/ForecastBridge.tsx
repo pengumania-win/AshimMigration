@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import {
@@ -51,6 +51,10 @@ import {
   ChevronRight,
   Building2,
   FileText,
+  Globe,
+  MapPin,
+  Calendar,
+  Filter,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
@@ -320,6 +324,10 @@ export default function ForecastBridge() {
   const [snapshotName, setSnapshotName] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"opportunities" | "accounts">("opportunities");
+  const [filterGeo, setFilterGeo] = useState<string>("");
+  const [filterArea, setFilterArea] = useState<string>("");
+  const [filterRegion, setFilterRegion] = useState<string>("");
+  const [filterQuarter, setFilterQuarter] = useState<string>("");
 
   const { data: snapshots, isLoading: snapshotsLoading } = useQuery({
     queryKey: ["/api/forecast/snapshots"],
@@ -329,14 +337,56 @@ export default function ForecastBridge() {
     },
   });
 
-  const { data: bridgeData, isLoading: bridgeLoading, refetch: refetchBridge } = useQuery({
-    queryKey: ["/api/forecast/bridge", fromId, toId, viewMode],
+  useEffect(() => {
+    setFilterGeo("");
+    setFilterArea("");
+    setFilterRegion("");
+    setFilterQuarter("");
+  }, [fromId, toId]);
+
+  const { data: filterOptions } = useQuery({
+    queryKey: ["/api/forecast/bridge/filters", fromId, toId],
     queryFn: async () => {
-      const res = await apiRequest("GET", `/api/forecast/bridge?from=${fromId}&to=${toId}&view=${viewMode}`);
+      const res = await apiRequest("GET", `/api/forecast/bridge/filters?from=${fromId}&to=${toId}`);
       return res.json();
     },
     enabled: !!fromId && !!toId && fromId !== toId,
   });
+
+  const bridgeQueryParams = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set("from", fromId);
+    params.set("to", toId);
+    params.set("view", viewMode);
+    if (filterGeo) params.set("geo", filterGeo);
+    if (filterArea) params.set("area", filterArea);
+    if (filterRegion) params.set("region", filterRegion);
+    if (filterQuarter) params.set("quarter", filterQuarter);
+    return params.toString();
+  }, [fromId, toId, viewMode, filterGeo, filterArea, filterRegion, filterQuarter]);
+
+  const { data: bridgeData, isLoading: bridgeLoading, refetch: refetchBridge } = useQuery({
+    queryKey: ["/api/forecast/bridge", bridgeQueryParams],
+    queryFn: async () => {
+      const res = await apiRequest("GET", `/api/forecast/bridge?${bridgeQueryParams}`);
+      return res.json();
+    },
+    enabled: !!fromId && !!toId && fromId !== toId,
+  });
+
+  const filteredAreas = useMemo(() => {
+    if (!filterOptions?.areas) return [];
+    if (!filterGeo) return filterOptions.areas;
+    return filterOptions.areas.filter((a: any) => a.geo === filterGeo);
+  }, [filterOptions, filterGeo]);
+
+  const filteredRegions = useMemo(() => {
+    if (!filterOptions?.regions) return [];
+    let r = filterOptions.regions;
+    if (filterGeo) r = r.filter((x: any) => x.geo === filterGeo);
+    if (filterArea) r = r.filter((x: any) => x.area === filterArea);
+    return r;
+  }, [filterOptions, filterGeo, filterArea]);
 
   const createSnapshotMutation = useMutation({
     mutationFn: async (name: string) => {
@@ -472,6 +522,83 @@ export default function ForecastBridge() {
           )}
         </CardContent>
       </Card>
+
+      {!!fromId && !!toId && fromId !== toId && filterOptions && (
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Filter className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm font-semibold text-muted-foreground">Filters</span>
+              {(filterGeo || filterArea || filterRegion || filterQuarter) && (
+                <button
+                  className="text-xs text-primary hover:underline ml-auto"
+                  onClick={() => { setFilterGeo(""); setFilterArea(""); setFilterRegion(""); setFilterQuarter(""); }}
+                  data-testid="button-clear-filters"
+                >
+                  Clear All
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1 min-w-[140px]">
+                <Label className="text-xs flex items-center gap-1"><Globe className="h-3 w-3" />Geo</Label>
+                <Select value={filterGeo} onValueChange={(v) => { setFilterGeo(v === "__all__" ? "" : v); setFilterArea(""); setFilterRegion(""); }}>
+                  <SelectTrigger className="h-8 text-xs" data-testid="select-filter-geo"><SelectValue placeholder="All Geos" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">All Geos</SelectItem>
+                    {(filterOptions.geos || []).map((g: string) => (
+                      <SelectItem key={g} value={g}>{g}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {(filteredAreas.length > 0 || filterGeo) && (
+                <div className="space-y-1 min-w-[140px]">
+                  <Label className="text-xs flex items-center gap-1"><MapPin className="h-3 w-3" />Area</Label>
+                  <Select value={filterArea} onValueChange={(v) => { setFilterArea(v === "__all__" ? "" : v); setFilterRegion(""); }}>
+                    <SelectTrigger className="h-8 text-xs" data-testid="select-filter-area"><SelectValue placeholder="All Areas" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">All Areas</SelectItem>
+                      {filteredAreas.map((a: any) => (
+                        <SelectItem key={`${a.geo}-${a.area}`} value={a.area}>{a.area}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {(filteredRegions.length > 0 || filterArea) && (
+                <div className="space-y-1 min-w-[140px]">
+                  <Label className="text-xs flex items-center gap-1"><MapPin className="h-3 w-3" />Region</Label>
+                  <Select value={filterRegion} onValueChange={(v) => setFilterRegion(v === "__all__" ? "" : v)}>
+                    <SelectTrigger className="h-8 text-xs" data-testid="select-filter-region"><SelectValue placeholder="All Regions" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__all__">All Regions</SelectItem>
+                      {filteredRegions.map((r: any) => (
+                        <SelectItem key={`${r.geo}-${r.area}-${r.region}`} value={r.region}>{r.region}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              <div className="space-y-1 min-w-[160px]">
+                <Label className="text-xs flex items-center gap-1"><Calendar className="h-3 w-3" />Quarter</Label>
+                <Select value={filterQuarter} onValueChange={(v) => setFilterQuarter(v === "__all__" ? "" : v)}>
+                  <SelectTrigger className="h-8 text-xs" data-testid="select-filter-quarter"><SelectValue placeholder="All Quarters" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__all__">All Quarters</SelectItem>
+                    {(filterOptions.quarters || []).map((q: string) => (
+                      <SelectItem key={q} value={q}>{q}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {bridgeLoading && (
         <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>

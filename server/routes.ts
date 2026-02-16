@@ -1846,28 +1846,14 @@ export async function registerRoutes(
       }
 
       const tenant = await storage.getTenant(tenantId);
-      const fyStartMonth = MONTH_ABBR_TO_NUM[(tenant?.fiscalYearStart || "jan").toLowerCase()] ?? 0;
-
-      const getQuarterForDate = (dateStr: string | null | undefined): string | null => {
-        if (!dateStr) return null;
-        const d = new Date(dateStr);
-        if (isNaN(d.getTime())) return null;
-        const m = d.getMonth();
-        const y = d.getFullYear();
-        const monthsSinceFYStart = m >= fyStartMonth ? m - fyStartMonth : 12 - fyStartMonth + m;
-        const qNum = Math.floor(monthsSinceFYStart / 3) + 1;
-        const fy = m >= fyStartMonth ? (fyStartMonth === 0 ? y : y + 1) : (fyStartMonth === 0 ? y : y);
-        return `Q${qNum}-FY${fy}`;
-      };
+      const fiscalStart = tenant?.fiscalYearStart || "jan";
+      const quarterRange = filterQuarter ? getFiscalQuarterRange(filterQuarter, fiscalStart) : null;
 
       const filterOpp = (o: any): boolean => {
         if (filterGeo && (o.territoryUltimateGeo || "") !== filterGeo) return false;
         if (filterArea && (o.territoryArea || "") !== filterArea) return false;
         if (filterRegion && (o.territoryRegion || "") !== filterRegion) return false;
-        if (filterQuarter) {
-          const q = getQuarterForDate(o.closeDate);
-          if (q !== filterQuarter) return false;
-        }
+        if (quarterRange && !oppInQuarterRange(o, quarterRange)) return false;
         return true;
       };
 
@@ -2113,6 +2099,16 @@ export async function registerRoutes(
       const tenant = await storage.getTenant(tenantId);
       const fyStart = MONTH_ABBR_TO_NUM[(tenant?.fiscalYearStart || "jan").toLowerCase()] ?? 0;
 
+      const parseDateForQuarter = (raw: any): Date | null => {
+        if (raw == null) return null;
+        const numVal = parseFloat(raw);
+        if (!isNaN(numVal) && numVal > 30000 && numVal < 70000) {
+          return excelSerialToDate(numVal);
+        }
+        const d = new Date(raw);
+        return isNaN(d.getTime()) ? null : d;
+      };
+
       for (const o of allOpps) {
         const geo = o.territoryUltimateGeo || "";
         const area = o.territoryArea || "";
@@ -2129,16 +2125,14 @@ export async function registerRoutes(
             }
           }
         }
-        if (o.closeDate) {
-          const d = new Date(o.closeDate);
-          if (!isNaN(d.getTime())) {
-            const m = d.getMonth();
-            const y = d.getFullYear();
-            const mSince = m >= fyStart ? m - fyStart : 12 - fyStart + m;
-            const qNum = Math.floor(mSince / 3) + 1;
-            const fy = m >= fyStart ? (fyStart === 0 ? y : y + 1) : (fyStart === 0 ? y : y);
-            quarters.add(`Q${qNum}-FY${fy}`);
-          }
+        const d = parseDateForQuarter(o.closeDate);
+        if (d) {
+          const m = d.getMonth();
+          const y = d.getFullYear();
+          const mSince = m >= fyStart ? m - fyStart : 12 - fyStart + m;
+          const qNum = Math.floor(mSince / 3) + 1;
+          const fy = m >= fyStart ? (fyStart === 0 ? y : y + 1) : (fyStart === 0 ? y : y);
+          quarters.add(`Q${qNum}-FY${fy}`);
         }
       }
 
