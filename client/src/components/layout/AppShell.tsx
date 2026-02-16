@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
 import { 
   LayoutDashboard, 
   BarChart3, 
@@ -17,6 +18,7 @@ import {
   ClipboardList,
   Minimize2,
   Maximize2,
+  TrendingUp,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -199,37 +201,61 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      <div className="shrink-0 h-8 bg-foreground text-background overflow-hidden relative z-50 flex items-center" data-testid="ticker-bar">
-        <div className="absolute left-0 top-0 bottom-0 w-16 bg-gradient-to-r from-foreground to-transparent z-10" />
-        <div className="absolute right-0 top-0 bottom-0 w-16 bg-gradient-to-l from-foreground to-transparent z-10" />
-        <div className="ticker-animate flex whitespace-nowrap">
-          {[...Array(2)].map((_, i) => (
-            <span key={i} className="flex items-center gap-6 px-3 text-[13px] font-semibold tracking-wide">
-              <span className="flex items-center gap-2">
-                <span className="inline-block size-1.5 rounded-full bg-red-500 animate-pulse" />
-                LIVE
+      <ClosedDealTicker />
+    </div>
+  );
+}
+
+function formatDollar(n: number) {
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
+  return `$${n.toFixed(0)}`;
+}
+
+function ClosedDealTicker() {
+  const { data } = useQuery<{ deals: any[]; timeframeValue: number; timeframeUnit: string }>({
+    queryKey: ["/api/ticker/closed-deals"],
+    refetchInterval: 60_000,
+  });
+
+  const deals = data?.deals ?? [];
+  const tf = data ? `${data.timeframeValue}${data.timeframeUnit === "hours" ? "h" : "d"}` : "";
+
+  if (deals.length === 0) {
+    return (
+      <div className="shrink-0 h-10 bg-foreground text-background overflow-hidden relative z-50 flex items-center justify-center" data-testid="ticker-bar">
+        <span className="text-[12px] text-background/60 font-medium">No closed deals in the last {tf || "72h"}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="shrink-0 h-10 bg-foreground text-background overflow-hidden relative z-50 flex items-center" data-testid="ticker-bar">
+      <div className="absolute left-0 top-0 bottom-0 w-20 bg-gradient-to-r from-foreground to-transparent z-10 pointer-events-none" />
+      <div className="absolute right-0 top-0 bottom-0 w-20 bg-gradient-to-l from-foreground to-transparent z-10 pointer-events-none" />
+
+      <div className="shrink-0 flex items-center gap-1.5 px-3 z-20 bg-foreground border-r border-background/20 h-full">
+        <TrendingUp className="size-3.5 text-emerald-400" />
+        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">Closed {tf}</span>
+      </div>
+
+      <div className="ticker-animate flex whitespace-nowrap">
+        {[...Array(2)].map((_, dup) => (
+          <span key={dup} className="flex items-center">
+            {deals.map((deal, i) => (
+              <span key={`${dup}-${i}`} className="inline-flex items-center gap-4 px-5 border-r border-background/10 h-10">
+                <span className="flex flex-col leading-tight">
+                  <span className="text-[12px] font-bold truncate max-w-[180px]">{deal.accountName}</span>
+                  <span className="text-[10px] text-background/60 truncate max-w-[180px]">
+                    {[deal.territory, deal.ae].filter(Boolean).join(" · ") || "—"}
+                  </span>
+                </span>
+                <span className="text-[13px] font-extrabold text-emerald-400">{formatDollar(deal.amount)}</span>
               </span>
-              <span>Thank you</span>
-              <span className="text-background/40">|</span>
-              <span>Merci</span>
-              <span className="text-background/40">|</span>
-              <span>Gracias</span>
-              <span className="text-background/40">|</span>
-              <span>Thank you</span>
-              <span className="text-background/40">|</span>
-              <span>Merci</span>
-              <span className="text-background/40">|</span>
-              <span>Gracias</span>
-              <span className="text-background/40">|</span>
-              <span>Thank you</span>
-              <span className="text-background/40">|</span>
-              <span>Merci</span>
-              <span className="text-background/40">|</span>
-              <span>Gracias</span>
-              <span className="text-background/40 mr-6">|</span>
-            </span>
-          ))}
-        </div>
+            ))}
+          </span>
+        ))}
       </div>
     </div>
   );

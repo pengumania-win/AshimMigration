@@ -1337,6 +1337,42 @@ export async function registerRoutes(
     }
   });
 
+  // ---- TICKER: RECENTLY CLOSED DEALS ----
+
+  app.get("/api/ticker/closed-deals", requireAuth, async (req, res) => {
+    try {
+      const tenant = await storage.getTenant(req.session.tenantId!);
+      if (!tenant) return res.status(404).json({ message: "Tenant not found" });
+
+      const timeframeValue = tenant.tickerTimeframeValue ?? 72;
+      const timeframeUnit = tenant.tickerTimeframeUnit ?? "hours";
+      const hoursBack = timeframeUnit === "days" ? timeframeValue * 24 : timeframeValue;
+      const cutoff = new Date(Date.now() - hoursBack * 60 * 60 * 1000);
+
+      const allOpps = await storage.getOpportunities(req.session.tenantId!);
+      const closedDeals = allOpps
+        .filter((o: any) => isClosedWon(o.stage))
+        .filter((o: any) => {
+          if (!o.closeDate) return true;
+          const d = new Date(o.closeDate);
+          return !isNaN(d.getTime()) ? d >= cutoff : true;
+        })
+        .map((o: any) => ({
+          accountName: o.accountName || o.ultimateParentName || "Unknown",
+          territory: o.territoryRegion || o.territoryArea || o.territoryUltimateGeo || "",
+          ae: o.ownerName || "",
+          amount: getOppIarr(o),
+          stage: o.stage,
+        }))
+        .filter((d: any) => d.amount !== 0)
+        .sort((a: any, b: any) => Math.abs(b.amount) - Math.abs(a.amount));
+
+      res.json({ deals: closedDeals, timeframeValue, timeframeUnit });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load ticker deals" });
+    }
+  });
+
   // ---- QUOTAS ----
 
   app.get("/api/quotas", requireAuth, async (req, res) => {

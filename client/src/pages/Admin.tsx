@@ -166,6 +166,8 @@ export default function Admin() {
   const [riskHigh, setRiskHigh] = useState<string | undefined>(undefined);
   const [rubyThreshold, setRubyThreshold] = useState<string | undefined>(undefined);
   const [topazThreshold, setTopazThreshold] = useState<string | undefined>(undefined);
+  const [tickerTimeframeValue, setTickerTimeframeValue] = useState<string | undefined>(undefined);
+  const [tickerTimeframeUnit, setTickerTimeframeUnit] = useState<string | undefined>(undefined);
   const saveMutation = useMutation({
     mutationFn: async () => {
       const body: Record<string, any> = {};
@@ -176,6 +178,8 @@ export default function Admin() {
       if (riskHigh !== undefined) body.riskThresholdHigh = Number(riskHigh);
       if (rubyThreshold !== undefined) body.rubyAccountThreshold = Number(rubyThreshold);
       if (topazThreshold !== undefined) body.topazAccountThreshold = Number(topazThreshold);
+      if (tickerTimeframeValue !== undefined) body.tickerTimeframeValue = Number(tickerTimeframeValue);
+      if (tickerTimeframeUnit !== undefined) body.tickerTimeframeUnit = tickerTimeframeUnit;
       await apiRequest("PATCH", "/api/tenant", body);
     },
     onSuccess: () => {
@@ -365,6 +369,34 @@ export default function Admin() {
                       className="w-36"
                       onValueChange={(v) => setTopazThreshold(v)}
                     />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Closed Deal Ticker Timeframe</Label>
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">Show closed deals from the last X hours/days in the bottom ticker</Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number"
+                      data-testid="input-ticker-value"
+                      defaultValue={tenant?.tickerTimeframeValue ?? 72}
+                      key={tenant?.tickerTimeframeValue}
+                      className="w-20"
+                      min={1}
+                      onChange={(e) => setTickerTimeframeValue(e.target.value)}
+                    />
+                    <select
+                      data-testid="select-ticker-unit"
+                      defaultValue={tenant?.tickerTimeframeUnit ?? "hours"}
+                      key={`unit-${tenant?.tickerTimeframeUnit}`}
+                      className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                      onChange={(e) => setTickerTimeframeUnit(e.target.value)}
+                    >
+                      <option value="hours">Hours</option>
+                      <option value="days">Days</option>
+                    </select>
                   </div>
                 </div>
               </div>
