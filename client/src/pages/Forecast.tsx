@@ -43,7 +43,9 @@ import {
   X,
   Search,
   Check,
-  ChevronsDownUp
+  ChevronsDownUp,
+  Building2,
+  LayoutList
 } from "lucide-react";
 
 const formatCurrency = (val: number) => {
@@ -443,6 +445,149 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
   );
 };
 
+const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selectedQuarter, filterParams }: { accountId: string; level: number; sortField: SortField; sortDir: SortDir; selectedQuarter?: string; filterParams?: string }) => {
+  const params = new URLSearchParams();
+  if (selectedQuarter) params.set("quarter", selectedQuarter);
+  if (filterParams) {
+    const fp = new URLSearchParams(filterParams);
+    fp.forEach((v, k) => params.set(k, v));
+  }
+  const qs = params.toString();
+  const queryUrl = `/api/forecast/account-view/${encodeURIComponent(accountId)}/opportunities${qs ? `?${qs}` : ""}`;
+  const { data: opportunities = [], isLoading } = useQuery<any[]>({
+    queryKey: [queryUrl],
+  });
+
+  const isClosed = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
+
+  const getOppSortVal = useCallback((o: any, field: SortField): any => {
+    switch (field) {
+      case "name": return (o.name || "").toLowerCase();
+      case "ownerName": return (o.ownerName || "").toLowerCase();
+      case "quota": return o.forecastCategory || "";
+      case "closedWon": return isClosed(o) ? o.amount : 0;
+      case "committed": return !isClosed(o) && o.forecastCategory === "Commit" ? o.amount : 0;
+      case "probable": return !isClosed(o) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") ? o.amount : 0;
+      case "upside": return !isClosed(o) && o.forecastCategory === "Pipeline" ? o.amount : 0;
+      case "totalPipeline": {
+        if (isClosed(o)) return 0;
+        const cat = o.forecastCategory;
+        return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Pipeline") ? o.amount : 0;
+      }
+      case "mathForecast": {
+        if (isClosed(o)) return o.amount;
+        const cat = o.forecastCategory;
+        return (cat === "Commit" || cat === "Best Case" || cat === "Probable") ? o.amount : 0;
+      }
+      case "variance": return o.amount ?? 0;
+      default: return o.amount ?? 0;
+    }
+  }, []);
+
+  const sorted = useMemo(() => {
+    return [...opportunities].sort((a, b) => {
+      const aVal = getOppSortVal(a, sortField);
+      const bVal = getOppSortVal(b, sortField);
+      if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
+      if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [opportunities, sortField, sortDir, getOppSortVal]);
+
+  if (isLoading) {
+    return (
+      <TableRow>
+        <TableCell colSpan={11}>
+          <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2 py-2 text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            <span className="text-sm">Loading opportunities...</span>
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  }
+
+  if (sorted.length === 0) {
+    return (
+      <TableRow>
+        <TableCell colSpan={11}>
+          <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="py-2 text-sm text-muted-foreground italic">
+            No opportunities for this account
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  }
+
+  const isClosedOpp = (o: any) => (o.stage && o.stage.toLowerCase().includes("closed")) || o.forecastCategory === "Closed";
+
+  return (
+    <>
+      {sorted.map((opp) => {
+        const closedWon = isClosedOpp(opp) ? opp.amount : 0;
+        const commit = !isClosedOpp(opp) && opp.forecastCategory === "Commit" ? opp.amount : 0;
+        const bestCase = !isClosedOpp(opp) && (opp.forecastCategory === "Best Case" || opp.forecastCategory === "Probable") ? opp.amount : 0;
+        const pipeline = !isClosedOpp(opp) && opp.forecastCategory === "Pipeline" ? opp.amount : 0;
+        const totalPipeline = commit + bestCase + pipeline;
+        const mathForecast = closedWon + commit + bestCase;
+
+        return (
+          <TableRow 
+            key={opp.id} 
+            className="bg-accent/30 hover:bg-accent/50 text-sm"
+            data-testid={`row-opp-${opp.id}`}
+          >
+            <TableCell>
+              <div style={{ paddingLeft: `${(level + 1) * 1.5}rem` }} className="flex items-center gap-2">
+                <FileText className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                <a 
+                  href={`/app/deal/${opp.id}`}
+                  className="text-primary hover:underline truncate max-w-[180px]"
+                  data-testid={`link-opp-${opp.id}`}
+                >
+                  {opp.name}
+                </a>
+              </div>
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground truncate max-w-[120px]">
+              {opp.ownerName || "-"}
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">
+              <Badge variant="outline" className={`text-[10px] ${forecastCategoryColors[opp.forecastCategory] || "bg-gray-100 text-gray-600"}`}>
+                {opp.forecastCategory || "N/A"}
+              </Badge>
+            </TableCell>
+            <TableCell className="text-right font-medium text-emerald-600">
+              {closedWon !== 0 ? formatCurrency(closedWon) : "-"}
+            </TableCell>
+            <TableCell className="text-right">
+              {commit !== 0 ? formatCurrency(commit) : "-"}
+            </TableCell>
+            <TableCell className="text-right">
+              {bestCase !== 0 ? formatCurrency(bestCase) : "-"}
+            </TableCell>
+            <TableCell className="text-right">
+              {pipeline !== 0 ? formatCurrency(pipeline) : "-"}
+            </TableCell>
+            <TableCell className="text-right font-medium">
+              {totalPipeline !== 0 ? formatCurrency(totalPipeline) : "-"}
+            </TableCell>
+            <TableCell className="text-right font-medium text-primary">
+              {formatCurrency(mathForecast)}
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">
+              {opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "-"}
+            </TableCell>
+            <TableCell className="text-right text-xs text-muted-foreground">
+              {opp.probability != null ? `${opp.probability}%` : "-"}
+            </TableCell>
+          </TableRow>
+        );
+      })}
+    </>
+  );
+};
+
 const formatCallValue = (val: number) => {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Math.round(val));
 };
@@ -465,9 +610,10 @@ interface ForecastRowProps {
   selectedQuarter?: string;
   filterParams?: string;
   collapseKey: number;
+  viewMode?: "opportunity" | "account";
 }
 
-const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir, selectedQuarter, filterParams, collapseKey }: ForecastRowProps) => {
+const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir, selectedQuarter, filterParams, collapseKey, viewMode = "opportunity" }: ForecastRowProps) => {
   const [isOpen, setIsOpen] = useState(level < 1);
   const [showOpps, setShowOpps] = useState(false);
   const [isEditingCall, setIsEditingCall] = useState(false);
@@ -542,7 +688,9 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
               </Button>
             )}
             <div className="flex items-center gap-2">
-              {isLeaf ? (
+              {isLeaf && viewMode === "account" && item.accountIdLong ? (
+                <Building2 className="h-4 w-4 text-primary/70" />
+              ) : isLeaf ? (
                 <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
                   {item.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2)}
                 </div>
@@ -626,6 +774,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           selectedQuarter={selectedQuarter}
           filterParams={filterParams}
           collapseKey={collapseKey}
+          viewMode={viewMode}
         />
       ))}
 
@@ -646,7 +795,16 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
         </TableRow>
       )}
 
-      {isLeaf && showOpps && (
+      {isLeaf && showOpps && viewMode === "account" && item.accountIdLong ? (
+        <AccountOpportunityRows
+          accountId={item.accountIdLong}
+          level={level}
+          sortField={sortField}
+          sortDir={sortDir}
+          selectedQuarter={selectedQuarter}
+          filterParams={filterParams}
+        />
+      ) : isLeaf && showOpps && (
         <OpportunityRows 
           territoryId={item.territoryId} 
           level={level} 
@@ -691,6 +849,7 @@ const SortableHeader = ({ field, label, currentSort, currentDir, onSort, classNa
 
 export default function Forecast() {
   const queryClient = useQueryClient();
+  const [viewMode, setViewMode] = useState<"opportunity" | "account">("opportunity");
 
   const { data: tenant } = useQuery<any>({
     queryKey: ["/api/tenant"],
@@ -769,9 +928,25 @@ export default function Forecast() {
     return `/api/forecast/territories${qs ? `?${qs}` : ""}`;
   }, [activeQuarter, filterQueryString]);
 
+  const accountViewUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    if (activeQuarter) params.set("quarter", activeQuarter);
+    if (filterQueryString) {
+      const fp = new URLSearchParams(filterQueryString);
+      fp.forEach((v, k) => params.set(k, v));
+    }
+    const qs = params.toString();
+    return `/api/forecast/account-view${qs ? `?${qs}` : ""}`;
+  }, [activeQuarter, filterQueryString]);
+
   const { data: flatTerritories = [], isLoading: territoriesLoading } = useQuery<any[]>({
     queryKey: [territoriesUrl],
-    enabled: !!activeQuarter,
+    enabled: !!activeQuarter && viewMode === "opportunity",
+  });
+
+  const { data: flatAccountView = [], isLoading: accountViewLoading } = useQuery<any[]>({
+    queryKey: [accountViewUrl],
+    enabled: !!activeQuarter && viewMode === "account",
   });
 
   const { data: forecastEntriesData = [], isLoading: entriesLoading } = useQuery<any[]>({
@@ -791,7 +966,8 @@ export default function Forecast() {
     }
   }, [sortField]);
 
-  const forecastTree = useMemo(() => buildTree(flatTerritories), [flatTerritories]);
+  const activeData = viewMode === "account" ? flatAccountView : flatTerritories;
+  const forecastTree = useMemo(() => buildTree(activeData), [activeData]);
 
   const serverForecasts: Record<string, number> = {};
   forecastEntriesData.forEach((e: any) => {
@@ -847,7 +1023,7 @@ export default function Forecast() {
     return sortItems(forecastTree, sortField, sortDir, manualForecasts);
   }, [forecastTree, sortField, sortDir, manualForecasts]);
 
-  const isLoading = territoriesLoading || entriesLoading;
+  const isLoading = (viewMode === "opportunity" ? territoriesLoading : accountViewLoading) || entriesLoading;
 
   if (isLoading) {
     return (
@@ -863,7 +1039,35 @@ export default function Forecast() {
         <div className="flex items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold font-heading tracking-tight text-foreground" data-testid="text-forecast-title">Forecast Rollup</h1>
-            <p className="text-muted-foreground">Territory view with pipeline breakdown &middot; Click any row to drill down to opportunities</p>
+            <p className="text-muted-foreground">
+              {viewMode === "opportunity" 
+                ? "Territory view with pipeline breakdown" 
+                : "Account view — Region \u2192 Account \u2192 Opportunity drill-down"}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
+              <Button
+                variant={viewMode === "opportunity" ? "default" : "ghost"}
+                size="sm"
+                className="h-7 gap-1.5 text-xs rounded-md"
+                onClick={() => { setViewMode("opportunity"); setCollapseKey(k => k + 1); }}
+                data-testid="button-opportunity-view"
+              >
+                <LayoutList className="h-3.5 w-3.5" />
+                Opportunity
+              </Button>
+              <Button
+                variant={viewMode === "account" ? "default" : "ghost"}
+                size="sm"
+                className="h-7 gap-1.5 text-xs rounded-md"
+                onClick={() => { setViewMode("account"); setCollapseKey(k => k + 1); }}
+                data-testid="button-account-view"
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                Account
+              </Button>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <Calendar className="h-4 w-4 text-muted-foreground" />
@@ -979,6 +1183,7 @@ export default function Forecast() {
                 selectedQuarter={activeQuarter}
                 filterParams={filterQueryString}
                 collapseKey={collapseKey}
+                viewMode={viewMode}
               />
             ))}
           </TableBody>

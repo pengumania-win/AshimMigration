@@ -630,6 +630,159 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/forecast/account-view", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const quarterParam = req.query.quarter as string | undefined;
+      const tenant = await storage.getTenant(tenantId);
+      const fiscalStart = tenant?.fiscalYearStart || "jan";
+      let opps = await storage.getOpportunities(tenantId);
+
+      if (quarterParam) {
+        const range = getFiscalQuarterRange(quarterParam, fiscalStart);
+        if (range) {
+          opps = opps.filter(o => oppInQuarterRange(o, range));
+        }
+      }
+
+      opps = applyOppFilters(opps, req.query as Record<string, any>);
+
+      const getAmount = (o: any) => {
+        if (o.iArr != null && o.iArr !== 0) return o.iArr;
+        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
+        return 0;
+      };
+
+      const regionMap = new Map<string, { accounts: Map<string, any[]> }>();
+
+      for (const o of opps) {
+        const region = o.territoryRegion || o.territoryArea || o.territoryUltimateGeo || "Unassigned";
+        const accountKey = o.ultimateParentIdLong || o.accountIdLong;
+        const accountName = o.ultimateParentName || o.accountName;
+
+        if (!regionMap.has(region)) regionMap.set(region, { accounts: new Map() });
+        const regionData = regionMap.get(region)!;
+        if (!regionData.accounts.has(accountKey)) regionData.accounts.set(accountKey, []);
+        regionData.accounts.get(accountKey)!.push({ ...o, _accountName: accountName, _amount: getAmount(o) });
+      }
+
+      const result: any[] = [];
+
+      for (const [region, regionData] of regionMap.entries()) {
+        const regionId = `acctview-region-${region}`;
+        let regionClosedWon = 0, regionCommitted = 0, regionProbable = 0, regionUpside = 0;
+
+        const accountNodes: any[] = [];
+
+        for (const [accountKey, accountOpps] of regionData.accounts.entries()) {
+          const accountName = accountOpps[0]._accountName;
+          const closedWon = accountOpps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + o._amount, 0);
+          const committed = accountOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o._amount, 0);
+          const probable = accountOpps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + o._amount, 0);
+          const upside = accountOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o._amount, 0);
+          const totalPipeline = committed + probable + upside;
+          const mathForecast = closedWon + committed + probable;
+
+          regionClosedWon += closedWon;
+          regionCommitted += committed;
+          regionProbable += probable;
+          regionUpside += upside;
+
+          accountNodes.push({
+            id: 0,
+            tenantId,
+            territoryId: `acctview-account-${accountKey}`,
+            name: accountName,
+            ownerName: "",
+            parentTerritoryId: regionId,
+            accountIdLong: accountKey,
+            quota: 0,
+            closedWon,
+            committed,
+            probable,
+            upside,
+            totalPipeline,
+            mathForecast,
+            coverage: 0,
+          });
+        }
+
+        const regionTotalPipeline = regionCommitted + regionProbable + regionUpside;
+        result.push({
+          id: 0,
+          tenantId,
+          territoryId: regionId,
+          name: region,
+          ownerName: "",
+          parentTerritoryId: null,
+          quota: 0,
+          closedWon: regionClosedWon,
+          committed: regionCommitted,
+          probable: regionProbable,
+          upside: regionUpside,
+          totalPipeline: regionTotalPipeline,
+          mathForecast: regionClosedWon + regionCommitted + regionProbable,
+          coverage: 0,
+        });
+
+        result.push(...accountNodes);
+      }
+
+      res.json(result);
+    } catch (err) {
+      console.error("Account view error:", err);
+      res.status(500).json({ message: "Failed to load account view" });
+    }
+  });
+
+  app.get("/api/forecast/account-view/:accountId/opportunities", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const accountId = req.params.accountId;
+      const quarterParam = req.query.quarter as string | undefined;
+      const tenant = await storage.getTenant(tenantId);
+      const fiscalStart = tenant?.fiscalYearStart || "jan";
+      let opps = await storage.getOpportunities(tenantId);
+
+      if (quarterParam) {
+        const range = getFiscalQuarterRange(quarterParam, fiscalStart);
+        if (range) {
+          opps = opps.filter(o => oppInQuarterRange(o, range));
+        }
+      }
+
+      opps = applyOppFilters(opps, req.query as Record<string, any>);
+
+      const getAmount = (o: any) => {
+        if (o.iArr != null && o.iArr !== 0) return o.iArr;
+        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
+        return 0;
+      };
+
+      const filtered = opps.filter(o => {
+        const parentId = o.ultimateParentIdLong || o.accountIdLong;
+        return parentId === accountId;
+      });
+
+      const result = filtered.map(o => ({
+        id: o.id,
+        opportunityId: o.opportunityId,
+        name: o.name,
+        accountName: o.accountName,
+        stage: o.stage,
+        forecastCategory: o.forecastCategory,
+        amount: getAmount(o),
+        closeDate: o.closeDate,
+        ownerName: o.ownerName,
+        probability: o.probability,
+      }));
+
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load account opportunities" });
+    }
+  });
+
   app.get("/api/forecast/territories/:territoryId/opportunities", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;

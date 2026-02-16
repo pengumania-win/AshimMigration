@@ -32,6 +32,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
   Gem,
   Save,
   Loader2,
@@ -45,6 +50,13 @@ import {
   Copy,
   Check,
   Diamond,
+  ArrowUp,
+  ArrowDown,
+  ArrowUpDown,
+  Filter,
+  Settings2,
+  Search,
+  X,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -73,6 +85,169 @@ const STATUS_OPTIONS = [
 function formatCurrency(val: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(val);
 }
+
+type RubySortField = "ultimateParentName" | "totalArr" | "pipelineSum" | "territory" | "csm" | "status";
+type RubySortDir = "asc" | "desc";
+
+const RUBY_FILTER_COLUMNS = [
+  { key: "territory", label: "Territory" },
+  { key: "status", label: "Status" },
+  { key: "csm", label: "CSM" },
+  { key: "tier", label: "Tier" },
+];
+
+const RUBY_STORAGE_KEY_FILTERS = "revpulse_ruby_visible_filters";
+const RUBY_DEFAULT_FILTERS = ["territory", "status"];
+
+function loadRubyVisibleFilters(): string[] {
+  try {
+    const saved = localStorage.getItem(RUBY_STORAGE_KEY_FILTERS);
+    if (saved) return JSON.parse(saved);
+  } catch {}
+  return RUBY_DEFAULT_FILTERS;
+}
+
+function saveRubyVisibleFilters(filters: string[]) {
+  localStorage.setItem(RUBY_STORAGE_KEY_FILTERS, JSON.stringify(filters));
+}
+
+const RubyMultiSelectFilter = ({ label, filterKey, options, selected, onChange }: { label: string; filterKey: string; options: string[]; selected: string[]; onChange: (key: string, values: string[]) => void }) => {
+  const [search, setSearch] = useState("");
+  const filtered = options.filter(o => o.toLowerCase().includes(search.toLowerCase()));
+  const hasSelection = selected.length > 0;
+
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          variant={hasSelection ? "default" : "outline"}
+          size="sm"
+          className={`h-8 gap-1.5 text-xs ${hasSelection ? "bg-primary/10 text-primary border-primary/30 hover:bg-primary/20" : ""}`}
+          data-testid={`ruby-filter-trigger-${filterKey}`}
+        >
+          <Filter className="h-3 w-3" />
+          {label}
+          {hasSelection && (
+            <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px] rounded-full">
+              {selected.length}
+            </Badge>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[240px] p-0" align="start">
+        <div className="p-2 border-b">
+          <div className="flex items-center gap-2 px-2 py-1 rounded-md bg-muted/50">
+            <Search className="h-3.5 w-3.5 text-muted-foreground" />
+            <input
+              className="flex-1 text-sm bg-transparent border-none outline-none placeholder:text-muted-foreground"
+              placeholder={`Search ${label.toLowerCase()}...`}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              data-testid={`ruby-filter-search-${filterKey}`}
+            />
+          </div>
+        </div>
+        <div className="max-h-[240px] overflow-y-auto p-1">
+          {filtered.length === 0 ? (
+            <div className="px-3 py-2 text-sm text-muted-foreground">No matches</div>
+          ) : (
+            filtered.map(option => {
+              const isSelected = selected.includes(option);
+              return (
+                <button
+                  key={option}
+                  className={`w-full flex items-center gap-2 px-2 py-1.5 text-sm rounded-sm hover:bg-muted/80 text-left ${isSelected ? "bg-primary/5" : ""}`}
+                  onClick={() => {
+                    const next = isSelected
+                      ? selected.filter(s => s !== option)
+                      : [...selected, option];
+                    onChange(filterKey, next);
+                  }}
+                  data-testid={`ruby-filter-option-${filterKey}-${option}`}
+                >
+                  <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${isSelected ? "bg-primary border-primary" : "border-muted-foreground/30"}`}>
+                    {isSelected && <Check className="h-3 w-3 text-primary-foreground" />}
+                  </div>
+                  <span className="truncate">{option}</span>
+                </button>
+              );
+            })
+          )}
+        </div>
+        {hasSelection && (
+          <div className="p-2 border-t">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="w-full h-7 text-xs"
+              onClick={() => onChange(filterKey, [])}
+              data-testid={`ruby-filter-clear-${filterKey}`}
+            >
+              Clear selection
+            </Button>
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+const RubyFilterCustomizer = ({ visibleFilters, onToggle }: { visibleFilters: string[]; onToggle: (key: string) => void }) => {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" data-testid="ruby-button-customize-filters">
+          <Settings2 className="h-3 w-3" />
+          Customize
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[260px] p-0" align="end">
+        <div className="p-3 border-b">
+          <h4 className="text-sm font-medium">Visible Filters</h4>
+          <p className="text-xs text-muted-foreground mt-0.5">Choose which filters to show</p>
+        </div>
+        <div className="max-h-[320px] overflow-y-auto p-2">
+          {RUBY_FILTER_COLUMNS.map(col => {
+            const isVisible = visibleFilters.includes(col.key);
+            return (
+              <button
+                key={col.key}
+                className="w-full flex items-center gap-2.5 px-2 py-2 text-sm rounded-sm hover:bg-muted/80 text-left"
+                onClick={() => onToggle(col.key)}
+                data-testid={`ruby-customize-filter-${col.key}`}
+              >
+                <div className={`h-4 w-4 rounded-sm border flex items-center justify-center ${isVisible ? "bg-primary border-primary" : "border-muted-foreground/30"}`}>
+                  {isVisible && <Check className="h-3 w-3 text-primary-foreground" />}
+                </div>
+                <span>{col.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
+const RubySortableHeader = ({ field, label, currentSort, currentDir, onSort, className = "" }: { field: RubySortField; label: string; currentSort: RubySortField; currentDir: RubySortDir; onSort: (f: RubySortField) => void; className?: string }) => {
+  const isActive = currentSort === field;
+  return (
+    <TableHead
+      className={`cursor-pointer select-none hover:bg-muted/80 transition-colors ${className}`}
+      onClick={() => onSort(field)}
+      data-testid={`ruby-sort-${field}`}
+    >
+      <div className={`flex items-center gap-1 ${field === "ultimateParentName" || field === "territory" || field === "csm" || field === "status" ? "justify-start" : "justify-end"}`}>
+        <span>{label}</span>
+        {isActive ? (
+          currentDir === "asc" ? <ArrowUp className="h-3.5 w-3.5" /> : <ArrowDown className="h-3.5 w-3.5" />
+        ) : (
+          <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground/50" />
+        )}
+      </div>
+    </TableHead>
+  );
+};
 
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
@@ -158,6 +333,10 @@ export default function RubyAccounts() {
   const [savingRow, setSavingRow] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz">("ruby");
   const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [sortField, setSortField] = useState<RubySortField>("totalArr");
+  const [sortDir, setSortDir] = useState<RubySortDir>("desc");
+  const [visibleFilters, setVisibleFilters] = useState<string[]>(loadRubyVisibleFilters);
+  const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
 
   const { data: tenant } = useQuery<any>({
     queryKey: ["/api/tenant"],
@@ -247,7 +426,96 @@ export default function RubyAccounts() {
   const topazAccounts = data?.topazAccounts ?? [];
   const threshold = data?.threshold ?? 100000;
   const topazThreshold = data?.topazThreshold ?? 100000;
-  const displayAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : topazAccounts;
+
+  const allAccounts = useMemo(() => [...rubyAccounts, ...emeraldAccounts, ...topazAccounts], [rubyAccounts, emeraldAccounts, topazAccounts]);
+
+  const filterOptionValues = useMemo(() => {
+    const opts: Record<string, string[]> = {};
+    const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : topazAccounts;
+    const territories = new Set<string>();
+    const statuses = new Set<string>();
+    const csms = new Set<string>();
+    const tiers = new Set<string>();
+    tabAccounts.forEach(a => {
+      if (a.territory) territories.add(a.territory);
+      if (a.status) statuses.add(STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status);
+      if (a.csm) csms.add(a.csm);
+      tiers.add(a.tier);
+    });
+    opts.territory = Array.from(territories).sort();
+    opts.status = Array.from(statuses).sort();
+    opts.csm = Array.from(csms).sort();
+    opts.tier = Array.from(tiers).sort();
+    return opts;
+  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts]);
+
+  const handleSort = (field: RubySortField) => {
+    if (sortField === field) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortDir("desc");
+    }
+  };
+
+  const handleFilterChange = (key: string, values: string[]) => {
+    setActiveFilters(prev => {
+      const next = { ...prev };
+      if (values.length === 0) {
+        delete next[key];
+      } else {
+        next[key] = values;
+      }
+      return next;
+    });
+  };
+
+  const handleToggleVisibleFilter = (key: string) => {
+    setVisibleFilters(prev => {
+      const next = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key];
+      saveRubyVisibleFilters(next);
+      return next;
+    });
+  };
+
+  const activeFilterCount = Object.values(activeFilters).reduce((sum, v) => sum + v.length, 0);
+
+  const displayAccounts = useMemo(() => {
+    let accounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : topazAccounts;
+
+    if (activeFilters.territory?.length) {
+      accounts = accounts.filter(a => activeFilters.territory.includes(a.territory));
+    }
+    if (activeFilters.status?.length) {
+      accounts = accounts.filter(a => {
+        const statusLabel = STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status;
+        return activeFilters.status.includes(statusLabel);
+      });
+    }
+    if (activeFilters.csm?.length) {
+      accounts = accounts.filter(a => activeFilters.csm.includes(a.csm));
+    }
+    if (activeFilters.tier?.length) {
+      accounts = accounts.filter(a => activeFilters.tier.includes(a.tier));
+    }
+
+    return [...accounts].sort((a, b) => {
+      let aVal: any, bVal: any;
+      if (sortField === "status") {
+        aVal = (STATUS_OPTIONS.find(s => s.value === a.status)?.label || a.status).toLowerCase();
+        bVal = (STATUS_OPTIONS.find(s => s.value === b.status)?.label || b.status).toLowerCase();
+      } else if (sortField === "ultimateParentName" || sortField === "territory" || sortField === "csm") {
+        aVal = (a[sortField] || "").toLowerCase();
+        bVal = (b[sortField] || "").toLowerCase();
+      } else {
+        aVal = a[sortField] ?? 0;
+        bVal = b[sortField] ?? 0;
+      }
+      if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
+      if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
+      return 0;
+    });
+  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, activeFilters, sortField, sortDir]);
 
   const totalRubyArr = rubyAccounts.reduce((s, a) => s + a.totalArr, 0);
   const totalEmeraldArr = emeraldAccounts.reduce((s, a) => s + a.totalArr, 0);
@@ -397,8 +665,49 @@ export default function RubyAccounts() {
 
       <Card>
         <CardHeader>
-          <CardTitle>{activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : "Topaz"} Account Action Plans</CardTitle>
-          <CardDescription>Click any row to edit the CSM, action plan, or status inline</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>{activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : "Topaz"} Account Action Plans</CardTitle>
+              <CardDescription>Click any row to edit the CSM, action plan, or status inline</CardDescription>
+            </div>
+            {activeFilterCount > 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1 text-xs text-muted-foreground"
+                onClick={() => setActiveFilters({})}
+                data-testid="ruby-button-clear-all-filters"
+              >
+                <X className="h-3 w-3" />
+                Clear {activeFilterCount} filter{activeFilterCount > 1 ? "s" : ""}
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 flex-wrap mt-2">
+            {visibleFilters.map(fKey => {
+              const col = RUBY_FILTER_COLUMNS.find(c => c.key === fKey);
+              if (!col) return null;
+              return (
+                <RubyMultiSelectFilter
+                  key={fKey}
+                  label={col.label}
+                  filterKey={fKey}
+                  options={filterOptionValues[fKey] || []}
+                  selected={activeFilters[fKey] || []}
+                  onChange={handleFilterChange}
+                />
+              );
+            })}
+            <RubyFilterCustomizer
+              visibleFilters={visibleFilters}
+              onToggle={handleToggleVisibleFilter}
+            />
+            {displayAccounts.length !== (activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : topazAccounts.length) && (
+              <span className="text-xs text-muted-foreground ml-2">
+                Showing {displayAccounts.length} of {activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : topazAccounts.length}
+              </span>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -410,7 +719,9 @@ export default function RubyAccounts() {
               <Gem className="h-12 w-12 mx-auto mb-4 opacity-30" />
               <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : "Topaz"} Accounts</p>
               <p className="text-sm">
-                {activeTab === "ruby"
+                {activeFilterCount > 0
+                  ? "No accounts match the current filters. Try adjusting or clearing your filters."
+                  : activeTab === "ruby"
                   ? `No accounts with $ARR >= ${formatCurrency(threshold)} and negative pipeline found.`
                   : activeTab === "emerald"
                   ? `No accounts with $ARR >= ${formatCurrency(threshold)} and positive pipeline found.`
@@ -422,13 +733,13 @@ export default function RubyAccounts() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[180px]">Account Name</TableHead>
-                    <TableHead className="w-[120px] text-right">$ARR</TableHead>
-                    <TableHead className="w-[120px] text-right">Pipeline</TableHead>
-                    <TableHead className="w-[140px]">Territory</TableHead>
-                    <TableHead className="w-[140px]">CSM</TableHead>
+                    <RubySortableHeader field="ultimateParentName" label="Account Name" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[180px]" />
+                    <RubySortableHeader field="totalArr" label="$ARR" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
+                    <RubySortableHeader field="pipelineSum" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
+                    <RubySortableHeader field="territory" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[140px]" />
+                    <RubySortableHeader field="csm" label="CSM" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[140px]" />
                     <TableHead>Action Plan</TableHead>
-                    <TableHead className="w-[140px]">Status</TableHead>
+                    <RubySortableHeader field="status" label="Status" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[140px]" />
                     <TableHead className="w-[80px]"></TableHead>
                   </TableRow>
                 </TableHeader>
