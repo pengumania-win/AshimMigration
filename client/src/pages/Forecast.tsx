@@ -213,7 +213,7 @@ interface OpportunityRowsProps {
 
 const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuarter, filterParams }: OpportunityRowsProps) => {
   const params = new URLSearchParams();
-  if (selectedQuarter) params.set("quarter", selectedQuarter);
+  if (selectedQuarter && selectedQuarter !== "ALL") params.set("quarter", selectedQuarter);
   if (filterParams) {
     const fp = new URLSearchParams(filterParams);
     fp.forEach((v, k) => params.set(k, v));
@@ -350,7 +350,7 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
 
 const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selectedQuarter, filterParams }: { accountId: string; level: number; sortField: SortField; sortDir: SortDir; selectedQuarter?: string; filterParams?: string }) => {
   const params = new URLSearchParams();
-  if (selectedQuarter) params.set("quarter", selectedQuarter);
+  if (selectedQuarter && selectedQuarter !== "ALL") params.set("quarter", selectedQuarter);
   if (filterParams) {
     const fp = new URLSearchParams(filterParams);
     fp.forEach((v, k) => params.set(k, v));
@@ -861,7 +861,7 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onC
 
 const FinanceAccountOpportunities = ({ accountName, quarter, filterQueryString }: { accountName: string; quarter: string; filterQueryString: string }) => {
   const params = new URLSearchParams();
-  if (quarter) params.set("quarter", quarter);
+  if (quarter && quarter !== "ALL") params.set("quarter", quarter);
   if (filterQueryString) {
     const fp = new URLSearchParams(filterQueryString);
     fp.forEach((v, k) => params.set(k, v));
@@ -1047,28 +1047,29 @@ export default function Forecast() {
   }, [defaultQuarter, selectedQuarter]);
 
   const activeQuarter = selectedQuarter || defaultQuarter;
+  const isAllPeriods = activeQuarter === "ALL";
 
   const territoriesUrl = useMemo(() => {
     const params = new URLSearchParams();
-    if (activeQuarter) params.set("quarter", activeQuarter);
+    if (activeQuarter && !isAllPeriods) params.set("quarter", activeQuarter);
     if (filterQueryString) {
       const fp = new URLSearchParams(filterQueryString);
       fp.forEach((v, k) => params.set(k, v));
     }
     const qs = params.toString();
     return `/api/forecast/territories${qs ? `?${qs}` : ""}`;
-  }, [activeQuarter, filterQueryString]);
+  }, [activeQuarter, isAllPeriods, filterQueryString]);
 
   const accountViewUrl = useMemo(() => {
     const params = new URLSearchParams();
-    if (activeQuarter) params.set("quarter", activeQuarter);
+    if (activeQuarter && !isAllPeriods) params.set("quarter", activeQuarter);
     if (filterQueryString) {
       const fp = new URLSearchParams(filterQueryString);
       fp.forEach((v, k) => params.set(k, v));
     }
     const qs = params.toString();
     return `/api/forecast/account-view${qs ? `?${qs}` : ""}`;
-  }, [activeQuarter, filterQueryString]);
+  }, [activeQuarter, isAllPeriods, filterQueryString]);
 
   const { data: flatTerritories = [], isLoading: territoriesLoading } = useQuery<any[]>({
     queryKey: [territoriesUrl],
@@ -1084,7 +1085,7 @@ export default function Forecast() {
   const financeModelUrl = useMemo(() => {
     if (!activeQuarter) return "";
     const params = new URLSearchParams();
-    params.set("quarter", activeQuarter);
+    if (!isAllPeriods) params.set("quarter", activeQuarter);
     params.set("dealThreshold", dealThreshold.toString());
     params.set("dscThreshold", dscThreshold.toString());
     params.set("groupBy", financeGroupBy);
@@ -1093,15 +1094,18 @@ export default function Forecast() {
       fp.forEach((v, k) => params.set(k, v));
     }
     return `/api/forecast/finance-model-view?${params.toString()}`;
-  }, [activeQuarter, filterQueryString, dealThreshold, dscThreshold, financeGroupBy]);
+  }, [activeQuarter, isAllPeriods, filterQueryString, dealThreshold, dscThreshold, financeGroupBy]);
 
   const { data: financeModelData, isLoading: financeModelLoading } = useQuery<Record<string, { totalForecast: number; accountCount: number; nodes: any[] }>>({
     queryKey: [financeModelUrl],
     enabled: !!activeQuarter && viewMode === "account_finance",
   });
 
+  const forecastEntriesUrl = isAllPeriods
+    ? `/api/forecast/entries`
+    : `/api/forecast/entries?quarter=${encodeURIComponent(activeQuarter)}`;
   const { data: forecastEntriesData = [], isLoading: entriesLoading } = useQuery<any[]>({
-    queryKey: [`/api/forecast/entries?quarter=${encodeURIComponent(activeQuarter)}`],
+    queryKey: [forecastEntriesUrl],
     enabled: !!activeQuarter,
   });
 
@@ -1237,6 +1241,9 @@ export default function Forecast() {
                 <SelectValue placeholder="Select quarter" />
               </SelectTrigger>
               <SelectContent>
+                <SelectItem value="ALL" data-testid="select-quarter-all">
+                  All Time Periods
+                </SelectItem>
                 {quarters.map(q => (
                   <SelectItem key={q.value} value={q.value} data-testid={`select-quarter-${q.value}`}>
                     <span className="flex items-center gap-2">
