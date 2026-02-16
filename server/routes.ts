@@ -2555,8 +2555,16 @@ Guidelines:
       }
 
       const flowSummary = summarize(flowAccounts, "flow");
+      for (const acct of flowSummary.accounts) {
+        const adj = adjMap.get(`flow:${acct.accountKey}`);
+        acct.flowConversionOverride = adj?.flowConversionOverride ?? null;
+        acct.flowPipelineOverride = adj?.flowPipelineOverride ?? null;
+        const effectivePipeline = acct.flowPipelineOverride != null ? acct.flowPipelineOverride : acct.pipeline;
+        const effectiveRate = acct.flowConversionOverride != null ? acct.flowConversionOverride : flowConversionRate;
+        acct.flowForecast = effectivePipeline * (effectiveRate / 100);
+      }
       const flowPipeline = flowAccounts.reduce((s, a) => s + a.pipeline, 0);
-      const flowConvertedToGo = flowPipeline * (flowConversionRate / 100);
+      const flowConvertedToGo = flowSummary.accounts.reduce((s: number, a: any) => s + (a.flowForecast ?? 0), 0);
       const pctQuarterRemaining = daysInQuarter > 0 ? daysRemaining / daysInQuarter : 0.5;
 
       const fmt2 = (n: number) => {
@@ -2673,6 +2681,8 @@ Guidelines:
     handicapAmount: z.number().optional().default(0),
     isFlagged: z.boolean().optional().default(false),
     flagNote: z.string().nullable().optional(),
+    flowConversionOverride: z.number().min(0).max(100).nullable().optional(),
+    flowPipelineOverride: z.number().nullable().optional(),
   });
 
   app.post("/api/forecast-builder/adjustment", requireAuth, async (req: Request, res: Response) => {
@@ -2681,7 +2691,7 @@ Guidelines:
       const userId = req.session.userId!;
       const parsed = builderAdjustmentSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json({ message: parsed.error.errors[0]?.message || "Invalid input" });
-      const { quarter, category, accountKey, accountName, handicapAmount, isFlagged, flagNote } = parsed.data;
+      const { quarter, category, accountKey, accountName, handicapAmount, isFlagged, flagNote, flowConversionOverride, flowPipelineOverride } = parsed.data;
       const user = await storage.getUser(userId);
       const flaggedByName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
 
@@ -2695,6 +2705,8 @@ Guidelines:
         isFlagged,
         flagNote: flagNote ?? null,
         flaggedBy: isFlagged ? userId : null,
+        flowConversionOverride: flowConversionOverride ?? null,
+        flowPipelineOverride: flowPipelineOverride ?? null,
         flaggedByName: isFlagged ? flaggedByName : null,
       });
       res.json(adj);

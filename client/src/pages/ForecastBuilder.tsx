@@ -106,6 +106,9 @@ interface AccountRow {
   isFlagged: boolean;
   flagNote: string;
   flaggedByName: string;
+  flowConversionOverride?: number | null;
+  flowPipelineOverride?: number | null;
+  flowForecast?: number;
 }
 
 interface FlowBucket {
@@ -176,6 +179,8 @@ export default function ForecastBuilder() {
   const [handicapValue, setHandicapValue] = useState("");
   const [editingConvRate, setEditingConvRate] = useState(false);
   const [convRateInput, setConvRateInput] = useState("");
+  const [editingFlowOverride, setEditingFlowOverride] = useState<{ key: string; mode: "conv" | "pipe" } | null>(null);
+  const [flowOverrideValue, setFlowOverrideValue] = useState("");
 
   const filterParams = useMemo(() => {
     const p: string[] = [];
@@ -213,6 +218,7 @@ export default function ForecastBuilder() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/forecast-builder/data?${filterParams}`] });
       setEditingHandicap(null);
+      setEditingFlowOverride(null);
       toast({ title: "Adjustment saved" });
     },
   });
@@ -249,6 +255,39 @@ export default function ForecastBuilder() {
       handicapAmount: val,
       isFlagged: acct.isFlagged || val !== 0,
       flagNote: acct.flagNote || undefined,
+    });
+  };
+
+  const saveFlowOverride = (acct: AccountRow) => {
+    if (!editingFlowOverride) return;
+    const val = parseFloat(flowOverrideValue);
+    if (isNaN(val)) { setEditingFlowOverride(null); return; }
+    const isConv = editingFlowOverride.mode === "conv";
+    adjustmentMutation.mutate({
+      quarter: selectedQuarter,
+      category: "flow",
+      accountKey: acct.accountKey,
+      accountName: acct.name,
+      handicapAmount: acct.handicapAmount || 0,
+      isFlagged: acct.isFlagged,
+      flagNote: acct.flagNote || undefined,
+      flowConversionOverride: isConv ? val : (acct.flowConversionOverride ?? null),
+      flowPipelineOverride: !isConv ? val : (acct.flowPipelineOverride ?? null),
+    });
+    setEditingFlowOverride(null);
+  };
+
+  const clearFlowOverride = (acct: AccountRow) => {
+    adjustmentMutation.mutate({
+      quarter: selectedQuarter,
+      category: "flow",
+      accountKey: acct.accountKey,
+      accountName: acct.name,
+      handicapAmount: acct.handicapAmount || 0,
+      isFlagged: acct.isFlagged,
+      flagNote: acct.flagNote || undefined,
+      flowConversionOverride: null,
+      flowPipelineOverride: null,
     });
   };
 
@@ -348,6 +387,93 @@ export default function ForecastBuilder() {
             </td>
             <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">
               {fmtComma(acct.closed + toGo + acct.handicapAmount)}
+            </td>
+          </tr>
+        );
+      })}
+    </>
+  );
+
+  const FlowAccountRows = ({ accounts }: { accounts: AccountRow[] }) => (
+    <>
+      {accounts.map(acct => {
+        const isEditing = editingFlowOverride?.key === acct.accountKey;
+        const hasConvOverride = acct.flowConversionOverride != null;
+        const hasPipeOverride = acct.flowPipelineOverride != null;
+        const hasOverride = hasConvOverride || hasPipeOverride;
+        const effectiveRate = hasConvOverride ? acct.flowConversionOverride! : localConversionRate;
+        const effectivePipeline = hasPipeOverride ? acct.flowPipelineOverride! : acct.pipeline;
+        const forecast = acct.flowForecast ?? (effectivePipeline * (effectiveRate / 100));
+        return (
+          <tr key={acct.accountKey} className="border-b border-border/20 hover:bg-accent/20 text-sm" data-testid={`row-flow-acct-${acct.accountKey}`}>
+            <td className="py-1.5 px-3 pl-12">
+              <div className="flex items-center gap-1.5">
+                <span className="text-muted-foreground">{acct.name}</span>
+                <span className="text-[10px] text-muted-foreground/60 tabular-nums">pipe: {fmtShort(acct.pipeline)}</span>
+              </div>
+            </td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.closed)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.pipeline)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums">
+              {isEditing ? (
+                <div className="flex items-center gap-1 justify-end" onClick={e => e.stopPropagation()}>
+                  <Select
+                    value={editingFlowOverride.mode}
+                    onValueChange={(v: "conv" | "pipe") => {
+                      setEditingFlowOverride({ key: acct.accountKey, mode: v });
+                      setFlowOverrideValue("");
+                    }}
+                  >
+                    <SelectTrigger className="h-5 w-14 text-[10px] px-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="conv">Conv %</SelectItem>
+                      <SelectItem value="pipe">Pipeline $</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    type="text"
+                    className="h-6 w-20 text-xs text-right tabular-nums"
+                    value={flowOverrideValue}
+                    placeholder={editingFlowOverride.mode === "conv" ? `${localConversionRate}%` : fmtComma(acct.pipeline)}
+                    onChange={e => setFlowOverrideValue(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === "Enter") saveFlowOverride(acct);
+                      if (e.key === "Escape") setEditingFlowOverride(null);
+                    }}
+                    autoFocus
+                    data-testid={`input-flow-override-${acct.accountKey}`}
+                  />
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 justify-end">
+                  <span
+                    className={`cursor-pointer hover:underline text-xs ${hasOverride ? "text-blue-600 font-semibold" : "text-muted-foreground/50"}`}
+                    onClick={() => {
+                      const mode = hasConvOverride ? "conv" : hasPipeOverride ? "pipe" : "conv";
+                      const val = hasConvOverride ? String(acct.flowConversionOverride) : hasPipeOverride ? String(acct.flowPipelineOverride) : "";
+                      setEditingFlowOverride({ key: acct.accountKey, mode });
+                      setFlowOverrideValue(val);
+                    }}
+                    data-testid={`btn-flow-override-${acct.accountKey}`}
+                  >
+                    {hasConvOverride ? `${acct.flowConversionOverride}%` : hasPipeOverride ? fmtShort(acct.flowPipelineOverride!) : "—"}
+                  </span>
+                  {hasOverride && (
+                    <button
+                      className="text-[10px] text-muted-foreground/50 hover:text-red-500"
+                      onClick={e => { e.stopPropagation(); clearFlowOverride(acct); }}
+                      data-testid={`btn-clear-flow-override-${acct.accountKey}`}
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">
+              {fmtComma(acct.closed + forecast)}
             </td>
           </tr>
         );
@@ -569,8 +695,8 @@ export default function ForecastBuilder() {
                       </div>
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowClosed)}</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowToGo)}</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">{localConversionRate}%</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowTot)}</td>
                   </tr>
 
@@ -614,12 +740,15 @@ export default function ForecastBuilder() {
                           </div>
                         </td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
-                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowToGo)}</td>
-                        <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm text-blue-600">{localConversionRate}%</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowToGo)}</td>
                       </tr>
                       {expanded.flow_togo && (
-                        <FlowBucketRows buckets={builderData.flow.buckets ?? []} />
+                        <>
+                          <FlowAccountRows accounts={builderData.flow.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} />
+                          <FlowBucketRows buckets={builderData.flow.buckets ?? []} />
+                        </>
                       )}
                     </>
                   )}

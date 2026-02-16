@@ -217,6 +217,8 @@ export const forecastBuilderAdjustments = pgTable("forecast_builder_adjustments"
   flagNote: text("flag_note"),
   flaggedBy: integer("flagged_by"),
   flaggedByName: text("flagged_by_name"),
+  flowConversionOverride: real("flow_conversion_override"),
+  flowPipelineOverride: real("flow_pipeline_override"),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
