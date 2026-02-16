@@ -45,7 +45,8 @@ import {
   Check,
   ChevronsDownUp,
   Building2,
-  LayoutList
+  LayoutList,
+  Globe
 } from "lucide-react";
 
 const formatCurrency = (val: number) => {
@@ -694,6 +695,8 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                 <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
                   {item.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2)}
                 </div>
+              ) : viewMode === "account" && level === 0 ? (
+                <Globe className="h-4 w-4 text-muted-foreground" />
               ) : (
                 <Users className="h-4 w-4 text-muted-foreground" />
               )}

@@ -653,79 +653,110 @@ export async function registerRoutes(
         return 0;
       };
 
-      const regionMap = new Map<string, { accounts: Map<string, any[]> }>();
+      const geoMap = new Map<string, Map<string, Map<string, any[]>>>();
 
       for (const o of opps) {
-        const region = o.territoryRegion || o.territoryArea || o.territoryUltimateGeo || "Unassigned";
+        const geo = o.territoryUltimateGeo || "Unassigned";
+        const region = o.territoryRegion || o.territoryArea || "Unassigned";
         const accountKey = o.ultimateParentIdLong || o.accountIdLong;
         const accountName = o.ultimateParentName || o.accountName;
 
-        if (!regionMap.has(region)) regionMap.set(region, { accounts: new Map() });
-        const regionData = regionMap.get(region)!;
-        if (!regionData.accounts.has(accountKey)) regionData.accounts.set(accountKey, []);
-        regionData.accounts.get(accountKey)!.push({ ...o, _accountName: accountName, _amount: getAmount(o) });
+        if (!geoMap.has(geo)) geoMap.set(geo, new Map());
+        const geoData = geoMap.get(geo)!;
+        if (!geoData.has(region)) geoData.set(region, new Map());
+        const regionData = geoData.get(region)!;
+        if (!regionData.has(accountKey)) regionData.set(accountKey, []);
+        regionData.get(accountKey)!.push({ ...o, _accountName: accountName, _amount: getAmount(o) });
       }
 
       const result: any[] = [];
 
-      for (const [region, regionData] of regionMap.entries()) {
-        const regionId = `acctview-region-${region}`;
-        let regionClosedWon = 0, regionCommitted = 0, regionProbable = 0, regionUpside = 0;
+      for (const [geo, geoRegions] of geoMap.entries()) {
+        const geoId = `acctview-geo-${geo}`;
+        let geoClosedWon = 0, geoCommitted = 0, geoProbable = 0, geoUpside = 0;
 
-        const accountNodes: any[] = [];
+        for (const [region, regionAccounts] of geoRegions.entries()) {
+          const regionId = `acctview-region-${geo}-${region}`;
+          let regionClosedWon = 0, regionCommitted = 0, regionProbable = 0, regionUpside = 0;
 
-        for (const [accountKey, accountOpps] of regionData.accounts.entries()) {
-          const accountName = accountOpps[0]._accountName;
-          const closedWon = accountOpps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + o._amount, 0);
-          const committed = accountOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o._amount, 0);
-          const probable = accountOpps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + o._amount, 0);
-          const upside = accountOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o._amount, 0);
-          const totalPipeline = committed + probable + upside;
-          const mathForecast = closedWon + committed + probable;
+          const accountNodes: any[] = [];
 
-          regionClosedWon += closedWon;
-          regionCommitted += committed;
-          regionProbable += probable;
-          regionUpside += upside;
+          for (const [accountKey, accountOpps] of regionAccounts.entries()) {
+            const accountName = accountOpps[0]._accountName;
+            const closedWon = accountOpps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + o._amount, 0);
+            const committed = accountOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o._amount, 0);
+            const probable = accountOpps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + o._amount, 0);
+            const upside = accountOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o._amount, 0);
+            const totalPipeline = committed + probable + upside;
+            const mathForecast = closedWon + committed + probable;
 
-          accountNodes.push({
+            regionClosedWon += closedWon;
+            regionCommitted += committed;
+            regionProbable += probable;
+            regionUpside += upside;
+
+            accountNodes.push({
+              id: 0,
+              tenantId,
+              territoryId: `acctview-account-${accountKey}`,
+              name: accountName,
+              ownerName: "",
+              parentTerritoryId: regionId,
+              accountIdLong: accountKey,
+              quota: 0,
+              closedWon,
+              committed,
+              probable,
+              upside,
+              totalPipeline,
+              mathForecast,
+              coverage: 0,
+            });
+          }
+
+          const regionTotalPipeline = regionCommitted + regionProbable + regionUpside;
+          result.push({
             id: 0,
             tenantId,
-            territoryId: `acctview-account-${accountKey}`,
-            name: accountName,
+            territoryId: regionId,
+            name: region,
             ownerName: "",
-            parentTerritoryId: regionId,
-            accountIdLong: accountKey,
+            parentTerritoryId: geoId,
             quota: 0,
-            closedWon,
-            committed,
-            probable,
-            upside,
-            totalPipeline,
-            mathForecast,
+            closedWon: regionClosedWon,
+            committed: regionCommitted,
+            probable: regionProbable,
+            upside: regionUpside,
+            totalPipeline: regionTotalPipeline,
+            mathForecast: regionClosedWon + regionCommitted + regionProbable,
             coverage: 0,
           });
+
+          result.push(...accountNodes);
+
+          geoClosedWon += regionClosedWon;
+          geoCommitted += regionCommitted;
+          geoProbable += regionProbable;
+          geoUpside += regionUpside;
         }
 
-        const regionTotalPipeline = regionCommitted + regionProbable + regionUpside;
+        const geoTotalPipeline = geoCommitted + geoProbable + geoUpside;
         result.push({
           id: 0,
           tenantId,
-          territoryId: regionId,
-          name: region,
+          territoryId: geoId,
+          name: geo,
           ownerName: "",
           parentTerritoryId: null,
           quota: 0,
-          closedWon: regionClosedWon,
-          committed: regionCommitted,
-          probable: regionProbable,
-          upside: regionUpside,
-          totalPipeline: regionTotalPipeline,
-          mathForecast: regionClosedWon + regionCommitted + regionProbable,
+          closedWon: geoClosedWon,
+          committed: geoCommitted,
+          probable: geoProbable,
+          upside: geoUpside,
+          totalPipeline: geoTotalPipeline,
+          mathForecast: geoClosedWon + geoCommitted + geoProbable,
           coverage: 0,
         });
-
-        result.push(...accountNodes);
       }
 
       res.json(result);
