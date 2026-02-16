@@ -341,6 +341,7 @@ export default function RubyAccounts() {
   const [editValues, setEditValues] = useState<Record<string, { csm: string; actionPlan: string; status: string }>>({});
   const [savingRow, setSavingRow] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz" | "large_deals">("ruby");
+  const [groupBy, setGroupBy] = useState<"parent" | "account">("parent");
   const [selectedQuarter, setSelectedQuarter] = useState<string>("all");
   const [sortField, setSortField] = useState<RubySortField>("totalArr");
   const [sortDir, setSortDir] = useState<RubySortDir>("desc");
@@ -358,13 +359,14 @@ export default function RubyAccounts() {
   const selectedQ = activeQuarter !== "all" ? quarters.find(q => q.value === activeQuarter) : null;
 
   const queryKey = selectedQ
-    ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end }]
-    : ["/api/ruby/accounts"];
+    ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end, groupBy }]
+    : ["/api/ruby/accounts", { groupBy }];
 
   const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; dealThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[]; largeDealsAccounts: AccountEntry[] }>({
     queryKey,
     queryFn: async () => {
       const params = new URLSearchParams();
+      params.set("groupBy", groupBy);
       if (selectedQ) {
         params.set("quarterStart", selectedQ.start);
         params.set("quarterEnd", selectedQ.end);
@@ -584,7 +586,28 @@ export default function RubyAccounts() {
             Ruby: negative pipeline &middot; Emerald: positive pipeline &middot; Topaz: stagnant pipeline (&lt;3% of $ARR)
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 border rounded-md p-0.5 bg-background">
+            <Button
+              variant={groupBy === "parent" ? "default" : "ghost"}
+              size="sm"
+              className="h-7 text-xs px-2.5"
+              onClick={() => setGroupBy("parent")}
+              data-testid="btn-ruby-group-parent"
+            >
+              Parent Account
+            </Button>
+            <Button
+              variant={groupBy === "account" ? "default" : "ghost"}
+              size="sm"
+              className="h-7 text-xs px-2.5"
+              onClick={() => setGroupBy("account")}
+              data-testid="btn-ruby-group-account"
+            >
+              Account
+            </Button>
+          </div>
+          <div className="h-5 w-px bg-border" />
           <Calendar className="h-4 w-4 text-muted-foreground" />
           <Select value={activeQuarter} onValueChange={setSelectedQuarter} data-testid="select-ruby-quarter">
             <SelectTrigger className="w-[220px] h-9" data-testid="select-ruby-quarter-trigger">

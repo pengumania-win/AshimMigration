@@ -797,6 +797,7 @@ export async function registerRoutes(
       const quarterParam = req.query.quarter as string | undefined;
       const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
       const dscThreshold = parseFloat(req.query.dscThreshold as string) || 100000;
+      const groupBy = (req.query.groupBy as string) === "account" ? "account" : "parent";
       const tenant = await storage.getTenant(tenantId);
       const fiscalStart = tenant?.fiscalYearStart || "jan";
       let opps = await storage.getOpportunities(tenantId);
@@ -819,8 +820,8 @@ export async function registerRoutes(
       const accountMap = new Map<string, { name: string; geo: string; area: string; region: string; opps: any[] }>();
 
       for (const o of opps) {
-        const accountKey = o.ultimateParentIdLong || o.accountIdLong;
-        const accountName = o.ultimateParentName || o.accountName;
+        const accountKey = groupBy === "account" ? (o.accountIdLong || o.ultimateParentIdLong) : (o.ultimateParentIdLong || o.accountIdLong);
+        const accountName = groupBy === "account" ? (o.accountName || o.ultimateParentName) : (o.ultimateParentName || o.accountName);
         if (!accountMap.has(accountKey)) {
           accountMap.set(accountKey, {
             name: accountName,
@@ -1691,6 +1692,7 @@ export async function registerRoutes(
       const tenant = await storage.getTenant(tenantId);
       const threshold = tenant?.rubyAccountThreshold ?? 100000;
       const topazThreshold = tenant?.topazAccountThreshold ?? 100000;
+      const groupBy = (req.query.groupBy as string) === "account" ? "account" : "parent";
       const opps = await storage.getOpportunities(tenantId);
       const actionPlans = await storage.getRubyActionPlans(tenantId);
 
@@ -1720,7 +1722,8 @@ export async function registerRoutes(
 
       const accountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; territoryGeo: string | null; territoryArea: string | null }>();
       for (const opp of filteredOpps) {
-        const parentId = opp.ultimateParentIdLong || opp.accountIdLong;
+        const parentId = groupBy === "account" ? (opp.accountIdLong || opp.ultimateParentIdLong) : (opp.ultimateParentIdLong || opp.accountIdLong);
+        const parentName = groupBy === "account" ? (opp.accountName || opp.ultimateParentName) : (opp.ultimateParentName || opp.accountName);
         const amt = (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.bookedArr != null && opp.bookedArr !== 0) ? opp.bookedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
         const pipelineAmt = isOpen(opp.stage) ? (opp.iArr ?? 0) : 0;
         const existing = accountMap.get(parentId);
@@ -1729,7 +1732,7 @@ export async function registerRoutes(
           existing.pipelineSum += pipelineAmt;
         } else {
           accountMap.set(parentId, {
-            ultimateParentName: opp.ultimateParentName || opp.accountName,
+            ultimateParentName: parentName,
             ultimateParentIdLong: parentId,
             totalArr: amt,
             pipelineSum: pipelineAmt,
@@ -1787,7 +1790,8 @@ export async function registerRoutes(
       const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
       const largeDealsAccountMap = new Map<string, { ultimateParentName: string; ultimateParentIdLong: string; totalArr: number; pipelineSum: number; territoryRegion: string | null; territoryGeo: string | null; territoryArea: string | null; closed: number; commit: number; probable: number; totalForecast: number }>();
       for (const opp of filteredOpps) {
-        const parentId = opp.ultimateParentIdLong || opp.accountIdLong;
+        const parentId = groupBy === "account" ? (opp.accountIdLong || opp.ultimateParentIdLong) : (opp.ultimateParentIdLong || opp.accountIdLong);
+        const parentName = groupBy === "account" ? (opp.accountName || opp.ultimateParentName) : (opp.ultimateParentName || opp.accountName);
         const amt = opp.iArr ?? 0;
         const existing = largeDealsAccountMap.get(parentId);
         const isClosed = isClosedWon(opp.stage) || opp.forecastCategory === "Closed";
@@ -1806,7 +1810,7 @@ export async function registerRoutes(
           existing.totalForecast = existing.closed + existing.commit + existing.probable;
         } else {
           largeDealsAccountMap.set(parentId, {
-            ultimateParentName: opp.ultimateParentName || opp.accountName,
+            ultimateParentName: parentName,
             ultimateParentIdLong: parentId,
             totalArr: Math.abs(amt),
             pipelineSum: pipelineAmt,

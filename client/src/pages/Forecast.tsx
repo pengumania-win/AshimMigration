@@ -1008,6 +1008,7 @@ export default function Forecast() {
   const [viewMode, setViewMode] = useState<"opportunity" | "account_sales" | "account_finance">("opportunity");
   const [dealThreshold, setDealThreshold] = useState(100000);
   const [dscThreshold, setDscThreshold] = useState(100000);
+  const [financeGroupBy, setFinanceGroupBy] = useState<"parent" | "account">("parent");
   const [selectedFinanceNode, setSelectedFinanceNode] = useState<{ categoryKey: string; node: any; column: string } | null>(null);
 
   const { data: tenant } = useQuery<any>({
@@ -1115,12 +1116,13 @@ export default function Forecast() {
     params.set("quarter", activeQuarter);
     params.set("dealThreshold", dealThreshold.toString());
     params.set("dscThreshold", dscThreshold.toString());
+    params.set("groupBy", financeGroupBy);
     if (filterQueryString) {
       const fp = new URLSearchParams(filterQueryString);
       fp.forEach((v, k) => params.set(k, v));
     }
     return `/api/forecast/finance-model-view?${params.toString()}`;
-  }, [activeQuarter, filterQueryString, dealThreshold, dscThreshold]);
+  }, [activeQuarter, filterQueryString, dealThreshold, dscThreshold, financeGroupBy]);
 
   const { data: financeModelData, isLoading: financeModelLoading } = useQuery<Record<string, { totalForecast: number; accountCount: number; nodes: any[] }>>({
     queryKey: [financeModelUrl],
@@ -1344,6 +1346,27 @@ export default function Forecast() {
       {viewMode === "account_finance" ? (
         <div className="space-y-4">
           <div className="flex items-center gap-4 p-3 rounded-lg border bg-muted/30">
+            <div className="flex items-center gap-1 border rounded-md p-0.5 bg-background">
+              <Button
+                variant={financeGroupBy === "parent" ? "default" : "ghost"}
+                size="sm"
+                className="h-7 text-xs px-2.5"
+                onClick={() => { setFinanceGroupBy("parent"); setSelectedFinanceNode(null); }}
+                data-testid="btn-finance-group-parent"
+              >
+                Parent Account
+              </Button>
+              <Button
+                variant={financeGroupBy === "account" ? "default" : "ghost"}
+                size="sm"
+                className="h-7 text-xs px-2.5"
+                onClick={() => { setFinanceGroupBy("account"); setSelectedFinanceNode(null); }}
+                data-testid="btn-finance-group-account"
+              >
+                Account
+              </Button>
+            </div>
+            <div className="h-5 w-px bg-border" />
             <span className="text-sm font-medium text-muted-foreground">Thresholds:</span>
             <div className="flex items-center gap-2">
               <label className="text-xs text-muted-foreground">Deals</label>
