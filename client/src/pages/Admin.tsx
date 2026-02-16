@@ -381,7 +381,7 @@ export default function Admin() {
                     <Input
                       type="number"
                       data-testid="input-ticker-value"
-                      defaultValue={tenant?.tickerTimeframeValue ?? 72}
+                      defaultValue={tenant?.tickerTimeframeValue ?? 7}
                       key={tenant?.tickerTimeframeValue}
                       className="w-20"
                       min={1}
@@ -389,7 +389,7 @@ export default function Admin() {
                     />
                     <select
                       data-testid="select-ticker-unit"
-                      defaultValue={tenant?.tickerTimeframeUnit ?? "hours"}
+                      defaultValue={tenant?.tickerTimeframeUnit ?? "days"}
                       key={`unit-${tenant?.tickerTimeframeUnit}`}
                       className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                       onChange={(e) => setTickerTimeframeUnit(e.target.value)}

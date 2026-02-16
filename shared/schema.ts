@@ -25,8 +25,8 @@ export const tenants = pgTable("tenants", {
   sfLastSync: timestamp("sf_last_sync"),
   rubyAccountThreshold: real("ruby_account_threshold").notNull().default(100000),
   topazAccountThreshold: real("topaz_account_threshold").notNull().default(100000),
-  tickerTimeframeValue: integer("ticker_timeframe_value").notNull().default(72),
-  tickerTimeframeUnit: text("ticker_timeframe_unit").notNull().default("hours"),
+  tickerTimeframeValue: integer("ticker_timeframe_value").notNull().default(7),
+  tickerTimeframeUnit: text("ticker_timeframe_unit").notNull().default("days"),
 });
 
 export const opportunities = pgTable("opportunities", {
