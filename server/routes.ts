@@ -1046,11 +1046,6 @@ export async function registerRoutes(
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
-      const allBillingSegments = await storage.getBillingSegments(tenantId);
-      const quarterRange2 = quarterParam ? getFiscalQuarterRange(quarterParam, fiscalStart) : null;
-      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments, quarterRange2);
-      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
-
       const accountMap = new Map<string, { name: string; geo: string; area: string; region: string; opps: any[] }>();
 
       for (const o of opps) {
@@ -1065,10 +1060,10 @@ export async function registerRoutes(
             opps: [],
           });
         }
-        accountMap.get(accountKey)!.opps.push({ ...o, _amount: getAmount(o) });
+        accountMap.get(accountKey)!.opps.push(o);
       }
 
-      const categories: Record<string, { accounts: Map<string, { name: string; geo: string; area: string; region: string; closed: number; commit: number; probable: number; totalForecast: number; oppCount: number }> }> = {
+      const categories: Record<string, { accounts: Map<string, { name: string; geo: string; area: string; region: string; closedWonBooked: number; cwp: number; closed: number; commit: number; probable: number; totalForecast: number; oppCount: number }> }> = {
         large_deals: { accounts: new Map() },
         flow_deals: { accounts: new Map() },
         large_dsc: { accounts: new Map() },
@@ -1076,22 +1071,27 @@ export async function registerRoutes(
       };
 
       for (const [accountKey, acctData] of accountMap.entries()) {
-        const closed = acctData.opps
-          .filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed")
-          .reduce((s, o) => s + o._amount, 0);
-        const commit = acctData.opps
-          .filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit"))
-          .reduce((s, o) => s + o._amount, 0);
-        const probable = acctData.opps
-          .filter(o => isOpen(o.stage) && o.forecastCategory === "Probable")
-          .reduce((s, o) => s + o._amount, 0);
+        const closedWonBooked = acctData.opps
+          .filter(o => o.stage === "Closed Won Booked")
+          .reduce((s, o) => s + getOppIarr(o), 0);
+        const cwp = acctData.opps
+          .filter(o => o.stage === "Closed Won Pending")
+          .reduce((s, o) => s + getOppIarr(o), 0);
+        const closed = closedWonBooked + cwp;
+        const remaining = acctData.opps.filter(o => o.stage !== "Closed Won Booked" && o.stage !== "Closed Won Pending" && isOpen(o.stage));
+        const commit = remaining
+          .filter(o => o.forecastCategory === "Commit")
+          .reduce((s, o) => s + getOppIarr(o), 0);
+        const probable = remaining
+          .filter(o => o.forecastCategory === "Probable")
+          .reduce((s, o) => s + getOppIarr(o), 0);
         const totalForecast = closed + commit + probable;
 
         let category: string;
         if (totalForecast >= 0) {
           category = totalForecast >= dealThreshold ? "large_deals" : "flow_deals";
         } else {
-          category = Math.abs(totalForecast) >= dscThreshold ? "large_dsc" : "small_dsc";
+          category = Math.abs(totalForecast) > dscThreshold ? "small_dsc" : "large_dsc";
         }
 
         categories[category].accounts.set(accountKey, {
@@ -1099,6 +1099,8 @@ export async function registerRoutes(
           geo: acctData.geo,
           area: acctData.area,
           region: acctData.region,
+          closedWonBooked,
+          cwp,
           closed,
           commit,
           probable,
@@ -1123,23 +1125,25 @@ export async function registerRoutes(
 
         for (const [geo, geoAreas] of geoMap.entries()) {
           const geoId = `fm-${catKey}-geo-${geo}`;
-          let geoClosed = 0, geoCommit = 0, geoProbable = 0;
+          let geoCWB = 0, geoCWP = 0, geoClosed = 0, geoCommit = 0, geoProbable = 0;
 
           for (const [area, areaRegions] of geoAreas.entries()) {
             const areaId = `fm-${catKey}-area-${geo}-${area}`;
-            let areaClosed = 0, areaCommit = 0, areaProbable = 0;
+            let areaCWB = 0, areaCWP = 0, areaClosed = 0, areaCommit = 0, areaProbable = 0;
 
             for (const [region, regionAccounts] of areaRegions.entries()) {
               const regionId = `fm-${catKey}-region-${geo}-${area}-${region}`;
-              let regionClosed = 0, regionCommit = 0, regionProbable = 0;
+              let regionCWB = 0, regionCWP = 0, regionClosed = 0, regionCommit = 0, regionProbable = 0;
 
               for (const [accountKey, acct] of regionAccounts.entries()) {
-                regionClosed += acct.closed; regionCommit += acct.commit; regionProbable += acct.probable;
+                regionCWB += acct.closedWonBooked; regionCWP += acct.cwp; regionClosed += acct.closed; regionCommit += acct.commit; regionProbable += acct.probable;
                 nodes.push({
                   territoryId: `fm-${catKey}-account-${accountKey}`,
                   name: acct.name,
                   parentTerritoryId: regionId,
                   accountIdLong: accountKey,
+                  closedWonBooked: acct.closedWonBooked,
+                  cwp: acct.cwp,
                   closed: acct.closed,
                   commit: acct.commit,
                   probable: acct.probable,
@@ -1151,15 +1155,15 @@ export async function registerRoutes(
                 });
               }
 
-              nodes.push({ territoryId: regionId, name: region, parentTerritoryId: areaId, closed: regionClosed, commit: regionCommit, probable: regionProbable, totalForecast: regionClosed + regionCommit + regionProbable });
-              areaClosed += regionClosed; areaCommit += regionCommit; areaProbable += regionProbable;
+              nodes.push({ territoryId: regionId, name: region, parentTerritoryId: areaId, closedWonBooked: regionCWB, cwp: regionCWP, closed: regionClosed, commit: regionCommit, probable: regionProbable, totalForecast: regionClosed + regionCommit + regionProbable });
+              areaCWB += regionCWB; areaCWP += regionCWP; areaClosed += regionClosed; areaCommit += regionCommit; areaProbable += regionProbable;
             }
 
-            nodes.push({ territoryId: areaId, name: area, parentTerritoryId: geoId, closed: areaClosed, commit: areaCommit, probable: areaProbable, totalForecast: areaClosed + areaCommit + areaProbable });
-            geoClosed += areaClosed; geoCommit += areaCommit; geoProbable += areaProbable;
+            nodes.push({ territoryId: areaId, name: area, parentTerritoryId: geoId, closedWonBooked: areaCWB, cwp: areaCWP, closed: areaClosed, commit: areaCommit, probable: areaProbable, totalForecast: areaClosed + areaCommit + areaProbable });
+            geoCWB += areaCWB; geoCWP += areaCWP; geoClosed += areaClosed; geoCommit += areaCommit; geoProbable += areaProbable;
           }
 
-          nodes.push({ territoryId: geoId, name: geo, parentTerritoryId: null, closed: geoClosed, commit: geoCommit, probable: geoProbable, totalForecast: geoClosed + geoCommit + geoProbable });
+          nodes.push({ territoryId: geoId, name: geo, parentTerritoryId: null, closedWonBooked: geoCWB, cwp: geoCWP, closed: geoClosed, commit: geoCommit, probable: geoProbable, totalForecast: geoClosed + geoCommit + geoProbable });
         }
 
         return nodes;

@@ -841,16 +841,12 @@ const FinanceCategoryRow = ({ node, level = 0, collapseKey, compact = false, onC
             )}
           </div>
         </TableCell>
+        {clickableCell(node.closedWonBooked ?? 0, "closedWonBooked")}
+        {clickableCell(node.cwp ?? 0, "cwp")}
         {clickableCell(node.closed ?? 0, "closed")}
         {clickableCell(node.commit ?? 0, "commit")}
         {clickableCell(node.probable ?? 0, "probable")}
         {clickableCell(node.totalForecast ?? 0, "total", `font-semibold ${(node.totalForecast ?? 0) >= 0 ? "text-emerald-600" : "text-rose-600"}`)}
-        <TableCell className={`text-right ${compact ? "text-[11px] py-1" : "text-sm"} text-muted-foreground tabular-nums`}>
-          —
-        </TableCell>
-        <TableCell className={`text-right ${compact ? "text-[11px] py-1" : "text-sm"} text-muted-foreground tabular-nums`}>
-          —
-        </TableCell>
       </TableRow>
       {expanded && hasChildren && node.children.map((child: any) => (
         <FinanceCategoryRow key={child.territoryId} node={child} level={level + 1} collapseKey={collapseKey} compact={compact} onCellClick={onCellClick} selectedNodeId={selectedNodeId} />
@@ -1405,12 +1401,12 @@ export default function Forecast() {
                           <TableHeader>
                             <TableRow className="bg-muted/30 text-[10px]">
                               <TableHead className="text-left py-1 px-0.5">Name</TableHead>
+                              <TableHead className="text-right w-[55px] py-1 px-0.5">CWB</TableHead>
+                              <TableHead className="text-right w-[55px] py-1 px-0.5">CWP</TableHead>
                               <TableHead className="text-right w-[55px] py-1 px-0.5">Closed</TableHead>
                               <TableHead className="text-right w-[55px] py-1 px-0.5">Commit</TableHead>
                               <TableHead className="text-right w-[55px] py-1 px-0.5">Probable</TableHead>
                               <TableHead className="text-right w-[60px] py-1 px-0.5 font-semibold">Total</TableHead>
-                              <TableHead className="text-right w-[55px] py-1 px-0.5">Lin %</TableHead>
-                              <TableHead className="text-right w-[60px] py-1 px-0.5">Fin Fcst</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -1435,7 +1431,7 @@ export default function Forecast() {
 
             <div className="flex-[3] min-w-0">
               {selectedFinanceNode ? (() => {
-                const colLabel: Record<string, string> = { closed: "Closed", commit: "Commit", probable: "Probable", total: "Total Forecast" };
+                const colLabel: Record<string, string> = { closedWonBooked: "CWB", cwp: "CWP", closed: "Closed", commit: "Commit", probable: "Probable", total: "Total Forecast" };
                 const clickedCol = selectedFinanceNode.column;
                 const node = selectedFinanceNode.node;
                 const catMeta = FINANCE_CATEGORIES.find(c => c.key === selectedFinanceNode.categoryKey);
@@ -1491,9 +1487,10 @@ export default function Forecast() {
                             accountList.map((acct: any, idx: number) => {
                               const amt = clickedCol === "total" ? (acct.totalForecast ?? 0) : (acct[clickedCol] ?? 0);
                               const parts: string[] = [];
-                              if ((acct.closed ?? 0) !== 0) parts.push("Closed");
+                              if ((acct.closedWonBooked ?? 0) !== 0) parts.push("CWB");
+                              if ((acct.cwp ?? 0) !== 0) parts.push("CWP");
                               if ((acct.commit ?? 0) !== 0) parts.push("Commit");
-                              if ((acct.probable ?? 0) !== 0) parts.push("Best Case");
+                              if ((acct.probable ?? 0) !== 0) parts.push("Probable");
                               const fcTag = parts.length > 0 ? parts.join(", ") : "—";
                               const acctKey = acct.name || acct.territoryId || String(idx);
                               const isExpanded = expandedFinanceAccounts[acctKey] ?? false;
