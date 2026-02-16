@@ -279,7 +279,8 @@ const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Owner": "ownerName",
   "Currency": "opportunityCurrency",
   "Amount": "totalAmount",
-  "Forecast": "forecastAmount",
+  "Forecast": "forecastCategory",
+  "Forecast Amount": "forecastAmount",
   "ARR": "iArr",
   "ACV": "acv",
   "TCV": "tcv",
@@ -1715,7 +1716,27 @@ export async function registerRoutes(
           for (const opp of mappedOpps) {
             deduped.set(opp.opportunityId, opp);
           }
-          const uniqueOpps = Array.from(deduped.values());
+          const uniqueOpps = Array.from(deduped.values()).map(opp => {
+            if (!opp.forecastCategory || opp.forecastCategory === "Pipeline") {
+              const stage = (opp.stage || "").trim();
+              if (stage === "Closed Won Booked" || stage === "Closed Won Pending" || stage === "Closed") {
+                opp.forecastCategory = "Closed";
+              } else if (stage === "Negotiation") {
+                opp.forecastCategory = "Commit";
+              } else if (stage === "Proposal" || stage === "Business Qualification") {
+                opp.forecastCategory = "Probable";
+              } else if (stage === "Technical Qualification" || stage === "Deal Registration" || stage === "Open" || stage === "Meeting Held") {
+                opp.forecastCategory = "Upside";
+              } else if (stage === "Discovery" || stage === "Prospect") {
+                opp.forecastCategory = "Discovery";
+              } else if (stage === "Closed Lost" || stage === "Closed Merged" || stage === "Closed Ripped" || stage === "Declined" || stage === "Meeting Cancelled") {
+                opp.forecastCategory = "Omitted";
+              } else {
+                opp.forecastCategory = "Pipeline";
+              }
+            }
+            return opp;
+          });
           console.log(`[upload] Mapped ${mappedOpps.length} rows, deduplicated to ${uniqueOpps.length} unique opportunities, starting bulk insert...`);
           recordCount = await storage.bulkUpsertOpportunities(uniqueOpps);
           console.log(`[upload] Bulk insert completed: ${recordCount} records`);
