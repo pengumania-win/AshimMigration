@@ -1371,8 +1371,7 @@ export async function registerRoutes(
     try {
       const tenantId = req.session.tenantId!;
       const tenant = await storage.getTenant(tenantId);
-      const rubyThreshold = tenant?.rubyAccountThreshold ?? 100000;
-      const emeraldThreshold = tenant?.emeraldAccountThreshold ?? 10000;
+      const threshold = tenant?.rubyAccountThreshold ?? 100000;
       const opps = await storage.getOpportunities(tenantId);
       const actionPlans = await storage.getRubyActionPlans(tenantId);
 
@@ -1418,47 +1417,35 @@ export async function registerRoutes(
         }
       }
 
-      const allAccounts = Array.from(accountMap.values())
+      const qualifiedAccounts = Array.from(accountMap.values())
+        .filter(a => a.totalArr >= threshold)
+        .sort((a, b) => b.totalArr - a.totalArr);
+
+      const mapAccount = (a: typeof qualifiedAccounts[0], tier: "ruby" | "emerald") => {
+        const plan = planMap.get(a.ultimateParentIdLong);
+        return {
+          ultimateParentName: a.ultimateParentName,
+          ultimateParentIdLong: a.ultimateParentIdLong,
+          totalArr: a.totalArr,
+          pipelineSum: a.pipelineSum,
+          territory: a.territoryRegion || "Unassigned",
+          csm: plan?.csmName || "",
+          actionPlanId: plan?.id || null,
+          actionPlan: plan?.actionPlan || "",
+          status: plan?.status || "not_started",
+          tier,
+        };
+      };
+
+      const rubyAccounts = qualifiedAccounts
+        .filter(a => a.pipelineSum < 0)
+        .map(a => mapAccount(a, "ruby"));
+
+      const emeraldAccounts = qualifiedAccounts
         .filter(a => a.pipelineSum > 0)
-        .sort((a, b) => b.pipelineSum - a.pipelineSum);
+        .map(a => mapAccount(a, "emerald"));
 
-      const rubyAccounts = allAccounts
-        .filter(a => a.pipelineSum >= rubyThreshold)
-        .map(a => {
-          const plan = planMap.get(a.ultimateParentIdLong);
-          return {
-            ultimateParentName: a.ultimateParentName,
-            ultimateParentIdLong: a.ultimateParentIdLong,
-            totalArr: a.totalArr,
-            pipelineSum: a.pipelineSum,
-            territory: a.territoryRegion || "Unassigned",
-            csm: plan?.csmName || "",
-            actionPlanId: plan?.id || null,
-            actionPlan: plan?.actionPlan || "",
-            status: plan?.status || "not_started",
-            tier: "ruby" as const,
-          };
-        });
-
-      const emeraldAccounts = allAccounts
-        .filter(a => a.pipelineSum >= emeraldThreshold && a.pipelineSum < rubyThreshold)
-        .map(a => {
-          const plan = planMap.get(a.ultimateParentIdLong);
-          return {
-            ultimateParentName: a.ultimateParentName,
-            ultimateParentIdLong: a.ultimateParentIdLong,
-            totalArr: a.totalArr,
-            pipelineSum: a.pipelineSum,
-            territory: a.territoryRegion || "Unassigned",
-            csm: plan?.csmName || "",
-            actionPlanId: plan?.id || null,
-            actionPlan: plan?.actionPlan || "",
-            status: plan?.status || "not_started",
-            tier: "emerald" as const,
-          };
-        });
-
-      res.json({ threshold: rubyThreshold, emeraldThreshold, accounts: rubyAccounts, emeraldAccounts });
+      res.json({ threshold, accounts: rubyAccounts, emeraldAccounts });
     } catch (err) {
       console.error("Ruby accounts error:", err);
       res.status(500).json({ message: "Failed to load ruby accounts" });

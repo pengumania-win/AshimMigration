@@ -24,7 +24,6 @@ export const tenants = pgTable("tenants", {
   sfOrgId: text("sf_org_id"),
   sfLastSync: timestamp("sf_last_sync"),
   rubyAccountThreshold: real("ruby_account_threshold").notNull().default(100000),
-  emeraldAccountThreshold: real("emerald_account_threshold").notNull().default(10000),
 });
 
 export const opportunities = pgTable("opportunities", {

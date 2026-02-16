@@ -387,8 +387,8 @@ export default function RubyAccounts() {
               <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : "Emerald"} Accounts</p>
               <p className="text-sm">
                 {activeTab === "ruby"
-                  ? `No accounts meet the ${formatCurrency(threshold)} $ARR threshold. Adjust in Admin Settings.`
-                  : "No accounts with positive $ARR below the Ruby threshold."}
+                  ? `No accounts with $ARR >= ${formatCurrency(threshold)} and negative pipeline found.`
+                  : `No accounts with $ARR >= ${formatCurrency(threshold)} and positive pipeline found.`}
               </p>
             </div>
           ) : (
