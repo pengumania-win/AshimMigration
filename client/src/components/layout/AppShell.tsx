@@ -1,4 +1,3 @@
-import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarProvider, SidebarRail, SidebarTrigger, SidebarInset } from "@/components/ui/sidebar";
 import { Link, useLocation } from "wouter";
 import { 
   LayoutDashboard, 
@@ -7,13 +6,11 @@ import {
   Bell, 
   Settings, 
   LogOut, 
-  Search,
-  PieChart,
-  Target,
-  ShieldAlert,
-  ChevronRight,
   GitCompareArrows,
-  Gem
+  Gem,
+  ShieldAlert,
+  Target,
+  ChevronDown
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -25,15 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { Separator } from "@/components/ui/separator";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
@@ -43,7 +31,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Forecast", href: "/app/forecast", icon: BarChart3 },
     { name: "Bridge", href: "/app/bridge", icon: GitCompareArrows },
     { name: "Pipeline", href: "/app/pipeline", icon: ListFilter },
-    { name: "Account Management", href: "/app/ruby", icon: Gem },
+    { name: "Accounts", href: "/app/ruby", icon: Gem },
     { name: "Alerts", href: "/app/alerts", icon: Bell },
   ];
 
@@ -53,155 +41,111 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Quotas", href: "/app/admin/quotas", icon: Target },
   ];
 
+  const isAdminActive = adminNavigation.some(item => location === item.href);
+
   return (
-    <SidebarProvider>
-      <div className="flex min-h-screen w-full bg-background">
-        <Sidebar collapsible="icon" className="border-r border-sidebar-border">
-          <SidebarHeader className="h-16 flex items-center px-4 border-b border-sidebar-border/50">
-            <div className="flex items-center gap-2 font-bold text-xl tracking-tight text-sidebar-primary-foreground">
-              <div className="size-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-                </svg>
-              </div>
-              <span className="group-data-[collapsible=icon]:hidden text-sidebar-foreground">RevPulse</span>
+    <div className="flex flex-col min-h-screen w-full bg-background">
+      <header className="h-12 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50 shrink-0">
+        <div className="flex items-center h-full px-4 gap-1">
+          <Link href="/app/dashboard" className="flex items-center gap-2 mr-4 shrink-0">
+            <div className="size-7 rounded-md bg-primary flex items-center justify-center text-primary-foreground">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+              </svg>
             </div>
-          </SidebarHeader>
-          
-          <SidebarContent className="px-2 py-4 gap-4">
-            <SidebarMenu>
-              {navigation.map((item) => (
-                <SidebarMenuItem key={item.name}>
-                  <SidebarMenuButton 
-                    asChild 
-                    isActive={location === item.href || location.startsWith(`${item.href}/`)}
-                    tooltip={item.name}
-                    className="font-medium"
+            <span className="font-bold text-base tracking-tight hidden sm:inline" data-testid="text-app-name">RevPulse</span>
+          </Link>
+
+          <nav className="flex items-center gap-0.5 overflow-x-auto scrollbar-none">
+            {navigation.map((item) => {
+              const isActive = location === item.href || location.startsWith(`${item.href}/`);
+              return (
+                <Link key={item.name} href={item.href}>
+                  <button
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                      isActive
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                    }`}
+                    data-testid={`nav-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
                   >
-                    <Link href={item.href}>
-                      <item.icon className="size-5" />
-                      <span>{item.name}</span>
+                    <item.icon className="size-4" />
+                    <span className="hidden md:inline">{item.name}</span>
+                  </button>
+                </Link>
+              );
+            })}
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                    isAdminActive
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:text-foreground hover:bg-muted/60"
+                  }`}
+                  data-testid="nav-admin"
+                >
+                  <Settings className="size-4" />
+                  <span className="hidden md:inline">Admin</span>
+                  <ChevronDown className="size-3 opacity-60" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-48">
+                {adminNavigation.map((item) => (
+                  <DropdownMenuItem key={item.name} asChild>
+                    <Link href={item.href} className="flex items-center gap-2 cursor-pointer">
+                      <item.icon className="size-4" />
+                      {item.name}
                     </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </nav>
 
-            <div className="px-2 py-2">
-              <Separator className="bg-sidebar-border" />
-            </div>
-
-            <SidebarMenu>
-              <div className="px-2 text-xs font-semibold text-sidebar-foreground/50 mb-2 group-data-[collapsible=icon]:hidden">
-                ADMIN
-              </div>
-              {adminNavigation.map((item) => (
-                <SidebarMenuItem key={item.name}>
-                  <SidebarMenuButton 
-                    asChild 
-                    isActive={location === item.href}
-                    tooltip={item.name}
-                  >
-                    <Link href={item.href}>
-                      <item.icon className="size-5" />
-                      <span>{item.name}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarContent>
-
-          <SidebarFooter className="border-t border-sidebar-border/50 p-2">
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <SidebarMenuButton
-                      size="lg"
-                      className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-                    >
-                      <Avatar className="h-8 w-8 rounded-lg">
-                        <AvatarImage src="https://github.com/shadcn.png" alt="User" />
-                        <AvatarFallback className="rounded-lg">JD</AvatarFallback>
-                      </Avatar>
-                      <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-                        <span className="truncate font-semibold">John Doe</span>
-                        <span className="truncate text-xs text-muted-foreground">VP of Sales</span>
-                      </div>
-                      <ChevronRight className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
-                    </SidebarMenuButton>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    className="w-[--radix-dropdown-menu-trigger-width] min-w-56 rounded-lg"
-                    side="bottom"
-                    align="end"
-                    sideOffset={4}
-                  >
-                    <DropdownMenuLabel className="p-0 font-normal">
-                      <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                        <Avatar className="h-8 w-8 rounded-lg">
-                          <AvatarImage src="https://github.com/shadcn.png" alt="User" />
-                          <AvatarFallback className="rounded-lg">JD</AvatarFallback>
-                        </Avatar>
-                        <div className="grid flex-1 text-left text-sm leading-tight">
-                          <span className="truncate font-semibold">John Doe</span>
-                          <span className="truncate text-xs text-muted-foreground">john@acme.com</span>
-                        </div>
-                      </div>
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem>
-                      <LogOut className="mr-2 size-4" />
-                      Log out
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarFooter>
-          <SidebarRail />
-        </Sidebar>
-
-        <SidebarInset>
-          <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12 border-b bg-background sticky top-0 z-10">
-            <div className="flex items-center gap-2 px-4">
-              <SidebarTrigger className="-ml-1" />
-              <Separator orientation="vertical" className="mr-2 h-4" />
-              <Breadcrumb>
-                <BreadcrumbList>
-                  <BreadcrumbItem className="hidden md:block">
-                    <BreadcrumbLink href="#">
-                      RevPulse
-                    </BreadcrumbLink>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator className="hidden md:block" />
-                  <BreadcrumbItem>
-                    <BreadcrumbPage className="capitalize font-medium text-foreground">
-                      {location.split('/').pop() || 'Dashboard'}
-                    </BreadcrumbPage>
-                  </BreadcrumbItem>
-                </BreadcrumbList>
-              </Breadcrumb>
-            </div>
-            <div className="ml-auto px-4 flex items-center gap-2">
-              <Button variant="ghost" size="icon" className="text-muted-foreground">
-                <Search className="size-5" />
+          <div className="ml-auto flex items-center gap-1">
+            <Link href="/app/alerts">
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground relative" data-testid="btn-alerts-top">
+                <Bell className="size-4" />
+                <span className="absolute top-1 right-1 size-1.5 bg-destructive rounded-full"></span>
               </Button>
-              <Button variant="ghost" size="icon" className="text-muted-foreground relative">
-                <Bell className="size-5" />
-                <span className="absolute top-2 right-2 size-2 bg-destructive rounded-full border-2 border-background"></span>
-              </Button>
-            </div>
-          </header>
-          
-          <main className="flex-1 overflow-y-auto bg-muted/20">
-            <div className="p-6 max-w-[1600px] mx-auto w-full space-y-6">
-              {children}
-            </div>
-          </main>
-        </SidebarInset>
-      </div>
-    </SidebarProvider>
+            </Link>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2" data-testid="btn-user-menu">
+                  <Avatar className="h-6 w-6">
+                    <AvatarImage src="https://github.com/shadcn.png" alt="User" />
+                    <AvatarFallback className="text-xs">JD</AvatarFallback>
+                  </Avatar>
+                  <span className="hidden lg:inline text-sm font-medium">John Doe</span>
+                  <ChevronDown className="size-3 opacity-60" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel className="font-normal">
+                  <div className="flex flex-col space-y-1">
+                    <p className="text-sm font-medium">John Doe</p>
+                    <p className="text-xs text-muted-foreground">john@acme.com</p>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="cursor-pointer">
+                  <LogOut className="mr-2 size-4" />
+                  Log out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto bg-muted/20">
+        <div className="p-4 md:p-6 max-w-[1800px] mx-auto w-full space-y-4">
+          {children}
+        </div>
+      </main>
+    </div>
   );
 }
