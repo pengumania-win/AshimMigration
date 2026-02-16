@@ -60,7 +60,15 @@ function getAmountWithBillingSegments(o: any, bsMap: BillingSegmentIarrMap | nul
   if (bsMap && bsMap.size > 0 && bsMap.has(o.opportunityId)) {
     return bsMap.get(o.opportunityId)!;
   }
-  return o.reportingQuarterIarr ?? 0;
+  if (o.reportingQuarterIarr != null && o.reportingQuarterIarr !== 0) return o.reportingQuarterIarr;
+  if (o.segmentReportingQuarterIarrConverted != null && o.segmentReportingQuarterIarrConverted !== 0) return o.segmentReportingQuarterIarrConverted;
+  return o.iArr ?? 0;
+}
+
+function getOppIarr(o: any): number {
+  if (o.reportingQuarterIarr != null && o.reportingQuarterIarr !== 0) return o.reportingQuarterIarr;
+  if (o.segmentReportingQuarterIarrConverted != null && o.segmentReportingQuarterIarrConverted !== 0) return o.segmentReportingQuarterIarrConverted;
+  return o.iArr ?? 0;
 }
 
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
@@ -2414,8 +2422,8 @@ export async function registerRoutes(
       for (const opp of filteredOpps) {
         const parentId = groupBy === "account" ? (opp.accountIdLong || opp.ultimateParentIdLong) : (opp.ultimateParentIdLong || opp.accountIdLong);
         const parentName = groupBy === "account" ? (opp.accountName || opp.ultimateParentName) : (opp.ultimateParentName || opp.accountName);
-        const amt = (opp.reportingQuarterIarr != null && opp.reportingQuarterIarr !== 0) ? opp.reportingQuarterIarr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
-        const pipelineAmt = isOpen(opp.stage) ? ((opp.reportingQuarterIarr != null && opp.reportingQuarterIarr !== 0) ? opp.reportingQuarterIarr : (opp.iArr ?? 0)) : 0;
+        const amt = getOppIarr(opp);
+        const pipelineAmt = isOpen(opp.stage) ? getOppIarr(opp) : 0;
         const existing = accountMap.get(parentId);
         if (existing) {
           existing.totalArr += amt;
