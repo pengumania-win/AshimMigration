@@ -54,10 +54,25 @@ const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Forecast Amount (converted)": "forecastAmount",
 };
 
+function normalizeHeader(h: string): string {
+  return h
+    .replace(/[\u00A0\u2000-\u200B\u202F\u205F\u3000]/g, " ")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+const NORMALIZED_HEADER_MAP: Record<string, string> = {};
+for (const [key, value] of Object.entries(UPLOAD_HEADER_MAP)) {
+  NORMALIZED_HEADER_MAP[normalizeHeader(key)] = value;
+}
+
 function mapUploadHeaders(row: Record<string, any>): Record<string, any> {
   const mapped: Record<string, any> = {};
   for (const [key, value] of Object.entries(row)) {
-    const mappedKey = UPLOAD_HEADER_MAP[key] || key;
+    const normalized = normalizeHeader(key);
+    const mappedKey = UPLOAD_HEADER_MAP[key] || NORMALIZED_HEADER_MAP[normalized] || key;
     mapped[mappedKey] = value;
   }
   return mapped;
@@ -251,11 +266,18 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const opps = await storage.getOpportunities(tenantId);
 
-      const closedWon = opps.filter(o => isClosedWon(o.stage)).reduce((s, o) => s + o.iArr, 0);
-      const commit = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o.iArr, 0);
-      const probable = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Best Case").reduce((s, o) => s + o.iArr, 0);
-      const upside = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o.iArr, 0);
-      const pipeline = opps.filter(o => isOpen(o.stage)).reduce((s, o) => s + o.iArr, 0);
+      const getAmount = (o: any) => {
+        if (o.iArr != null && o.iArr !== 0) return o.iArr;
+        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
+        if (o.bookedArr != null && o.bookedArr !== 0) return o.bookedArr;
+        if (o.totalAmount != null && o.totalAmount !== 0) return o.totalAmount;
+        return 0;
+      };
+      const closedWon = opps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + getAmount(o), 0);
+      const commit = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
+      const probable = opps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + getAmount(o), 0);
+      const upside = opps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + getAmount(o), 0);
+      const pipeline = opps.filter(o => isOpen(o.stage) && o.forecastCategory !== "Closed" && o.forecastCategory !== "Omitted").reduce((s, o) => s + getAmount(o), 0);
 
       const quotas = await storage.getQuotas(tenantId);
       const totalQuota = quotas.reduce((s, q) => s + q.q1, 0) || 2500000;
@@ -397,31 +419,104 @@ export async function registerRoutes(
         return ids;
       }
 
-      const enriched = territories.map(t => {
-        const descendantIds = getDescendantIds(t.territoryId);
-        const tOpps = opps.filter(o => o.territoryRegion && descendantIds.includes(o.territoryRegion));
-        const closedWon = tOpps.filter(o => isClosedWon(o.stage)).reduce((s, o) => s + o.iArr, 0);
-        const committed = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + o.iArr, 0);
-        const probable = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Best Case").reduce((s, o) => s + o.iArr, 0);
-        const upside = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + o.iArr, 0);
-        const totalPipeline = committed + probable + upside;
-        const mathForecast = closedWon + committed + probable;
+      const getAmount = (o: any) => {
+        if (o.iArr != null && o.iArr !== 0) return o.iArr;
+        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
+        if (o.bookedArr != null && o.bookedArr !== 0) return o.bookedArr;
+        if (o.totalAmount != null && o.totalAmount !== 0) return o.totalAmount;
+        return 0;
+      };
 
-        const descendantQuotas = allQuotas.filter(q => q.territoryId && descendantIds.includes(q.territoryId));
-        const quotaAmount = descendantQuotas.reduce((s, q) => s + q.q1, 0);
-
-        return {
-          ...t,
-          quota: quotaAmount,
-          closedWon,
-          committed,
-          probable,
-          upside,
-          totalPipeline,
-          mathForecast,
-          coverage: quotaAmount > 0 ? Math.round((totalPipeline / quotaAmount) * 10) / 10 : 0,
-        };
+      const territoriesMatchOpps = territories.length > 0 && opps.some(o => {
+        return territories.some(t =>
+          (o.territoryRegion && o.territoryRegion === t.territoryId) ||
+          (o.territoryArea && o.territoryArea === t.territoryId) ||
+          (o.territoryUltimateGeo && o.territoryUltimateGeo === t.territoryId)
+        );
       });
+
+      let enriched: any[];
+
+      if (territoriesMatchOpps) {
+        enriched = territories.map(t => {
+          const descendantIds = getDescendantIds(t.territoryId);
+          const tOpps = opps.filter(o => {
+            if (o.territoryRegion && descendantIds.includes(o.territoryRegion)) return true;
+            if (o.territoryArea && descendantIds.includes(o.territoryArea)) return true;
+            if (o.territoryUltimateGeo && descendantIds.includes(o.territoryUltimateGeo)) return true;
+            return false;
+          });
+          const closedWon = tOpps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + getAmount(o), 0);
+          const committed = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
+          const probable = tOpps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + getAmount(o), 0);
+          const upside = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + getAmount(o), 0);
+          const totalPipeline = committed + probable + upside;
+          const mathForecast = closedWon + committed + probable;
+
+          const descendantQuotas = allQuotas.filter(q => q.territoryId && descendantIds.includes(q.territoryId));
+          const quotaAmount = descendantQuotas.reduce((s, q) => s + q.q1, 0);
+
+          return {
+            ...t,
+            quota: quotaAmount,
+            closedWon,
+            committed,
+            probable,
+            upside,
+            totalPipeline,
+            mathForecast,
+            coverage: quotaAmount > 0 ? Math.round((totalPipeline / quotaAmount) * 10) / 10 : 0,
+          };
+        });
+      } else {
+        const geoMap = new Map<string, any[]>();
+        const areaMap = new Map<string, { geo: string; opps: any[] }>();
+        const regionMap = new Map<string, { geo: string; area: string; opps: any[] }>();
+
+        for (const o of opps) {
+          const geo = o.territoryUltimateGeo || "Unassigned";
+          const area = o.territoryArea || "Unassigned";
+          const region = o.territoryRegion || "Unassigned";
+
+          if (!geoMap.has(geo)) geoMap.set(geo, []);
+          geoMap.get(geo)!.push(o);
+
+          const areaKey = `${geo}|${area}`;
+          if (!areaMap.has(areaKey)) areaMap.set(areaKey, { geo, opps: [] });
+          areaMap.get(areaKey)!.opps.push(o);
+
+          const regionKey = `${geo}|${area}|${region}`;
+          if (!regionMap.has(regionKey)) regionMap.set(regionKey, { geo, area, opps: [] });
+          regionMap.get(regionKey)!.opps.push(o);
+        }
+
+        const buildTerritoryFromOpps = (tid: string, tname: string, parentId: string | null, tOpps: any[]) => {
+          const closedWon = tOpps.filter(o => isClosedWon(o.stage) || o.forecastCategory === "Closed").reduce((s, o) => s + getAmount(o), 0);
+          const committed = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
+          const probable = tOpps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Best Case" || o.forecastCategory === "Probable")).reduce((s, o) => s + getAmount(o), 0);
+          const upside = tOpps.filter(o => isOpen(o.stage) && o.forecastCategory === "Pipeline").reduce((s, o) => s + getAmount(o), 0);
+          const totalPipeline = committed + probable + upside;
+          return {
+            id: 0, tenantId, territoryId: tid, name: tname, ownerName: "", parentTerritoryId: parentId,
+            quota: 0, closedWon, committed, probable, upside, totalPipeline,
+            mathForecast: closedWon + committed + probable,
+            coverage: 0,
+          };
+        };
+
+        enriched = [];
+        Array.from(geoMap.entries()).forEach(([geo, geoOpps]) => {
+          enriched.push(buildTerritoryFromOpps(`geo-${geo}`, geo, null, geoOpps));
+        });
+        Array.from(areaMap.entries()).forEach(([areaKey, { geo, opps: areaOpps }]) => {
+          const area = areaKey.split("|")[1];
+          enriched.push(buildTerritoryFromOpps(`area-${areaKey}`, area, `geo-${geo}`, areaOpps));
+        });
+        Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
+          const region = regionKey.split("|")[2];
+          enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, `area-${geo}|${area}`, regionOpps));
+        });
+      }
 
       res.json(enriched);
     } catch (err) {
@@ -672,6 +767,19 @@ export async function registerRoutes(
           if (replaceExisting) {
             await storage.deleteOpportunitiesByTenant(tenantId);
           }
+          if (data.length > 0) {
+            const sampleRaw = data[0];
+            const sampleMapped = mapUploadHeaders(sampleRaw);
+            const unmappedKeys = Object.keys(sampleRaw).filter(k => {
+              const norm = normalizeHeader(k);
+              return !UPLOAD_HEADER_MAP[k] && !NORMALIZED_HEADER_MAP[norm];
+            });
+            if (unmappedKeys.length > 0) {
+              console.log("[upload] Unmapped Excel headers:", unmappedKeys);
+            }
+            console.log("[upload] Sample mapped keys:", Object.keys(sampleMapped));
+            console.log("[upload] Sample iArr value:", sampleMapped.iArr, "type:", typeof sampleMapped.iArr);
+          }
           for (const rawRow of data) {
             const row = mapUploadHeaders(rawRow);
             await storage.createOpportunity({
@@ -836,6 +944,9 @@ export async function registerRoutes(
         ultimateParentName: o.ultimateParentName,
         stage: o.stage,
         iArr: o.iArr,
+        forecastAmount: o.forecastAmount,
+        bookedArr: o.bookedArr,
+        totalAmount: o.totalAmount,
         forecastCategory: o.forecastCategory,
         territoryRegion: o.territoryRegion,
         closeDate: o.closeDate,
@@ -880,9 +991,16 @@ export async function registerRoutes(
       const toMap = new Map<string, any>();
       toOpps.forEach((o) => toMap.set(o.opportunityId, o));
 
+      const getAmt = (o: any) => {
+        if (o.iArr != null && o.iArr !== 0) return o.iArr;
+        if (o.forecastAmount != null && o.forecastAmount !== 0) return o.forecastAmount;
+        if (o.bookedArr != null && o.bookedArr !== 0) return o.bookedArr;
+        if (o.totalAmount != null && o.totalAmount !== 0) return o.totalAmount;
+        return 0;
+      };
       const calcForecast = (o: any) => {
-        if (isClosedWon(o.stage || "")) return o.iArr;
-        if (o.forecastCategory === "Commit" || o.forecastCategory === "Best Case") return o.iArr;
+        if (isClosedWon(o.stage || "") || o.forecastCategory === "Closed") return getAmt(o);
+        if (o.forecastCategory === "Commit" || o.forecastCategory === "Best Case" || o.forecastCategory === "Probable") return getAmt(o);
         return 0;
       };
 
@@ -895,14 +1013,14 @@ export async function registerRoutes(
       for (const [oppId, toOpp] of toMap) {
         if (!fromMap.has(oppId)) {
           const impact = calcForecast(toOpp);
-          if (impact !== 0 || toOpp.iArr > 0) {
+          if (impact !== 0 || getAmt(toOpp) > 0) {
             changes.push({
               type: "new_deal",
               opportunityId: oppId,
               name: toOpp.name,
               accountName: toOpp.accountName,
               fromValue: 0,
-              toValue: toOpp.iArr,
+              toValue: getAmt(toOpp),
               fromStage: null,
               toStage: toOpp.stage,
               fromForecastCategory: null,
@@ -922,7 +1040,7 @@ export async function registerRoutes(
             opportunityId: oppId,
             name: fromOpp.name,
             accountName: fromOpp.accountName,
-            fromValue: fromOpp.iArr,
+            fromValue: getAmt(fromOpp),
             toValue: 0,
             fromStage: fromOpp.stage,
             toStage: null,
@@ -943,7 +1061,7 @@ export async function registerRoutes(
         const impact = toFc - fromFc;
 
         const fieldChanges: string[] = [];
-        if (fromOpp.iArr !== toOpp.iArr) fieldChanges.push("iArr");
+        if (getAmt(fromOpp) !== getAmt(toOpp)) fieldChanges.push("iArr");
         if (fromOpp.stage !== toOpp.stage) fieldChanges.push("stage");
         if (fromOpp.forecastCategory !== toOpp.forecastCategory) fieldChanges.push("forecastCategory");
         if (fromOpp.closeDate !== toOpp.closeDate) fieldChanges.push("closeDate");
@@ -954,15 +1072,15 @@ export async function registerRoutes(
           if (fromOpp.stage !== toOpp.stage && isClosedWon(toOpp.stage || "")) changeType = "closed_won";
           else if (fromOpp.stage !== toOpp.stage && isClosedWon(fromOpp.stage || "")) changeType = "reopened";
           else if (fromOpp.forecastCategory !== toOpp.forecastCategory) changeType = "category_change";
-          else if (fromOpp.iArr !== toOpp.iArr) changeType = "amount_change";
+          else if (getAmt(fromOpp) !== getAmt(toOpp)) changeType = "amount_change";
 
           changes.push({
             type: changeType,
             opportunityId: oppId,
             name: toOpp.name,
             accountName: toOpp.accountName,
-            fromValue: fromOpp.iArr,
-            toValue: toOpp.iArr,
+            fromValue: getAmt(fromOpp),
+            toValue: getAmt(toOpp),
             fromStage: fromOpp.stage,
             toStage: toOpp.stage,
             fromForecastCategory: fromOpp.forecastCategory,
@@ -1027,12 +1145,14 @@ export async function registerRoutes(
         const parentId = opp.ultimateParentIdLong || opp.accountIdLong;
         const existing = accountMap.get(parentId);
         if (existing) {
-          existing.totalArr += (opp.billedArr ?? opp.iArr);
+          const amt = (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.bookedArr != null && opp.bookedArr !== 0) ? opp.bookedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
+          existing.totalArr += amt;
         } else {
+          const amt = (opp.billedArr != null && opp.billedArr !== 0) ? opp.billedArr : (opp.iArr != null && opp.iArr !== 0) ? opp.iArr : (opp.bookedArr != null && opp.bookedArr !== 0) ? opp.bookedArr : (opp.totalAmount != null && opp.totalAmount !== 0) ? opp.totalAmount : 0;
           accountMap.set(parentId, {
             ultimateParentName: opp.ultimateParentName || opp.accountName,
             ultimateParentIdLong: parentId,
-            totalArr: opp.billedArr ?? opp.iArr,
+            totalArr: amt,
             territoryRegion: opp.territoryRegion,
           });
         }
