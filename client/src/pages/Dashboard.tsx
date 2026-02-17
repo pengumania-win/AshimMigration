@@ -230,28 +230,45 @@ export default function Dashboard() {
 
   const closedWon = kpiData?.closedWon || 0;
   const commit = kpiData?.commit || 0;
+  const probable = kpiData?.probable || 0;
   const quota = kpiData?.quota || 1;
   const gap = kpiData?.gap || 0;
   const pipeline = kpiData?.pipeline || 0;
   const prediction = kpiData?.prediction || 0;
 
+  const mathForecast = closedWon + commit + probable;
+  const myCall = kpiData?.myCall || 0;
+  const forecastCall = myCall > 0 ? myCall : mathForecast;
+  const deltaVsQuota = forecastCall - quota;
+  const deltaVsMath = forecastCall - mathForecast;
+  const pipelineCoverage = quota > 0 ? (pipeline / quota).toFixed(1) : "0.0";
+
   const initialKpiCards = [
-    { id: 'forecast', title: 'Forecast (Closed + Commit)', icon: DollarSign, value: closedWon + commit, trend: 12, trendLabel: 'from last week', progress: ((closedWon + commit) / quota) * 100, color: 'primary' },
-    { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, trend: 4, trendLabel: 'from last week', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, color: 'emerald-500' },
-    { id: 'gap', title: 'Gap to Quota', icon: Target, value: gap, subtext: `Needs ${((gap / 45) < 0 ? `($${Math.abs(gap / 45).toLocaleString("en-US", { maximumFractionDigits: 0 })})` : `$${(gap / 45).toLocaleString("en-US", { maximumFractionDigits: 0 })}`)} / day to hit`, footer: `Coverage: ${pipeline && gap ? (pipeline / gap).toFixed(1) : '0.0'}x`, color: 'amber-500' },
-    { id: 'prediction', title: 'AI Prediction', icon: Zap, value: prediction, subtext: 'Based on historical win rates', footer: 'End of Quarter Landing', color: 'indigo-500', bgClass: 'bg-indigo-50/50 dark:bg-indigo-950/10' },
+    { id: 'forecast', title: 'Forecast (Call)', icon: DollarSign, value: forecastCall, color: 'primary', deltas: [
+      { label: 'vs Quota', value: deltaVsQuota },
+      { label: 'vs Math', value: deltaVsMath },
+    ] },
+    { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, color: 'emerald-500', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, footer: 'vs PY: --' },
+    { id: 'pipeline', title: 'Open Pipeline', icon: Target, value: pipeline, color: 'amber-500', subtext: `Coverage: ${pipelineCoverage}x`, footer: 'vs PY: --' },
   ];
 
   const [kpiCards, setKpiCards] = useState(initialKpiCards);
 
   React.useEffect(() => {
+    const mf = closedWon + commit + probable;
+    const fc = myCall > 0 ? myCall : mf;
+    const dvq = fc - quota;
+    const dvm = fc - mf;
+    const pc = quota > 0 ? (pipeline / quota).toFixed(1) : "0.0";
     setKpiCards([
-      { id: 'forecast', title: 'Forecast (Closed + Commit)', icon: DollarSign, value: closedWon + commit, trend: 12, trendLabel: 'from last week', progress: ((closedWon + commit) / quota) * 100, color: 'primary' },
-      { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, trend: 4, trendLabel: 'from last week', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, color: 'emerald-500' },
-      { id: 'gap', title: 'Gap to Quota', icon: Target, value: gap, subtext: `Needs ${((gap / 45) < 0 ? `($${Math.abs(gap / 45).toLocaleString("en-US", { maximumFractionDigits: 0 })})` : `$${(gap / 45).toLocaleString("en-US", { maximumFractionDigits: 0 })}`)} / day to hit`, footer: `Coverage: ${pipeline && gap ? (pipeline / gap).toFixed(1) : '0.0'}x`, color: 'amber-500' },
-      { id: 'prediction', title: 'AI Prediction', icon: Zap, value: prediction, subtext: 'Based on historical win rates', footer: 'End of Quarter Landing', color: 'indigo-500', bgClass: 'bg-indigo-50/50 dark:bg-indigo-950/10' },
+      { id: 'forecast', title: 'Forecast (Call)', icon: DollarSign, value: fc, color: 'primary', deltas: [
+        { label: 'vs Quota', value: dvq },
+        { label: 'vs Math', value: dvm },
+      ] },
+      { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, color: 'emerald-500', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, footer: 'vs PY: --' },
+      { id: 'pipeline', title: 'Open Pipeline', icon: Target, value: pipeline, color: 'amber-500', subtext: `Coverage: ${pc}x`, footer: 'vs PY: --' },
     ]);
-  }, [closedWon, commit, quota, gap, pipeline, prediction]);
+  }, [closedWon, commit, probable, quota, pipeline, myCall]);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -318,17 +335,18 @@ export default function Dashboard() {
         </CardHeader>
         <CardContent className="relative">
           <div className="text-3xl font-extrabold tracking-tight">{formatCurrency(card.value)}</div>
-          {card.trend && (
-            <div className="text-xs text-muted-foreground mt-1.5 flex items-center">
-              <span className="text-emerald-500 flex items-center font-semibold">
-                <ArrowUpRight className="mr-0.5 h-3 w-3" />
-                +{card.trend}%
-              </span>
-              <span className="ml-1.5 opacity-70">{card.trendLabel}</span>
+          {card.deltas && (
+            <div className="flex flex-col gap-1 mt-2">
+              {card.deltas.map((d) => (
+                <div key={d.label} className="text-xs flex items-center gap-1">
+                  <span className={`flex items-center font-semibold ${d.value >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
+                    {d.value >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+                    {formatCurrency(d.value)}
+                  </span>
+                  <span className="text-muted-foreground/70">{d.label}</span>
+                </div>
+              ))}
             </div>
-          )}
-          {card.progress && (
-             <Progress value={card.progress} className="h-1 mt-3" />
           )}
           {card.subtext && (
              <div className="text-xs mt-1.5 flex items-center text-muted-foreground/80">
@@ -336,7 +354,7 @@ export default function Dashboard() {
              </div>
           )}
           {card.footer && (
-            <div className={`mt-3 text-xs font-semibold ${card.color === 'amber-500' ? 'text-amber-500' : 'text-muted-foreground'}`}>
+            <div className="mt-2 text-xs font-medium text-muted-foreground/50 italic">
                {card.footer}
             </div>
           )}
@@ -356,7 +374,7 @@ export default function Dashboard() {
 
   return (
     <div className="flex gap-4 animate-in fade-in slide-in-from-bottom-4 duration-500" style={{ height: "calc(100vh - 120px)" }}>
-      <div className="flex-1 space-y-6 overflow-y-auto pr-2" style={{ flex: "1" }}>
+      <div className="flex-1 space-y-6 overflow-y-auto pr-2 scrollbar-thin" style={{ flex: "1" }}>
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Executive Overview</h1>
@@ -419,7 +437,7 @@ export default function Dashboard() {
           items={kpiCards}
           strategy={rectSortingStrategy}
         >
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-3">
             {kpiCards.map((card) => (
               <SortableCard key={card.id} id={card.id}>
                 {renderKpiCard(card)}

@@ -549,6 +549,12 @@ export async function registerRoutes(
       const prediction = closedWon + commit + probable;
       const gap = Math.max(0, totalQuota - prediction);
 
+      let myCall = 0;
+      try {
+        const entries = await storage.getForecastEntries(tenantId, "Q1-2026");
+        myCall = entries.reduce((s, e) => s + (e.manualForecast || 0), 0);
+      } catch (_) {}
+
       res.json({
         quota: totalQuota,
         closedWon,
@@ -558,6 +564,7 @@ export async function registerRoutes(
         pipeline,
         gap,
         prediction,
+        myCall,
       });
     } catch (err) {
       console.error("KPI error:", err);
