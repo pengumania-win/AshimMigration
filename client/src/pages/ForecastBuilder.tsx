@@ -722,7 +722,8 @@ export default function ForecastBuilder() {
   );
 
   return (
-    <div className="space-y-4" data-testid="page-forecast-builder">
+    <div className="flex gap-4" data-testid="page-forecast-builder">
+      <div className="w-1/2 space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
@@ -1793,6 +1794,9 @@ export default function ForecastBuilder() {
           </CardContent>
         )}
       </Card>
+      </div>
+      <div className="w-1/2">
+      </div>
     </div>
   );
 }
