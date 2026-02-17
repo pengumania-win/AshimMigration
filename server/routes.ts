@@ -1649,7 +1649,7 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
       const schema = z.object({
-        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots", "billing_segments", "opportunity_splits", "opportunity_line_items", "services_budgets", "account_arr"]),
+        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots", "billing_segments", "opportunity_splits", "opportunity_line_items", "services_budgets", "account_arr", "employees"]),
         fileName: z.string().min(1),
         data: z.array(z.record(z.any())),
         replaceExisting: z.boolean().optional(),
