@@ -59,7 +59,23 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  Circle,
+  ClipboardList,
 } from "lucide-react";
+
+interface AssignmentEntry {
+  id: number;
+  accountKey: string;
+  accountName: string;
+  functionType: string;
+  action: string;
+  assignedPersonName: string;
+  assignedPersonEmail: string | null;
+  notes: string | null;
+  quarter: string | null;
+  status: string;
+  updatedAt: string | null;
+}
 
 interface AccountDashboardData {
   accountKey: string;
@@ -465,9 +481,30 @@ export default function AccountDashboard() {
     enabled: !!accountKey,
   });
 
+  const { data: accountActions, isLoading: actionsLoading } = useQuery<AssignmentEntry[]>({
+    queryKey: ["/api/account-assignments/account", accountKey],
+    queryFn: async () => {
+      const res = await fetch(`/api/account-assignments/account/${encodeURIComponent(accountKey)}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load actions");
+      return res.json();
+    },
+    enabled: !!accountKey,
+  });
+
+  const toggleActionMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: number; status: string }) => {
+      await apiRequest("PATCH", `/api/account-assignments/${id}/status`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/account-assignments/account", accountKey] });
+      queryClient.invalidateQueries({ queryKey: ["/api/account-assignments/my-actions"] });
+    },
+  });
+
   const handleAssignmentSaved = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/account-dashboard", accountKey] });
     queryClient.invalidateQueries({ queryKey: ["/api/account-assignments"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/account-assignments/account", accountKey] });
     queryClient.invalidateQueries({ queryKey: ["/api/ruby/accounts"] });
   };
 
@@ -546,6 +583,86 @@ export default function AccountDashboard() {
           </Card>
         ))}
       </div>
+
+      <Card data-testid="account-actions-card">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="h-5 w-5 text-primary" />
+            <div>
+              <CardTitle>Actions</CardTitle>
+              <CardDescription>Open and completed actions for this account</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {actionsLoading ? (
+            <div className="flex justify-center py-6">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : !accountActions || accountActions.length === 0 ? (
+            <p className="text-center py-6 text-sm text-muted-foreground/50">No actions assigned for this account</p>
+          ) : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[40px]"></TableHead>
+                    <TableHead>Function</TableHead>
+                    <TableHead>Action</TableHead>
+                    <TableHead>Assigned To</TableHead>
+                    <TableHead>Notes</TableHead>
+                    <TableHead className="w-[90px]">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {accountActions.map(entry => {
+                    const isCompleted = entry.status === "completed";
+                    const fnConfig = FUNCTION_TYPES.find(f => f.key === entry.functionType) || FUNCTION_TYPES[0];
+                    const Icon = fnConfig.icon;
+                    return (
+                      <TableRow key={entry.id} className={isCompleted ? "opacity-50" : ""} data-testid={`row-account-action-${entry.id}`}>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className={`h-7 w-7 p-0 ${isCompleted ? "text-green-600" : "text-muted-foreground hover:text-green-600"}`}
+                            onClick={() => toggleActionMutation.mutate({ id: entry.id, status: isCompleted ? "open" : "completed" })}
+                            data-testid={`btn-toggle-action-${entry.id}`}
+                          >
+                            {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
+                          </Button>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            <div className={`p-1 rounded ${fnConfig.bg}`}>
+                              <Icon className={`h-3 w-3 ${fnConfig.color}`} />
+                            </div>
+                            <span className="text-xs font-medium">{fnConfig.fullLabel}</span>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="secondary" className={`text-xs ${isCompleted ? "line-through" : ""}`}>
+                            {entry.action || "—"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm">{entry.assignedPersonName || "—"}</TableCell>
+                        <TableCell>
+                          <p className="text-xs text-muted-foreground line-clamp-2">{entry.notes || "—"}</p>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={isCompleted ? "default" : "outline"} className={`text-[10px] ${isCompleted ? "bg-green-600" : ""}`}>
+                            {isCompleted ? "Done" : "Open"}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
