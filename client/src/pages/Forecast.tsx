@@ -148,7 +148,7 @@ function saveVisibleFilters(filters: string[]) {
 
 import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
 
-type SortField = "name" | "ownerName" | "quota" | "closedWonBooked" | "cwp" | "committed" | "probable" | "upside" | "discovery" | "totalPipeline" | "mathForecast" | "variance";
+type SortField = "name" | "ownerName" | "quota" | "closedWonBooked" | "cwp" | "committed" | "probable" | "upside" | "discovery" | "totalPipeline" | "mathForecast" | "pipeCoverage";
 type SortDir = "asc" | "desc";
 
 function buildTree(items: any[]): any[] {
@@ -168,13 +168,13 @@ function buildTree(items: any[]): any[] {
 function sortItems(items: any[], field: SortField, dir: SortDir, manualForecasts: Record<string, number>): any[] {
   return [...items].sort((a, b) => {
     let aVal: any, bVal: any;
-    if (field === "variance") {
-      const aManual = manualForecasts[a.territoryId ?? a.opportunityId] ?? a.mathForecast ?? a.amount ?? 0;
-      const aMath = a.mathForecast ?? a.amount ?? 0;
-      aVal = aManual - aMath;
-      const bManual = manualForecasts[b.territoryId ?? b.opportunityId] ?? b.mathForecast ?? b.amount ?? 0;
-      const bMath = b.mathForecast ?? b.amount ?? 0;
-      bVal = bManual - bMath;
+    if (field === "pipeCoverage") {
+      const aCall = manualForecasts[a.territoryId ?? a.opportunityId] ?? a.mathForecast ?? a.amount ?? 0;
+      const aDenom = aCall - (a.closedWonBooked ?? 0) - (a.cwp ?? 0);
+      aVal = aDenom > 0 ? (a.totalPipeline ?? 0) / aDenom : 0;
+      const bCall = manualForecasts[b.territoryId ?? b.opportunityId] ?? b.mathForecast ?? b.amount ?? 0;
+      const bDenom = bCall - (b.closedWonBooked ?? 0) - (b.cwp ?? 0);
+      bVal = bDenom > 0 ? (b.totalPipeline ?? 0) / bDenom : 0;
     } else if (field === "name" || field === "ownerName") {
       aVal = (a[field] || "").toLowerCase();
       bVal = (b[field] || "").toLowerCase();
@@ -235,7 +235,7 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
       case "discovery": return cat === "Discovery" ? o.amount : 0;
       case "totalPipeline": return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Upside" || cat === "Pipeline" || cat === "Discovery") ? o.amount : 0;
       case "mathForecast": return (cat === "Closed" || cat === "Commit" || cat === "Best Case" || cat === "Probable" || (!cat && (o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending"))) ? o.amount : 0;
-      case "variance": return o.amount ?? 0;
+      case "pipeCoverage": return o.amount ?? 0;
       default: return o.amount ?? 0;
     }
   }, []);
@@ -372,7 +372,7 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
       case "discovery": return cat === "Discovery" ? o.amount : 0;
       case "totalPipeline": return (cat === "Commit" || cat === "Best Case" || cat === "Probable" || cat === "Upside" || cat === "Pipeline" || cat === "Discovery") ? o.amount : 0;
       case "mathForecast": return (cat === "Closed" || cat === "Commit" || cat === "Best Case" || cat === "Probable" || (!cat && (o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending"))) ? o.amount : 0;
-      case "variance": return o.amount ?? 0;
+      case "pipeCoverage": return o.amount ?? 0;
       default: return o.amount ?? 0;
     }
   }, []);
@@ -523,7 +523,8 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
 
   const manualValue = manualForecasts[item.territoryId] ?? item.mathForecast;
   const displayCallValue = viewMode === "account" ? item.mathForecast : manualValue;
-  const variance = displayCallValue - item.mathForecast;
+  const pipeCoverageDenom = displayCallValue - (item.closedWonBooked ?? 0) - (item.cwp ?? 0);
+  const pipeCoverage = pipeCoverageDenom > 0 ? (item.totalPipeline ?? 0) / pipeCoverageDenom : null;
 
   const childCallTotal = useMemo(() => {
     if (!hasChildren) return 0;
@@ -683,8 +684,8 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           {formatCurrency(item.totalPipeline)}
         </TableCell>
 
-        <TableCell className={`text-right font-medium ${variance >= 0 ? "text-emerald-600" : "text-destructive"}`} data-testid={`text-variance-${item.territoryId}`}>
-          {variance > 0 ? "+" : ""}{formatCurrency(variance)}
+        <TableCell className="text-right font-medium" data-testid={`text-pipe-coverage-${item.territoryId}`}>
+          {pipeCoverage !== null ? `${pipeCoverage.toFixed(1)}x` : "—"}
         </TableCell>
       </TableRow>
       
@@ -1574,7 +1575,7 @@ export default function Forecast() {
                 <SortableHeader field="upside" label="Upside" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
                 <SortableHeader field="discovery" label="Discovery" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
                 <SortableHeader field="totalPipeline" label="Total Open Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-semibold" />
-                <SortableHeader field="variance" label="Variance" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
+                <SortableHeader field="pipeCoverage" label="Pipe Coverage" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1608,7 +1609,8 @@ export default function Forecast() {
                 const totalMyCall = viewMode === "account_sales"
                   ? totals.mathForecast
                   : sortedRoots.reduce((sum, item) => sum + collectChildCalls(item, manualForecasts), 0);
-                const totalVariance = totalMyCall - totals.mathForecast;
+                const totalPipeCovDenom = totalMyCall - totals.closedWonBooked - totals.cwp;
+                const totalPipeCoverage = totalPipeCovDenom > 0 ? totals.totalPipeline / totalPipeCovDenom : null;
                 return (
                   <TableRow className="bg-muted/60 border-t-2 border-border font-bold text-sm" data-testid="row-grand-total">
                     <TableCell className="w-[220px]">
@@ -1627,8 +1629,8 @@ export default function Forecast() {
                     <TableCell className="text-right">{formatCurrency(totals.upside)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(totals.discovery)}</TableCell>
                     <TableCell className="text-right font-semibold">{formatCurrency(totals.totalPipeline)}</TableCell>
-                    <TableCell className={`text-right ${totalVariance >= 0 ? "text-emerald-600" : "text-destructive"}`}>
-                      {totalVariance > 0 ? "+" : ""}{formatCurrency(totalVariance)}
+                    <TableCell className="text-right font-medium">
+                      {totalPipeCoverage !== null ? `${totalPipeCoverage.toFixed(1)}x` : "—"}
                     </TableCell>
                   </TableRow>
                 );
