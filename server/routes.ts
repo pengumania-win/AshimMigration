@@ -636,9 +636,9 @@ export async function registerRoutes(
         (atRiskDeals.length > 0 ? `Deals to watch: ${riskText}.` : `No significant risk signals at this time.`);
 
       const { textToSpeech } = await import("./replit_integrations/audio/client");
-      const audioBuffer = await textToSpeech(summaryText, "nova", "mp3");
+      const audioBuffer = await textToSpeech(summaryText, "nova", "wav");
 
-      res.setHeader("Content-Type", "audio/mpeg");
+      res.setHeader("Content-Type", "audio/wav");
       res.setHeader("Content-Length", audioBuffer.length);
       res.send(audioBuffer);
     } catch (err) {

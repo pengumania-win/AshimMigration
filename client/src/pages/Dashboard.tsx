@@ -187,8 +187,13 @@ export default function Dashboard() {
     setVoiceError(null);
     try {
       const response = await fetch("/api/dashboard/voice-summary", { credentials: "include" });
-      if (!response.ok) throw new Error("Failed to generate summary");
-      const blob = await response.blob();
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || "Failed to generate summary");
+      }
+      const arrayBuffer = await response.arrayBuffer();
+      const contentType = response.headers.get("content-type") || "audio/wav";
+      const blob = new Blob([arrayBuffer], { type: contentType });
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
       audioRef.current = audio;
