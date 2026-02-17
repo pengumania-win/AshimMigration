@@ -446,7 +446,8 @@ export default function RubyAccounts() {
   const [editingRow, setEditingRow] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Record<string, { csm: string; actionPlan: string; status: string }>>({});
   const [savingRow, setSavingRow] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz" | "large_deals">("ruby");
+  const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz" | "large_deals" | "all">("ruby");
+  const [accountSearch, setAccountSearch] = useState("");
   const [groupBy, setGroupBy] = useState<"parent" | "account">("parent");
   const [selectedQuarter, setSelectedQuarter] = useState<string>("all");
   const [quarterSetFromTenant, setQuarterSetFromTenant] = useState(false);
@@ -569,8 +570,18 @@ export default function RubyAccounts() {
   const topazThreshold = data?.topazThreshold ?? 100000;
   const dealThreshold = data?.dealThreshold ?? 100000;
 
+  const allAccounts = useMemo(() => {
+    const combined = [...rubyAccounts, ...emeraldAccounts, ...topazAccounts, ...largeDealsAccounts];
+    const seen = new Set<string>();
+    return combined.filter(a => {
+      if (seen.has(a.ultimateParentIdLong)) return false;
+      seen.add(a.ultimateParentIdLong);
+      return true;
+    });
+  }, [rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts]);
+
   const filterOptionValues = useMemo(() => {
-    const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : topazAccounts;
+    const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : activeTab === "all" ? allAccounts : topazAccounts;
     const opts: Record<string, string[]> = {};
     const sets: Record<string, Set<string>> = { geo: new Set(), area: new Set(), territory: new Set(), status: new Set(), csm: new Set(), tier: new Set(), stage: new Set(), forecastCategory: new Set() };
     tabAccounts.forEach(a => {
@@ -585,7 +596,7 @@ export default function RubyAccounts() {
     });
     Object.keys(sets).forEach(k => { opts[k] = Array.from(sets[k]).sort(); });
     return opts;
-  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts]);
+  }, [activeTab, rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts, allAccounts]);
 
   const handleSort = (field: RubySortField) => {
     if (sortField === field) setSortDir(d => d === "asc" ? "desc" : "asc");
@@ -631,9 +642,14 @@ export default function RubyAccounts() {
   const filteredEmerald = useMemo(() => applyFiltersToList(emeraldAccounts), [emeraldAccounts, applyFiltersToList]);
   const filteredTopaz = useMemo(() => applyFiltersToList(topazAccounts), [topazAccounts, applyFiltersToList]);
   const filteredLargeDeals = useMemo(() => applyFiltersToList(largeDealsAccounts), [largeDealsAccounts, applyFiltersToList]);
+  const filteredAll = useMemo(() => applyFiltersToList(allAccounts), [allAccounts, applyFiltersToList]);
 
   const displayAccounts = useMemo(() => {
-    let accounts = activeTab === "ruby" ? filteredRuby : activeTab === "emerald" ? filteredEmerald : activeTab === "large_deals" ? filteredLargeDeals : filteredTopaz;
+    let accounts = activeTab === "ruby" ? filteredRuby : activeTab === "emerald" ? filteredEmerald : activeTab === "large_deals" ? filteredLargeDeals : activeTab === "all" ? filteredAll : filteredTopaz;
+    if (accountSearch.trim()) {
+      const q = accountSearch.trim().toLowerCase();
+      accounts = accounts.filter(a => a.ultimateParentName.toLowerCase().includes(q));
+    }
     return [...accounts].sort((a, b) => {
       let aVal: any, bVal: any;
       if (sortField === "status") {
@@ -650,7 +666,7 @@ export default function RubyAccounts() {
       if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
       return 0;
     });
-  }, [activeTab, filteredRuby, filteredEmerald, filteredTopaz, filteredLargeDeals, sortField, sortDir]);
+  }, [activeTab, filteredRuby, filteredEmerald, filteredTopaz, filteredLargeDeals, filteredAll, sortField, sortDir, accountSearch]);
 
   const totalArr = displayAccounts.reduce((s, a) => s + a.totalArr, 0);
   const totalIarr = displayAccounts.reduce((s, a) => s + a.pipelineSum, 0);
@@ -662,13 +678,15 @@ export default function RubyAccounts() {
   };
 
   const tabConfig = [
-    { key: "ruby" as const, label: "Ruby", desc: "Negative pipeline", icon: Gem, ringColor: "ring-rose-500", hoverColor: "hover:border-rose-300", iconBg: "bg-rose-100", iconColor: "text-rose-600", labelColor: "text-rose-700", count: filteredRuby.length, arr: filteredRuby.reduce((s, a) => s + a.totalArr, 0), iarr: filteredRuby.reduce((s, a) => s + a.pipelineSum, 0) },
-    { key: "emerald" as const, label: "Emerald", desc: "Positive pipeline", icon: Diamond, ringColor: "ring-emerald-500", hoverColor: "hover:border-emerald-300", iconBg: "bg-emerald-100", iconColor: "text-emerald-600", labelColor: "text-emerald-700", count: filteredEmerald.length, arr: filteredEmerald.reduce((s, a) => s + a.totalArr, 0), iarr: filteredEmerald.reduce((s, a) => s + a.pipelineSum, 0) },
-    { key: "topaz" as const, label: "Topaz", desc: "Stagnant (<3%)", icon: CircleDot, ringColor: "ring-amber-500", hoverColor: "hover:border-amber-300", iconBg: "bg-amber-100", iconColor: "text-amber-600", labelColor: "text-amber-700", count: filteredTopaz.length, arr: filteredTopaz.reduce((s, a) => s + a.totalArr, 0), iarr: filteredTopaz.reduce((s, a) => s + a.pipelineSum, 0) },
-    { key: "large_deals" as const, label: "Large Deals", desc: `Forecast ≥ ${formatCurrency(dealThreshold)}`, icon: TrendingUp, ringColor: "ring-indigo-500", hoverColor: "hover:border-indigo-300", iconBg: "bg-indigo-100", iconColor: "text-indigo-600", labelColor: "text-indigo-700", count: filteredLargeDeals.length, arr: filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0), iarr: filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0) },
+    { key: "large_deals" as const, label: "Large Deals", desc: `Forecast >= ${formatCurrency(dealThreshold)}`, count: filteredLargeDeals.length },
+    { key: "ruby" as const, label: "Ruby", desc: "Negative pipeline", count: filteredRuby.length },
+    { key: "emerald" as const, label: "Emerald", desc: "Positive pipeline", count: filteredEmerald.length },
+    { key: "topaz" as const, label: "Topaz", desc: "Stagnant (<3%)", count: filteredTopaz.length },
+    { key: "all" as const, label: "All Accounts", desc: "All account tiers", count: filteredAll.length },
   ];
 
-  const rawTotal = activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : activeTab === "large_deals" ? largeDealsAccounts.length : topazAccounts.length;
+  const activeTabLabel = tabConfig.find(t => t.key === activeTab)?.label || "Ruby";
+  const rawTotal = activeTab === "ruby" ? rubyAccounts.length : activeTab === "emerald" ? emeraldAccounts.length : activeTab === "large_deals" ? largeDealsAccounts.length : activeTab === "all" ? allAccounts.length : topazAccounts.length;
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -708,49 +726,50 @@ export default function RubyAccounts() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        {tabConfig.map(tab => {
-          const Icon = tab.icon;
-          return (
-            <Card key={tab.key} className={`cursor-pointer transition-all hover:shadow-md ${activeTab === tab.key ? `ring-2 ${tab.ringColor} shadow-md` : tab.hoverColor}`} onClick={() => setActiveTab(tab.key)} data-testid={`button-tab-${tab.key}`}>
-              <CardContent className="pt-5 pb-4">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className={`p-2 rounded-lg ${tab.iconBg}`}><Icon className={`h-5 w-5 ${tab.iconColor}`} /></div>
-                  <div>
-                    <p className={`text-sm font-semibold ${tab.labelColor}`}>{tab.label}</p>
-                    <p className="text-xs text-muted-foreground">{tab.desc}</p>
-                  </div>
-                  <Badge variant="secondary" className="ml-auto text-sm font-bold">{tab.count}</Badge>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-muted/50 rounded-md px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
-                    <p className="text-sm font-bold tabular-nums">{formatCurrency(tab.arr)}</p>
-                  </div>
-                  <div className="bg-muted/50 rounded-md px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$iARR</p>
-                    <p className="text-sm font-bold tabular-nums">{formatCurrency(tab.iarr)}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle>{activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : activeTab === "large_deals" ? "Large Deals" : "Topaz"} Account Action Plans</CardTitle>
-              <CardDescription>Click a row to edit action plans. Expand rows to assign functional owners (CS, TAM, Product, etc.)</CardDescription>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <Select value={activeTab} onValueChange={v => setActiveTab(v as any)}>
+                <SelectTrigger className="w-[200px] h-9 font-semibold" data-testid="select-account-view">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {tabConfig.map(tab => (
+                    <SelectItem key={tab.key} value={tab.key}>
+                      <span className="flex items-center gap-2">
+                        {tab.label}
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{tab.count}</Badge>
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  className="h-9 w-[240px] pl-8 text-sm"
+                  placeholder="Search account name..."
+                  value={accountSearch}
+                  onChange={e => setAccountSearch(e.target.value)}
+                  data-testid="input-account-search"
+                />
+                {accountSearch && (
+                  <button className="absolute right-2 top-1/2 -translate-y-1/2" onClick={() => setAccountSearch("")} data-testid="button-clear-account-search">
+                    <X className="h-3.5 w-3.5 text-muted-foreground hover:text-foreground" />
+                  </button>
+                )}
+              </div>
             </div>
-            {activeFilterCount > 0 && (
-              <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-muted-foreground" onClick={() => setActiveFilters({})} data-testid="ruby-button-clear-all-filters">
-                <X className="h-3 w-3" /> Clear {activeFilterCount} filter{activeFilterCount > 1 ? "s" : ""}
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {activeFilterCount > 0 && (
+                <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-muted-foreground" onClick={() => setActiveFilters({})} data-testid="ruby-button-clear-all-filters">
+                  <X className="h-3 w-3" /> Clear {activeFilterCount} filter{activeFilterCount > 1 ? "s" : ""}
+                </Button>
+              )}
+            </div>
           </div>
+          <CardDescription>Click a row to view account details. Expand rows to assign functional owners.</CardDescription>
           <div className="flex items-center gap-2 flex-wrap mt-2">
             {visibleFilters.map(fKey => {
               const col = RUBY_FILTER_COLUMNS.find(c => c.key === fKey);
@@ -769,13 +788,16 @@ export default function RubyAccounts() {
           ) : displayAccounts.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Gem className="h-12 w-12 mx-auto mb-4 opacity-30" />
-              <p className="text-lg font-medium">No {activeTab === "ruby" ? "Ruby" : activeTab === "emerald" ? "Emerald" : activeTab === "large_deals" ? "Large Deals" : "Topaz"} Accounts</p>
+              <p className="text-lg font-medium">No {activeTabLabel} Accounts</p>
               <p className="text-sm">
-                {activeFilterCount > 0
+                {accountSearch.trim()
+                  ? `No accounts matching "${accountSearch}" found.`
+                  : activeFilterCount > 0
                   ? "No accounts match the current filters."
                   : activeTab === "ruby" ? `No accounts with $ARR >= ${formatCurrency(threshold)} and negative pipeline found.`
                   : activeTab === "emerald" ? `No accounts with $ARR >= ${formatCurrency(threshold)} and positive pipeline found.`
                   : activeTab === "large_deals" ? `No accounts with total forecast >= ${formatCurrency(dealThreshold)} found.`
+                  : activeTab === "all" ? "No accounts found."
                   : `No accounts with $ARR >= ${formatCurrency(topazThreshold)} and pipeline < 3% of $ARR found.`}
               </p>
             </div>
