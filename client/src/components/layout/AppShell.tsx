@@ -195,7 +195,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <main className="flex-1 overflow-y-auto" style={compact ? { zoom: 0.8 } : undefined}>
         <div className={compact
           ? "p-2 md:p-3 max-w-full mx-auto w-full space-y-2"
-          : "p-4 md:p-6 max-w-[1800px] mx-auto w-full space-y-4"
+          : `p-4 md:p-6 mx-auto w-full space-y-4 ${location === "/app/forecast-builder" ? "max-w-full" : "max-w-[1800px]"}`
         }>
           {children}
         </div>

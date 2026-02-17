@@ -722,8 +722,8 @@ export default function ForecastBuilder() {
   );
 
   return (
-    <div className="flex gap-4" data-testid="page-forecast-builder">
-      <div className="w-1/2 space-y-4">
+    <div className="flex gap-4 -mx-4 md:-mx-6 px-4 md:px-6" style={{ minHeight: "calc(100vh - 140px)" }} data-testid="page-forecast-builder">
+      <div className="w-1/2 space-y-4 overflow-y-auto">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
@@ -1795,7 +1795,8 @@ export default function ForecastBuilder() {
         )}
       </Card>
       </div>
-      <div className="w-1/2">
+      <div className="w-1/2 border border-dashed border-border/40 rounded-lg flex items-center justify-center text-muted-foreground/30 text-sm">
+        Workspace
       </div>
     </div>
   );
