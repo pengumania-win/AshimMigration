@@ -274,6 +274,10 @@ export default function ForecastBuilder() {
     onSuccess: () => {
       setSubmitSuccess(true);
       setTimeout(() => setSubmitSuccess(false), 3000);
+      queryClient.invalidateQueries({ predicate: (query) => {
+        const key = query.queryKey[0];
+        return typeof key === "string" && (key.startsWith("/api/forecast/entries") || key.startsWith("/api/forecast/territories"));
+      }});
       toast({ title: "Estimate submitted", description: "Your forecast call has been updated on the Forecast tab." });
     },
     onError: () => {

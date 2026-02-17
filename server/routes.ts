@@ -3867,6 +3867,7 @@ Guidelines:
         }
       }
 
+      console.log(`[Submit Estimate] quarter=${quarter}, grandTotal=${grandTotal}, level=${level}, territories=${JSON.stringify(uniqueTerritoryIds)}`);
       res.json({ success: true, territoryIds: uniqueTerritoryIds, level });
     } catch (err) {
       console.error("Submit estimate error:", err);
