@@ -687,3 +687,39 @@ export const dealActions = pgTable("deal_actions", {
 export const insertDealActionSchema = createInsertSchema(dealActions).omit({ id: true });
 export type DealAction = typeof dealActions.$inferSelect;
 export type InsertDealAction = z.infer<typeof insertDealActionSchema>;
+
+export const agentActionTemplates = pgTable("agent_action_templates", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  category: text("category").notNull().default("general"),
+  promptInstructions: text("prompt_instructions").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertAgentActionTemplateSchema = createInsertSchema(agentActionTemplates).omit({ id: true });
+export type AgentActionTemplate = typeof agentActionTemplates.$inferSelect;
+export type InsertAgentActionTemplate = z.infer<typeof insertAgentActionTemplateSchema>;
+
+export const agentActionRuns = pgTable("agent_action_runs", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  templateId: integer("template_id").notNull(),
+  templateName: text("template_name").notNull(),
+  targetType: text("target_type").notNull(),
+  targetKey: text("target_key").notNull(),
+  targetName: text("target_name").notNull(),
+  contextJson: jsonb("context_json"),
+  outputText: text("output_text").notNull().default(""),
+  status: text("status").notNull().default("completed"),
+  createdById: integer("created_by_id").notNull(),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertAgentActionRunSchema = createInsertSchema(agentActionRuns).omit({ id: true });
+export type AgentActionRun = typeof agentActionRuns.$inferSelect;
+export type InsertAgentActionRun = z.infer<typeof insertAgentActionRunSchema>;

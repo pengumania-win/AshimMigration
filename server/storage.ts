@@ -32,13 +32,15 @@ import {
   type SnapshotSchedule, type InsertSnapshotSchedule,
   type DealComment, type InsertDealComment,
   type DealAction, type InsertDealAction,
+  type AgentActionTemplate, type InsertAgentActionTemplate,
+  type AgentActionRun, type InsertAgentActionRun,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
   forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
   historicalCloseData, historicalQuarterCurve, opportunitySnapshots, accountArrData,
-  snapshotSchedules, dealComments, dealActions,
+  snapshotSchedules, dealComments, dealActions, agentActionTemplates, agentActionRuns,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -156,6 +158,14 @@ export interface IStorage {
   getAllDealComments(tenantId: number): Promise<DealComment[]>;
   createDealAction(action: InsertDealAction): Promise<DealAction>;
   updateDealAction(id: number, tenantId: number, data: Partial<DealAction>): Promise<DealAction | undefined>;
+
+  getAgentActionTemplates(tenantId: number): Promise<AgentActionTemplate[]>;
+  getAgentActionTemplate(id: number, tenantId: number): Promise<AgentActionTemplate | undefined>;
+  createAgentActionTemplate(template: InsertAgentActionTemplate): Promise<AgentActionTemplate>;
+  updateAgentActionTemplate(id: number, tenantId: number, data: Partial<AgentActionTemplate>): Promise<AgentActionTemplate | undefined>;
+  deleteAgentActionTemplate(id: number, tenantId: number): Promise<boolean>;
+  getAgentActionRuns(tenantId: number, targetType: string, targetKey: string): Promise<AgentActionRun[]>;
+  createAgentActionRun(run: InsertAgentActionRun): Promise<AgentActionRun>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1096,6 +1106,52 @@ export class DatabaseStorage implements IStorage {
       .where(and(eq(dealActions.id, id), eq(dealActions.tenantId, tenantId)))
       .returning();
     return updated;
+  }
+
+  async getAgentActionTemplates(tenantId: number): Promise<AgentActionTemplate[]> {
+    return db.select().from(agentActionTemplates)
+      .where(eq(agentActionTemplates.tenantId, tenantId))
+      .orderBy(sql`created_at DESC`);
+  }
+
+  async getAgentActionTemplate(id: number, tenantId: number): Promise<AgentActionTemplate | undefined> {
+    const [template] = await db.select().from(agentActionTemplates)
+      .where(and(eq(agentActionTemplates.id, id), eq(agentActionTemplates.tenantId, tenantId)));
+    return template;
+  }
+
+  async createAgentActionTemplate(template: InsertAgentActionTemplate): Promise<AgentActionTemplate> {
+    const [created] = await db.insert(agentActionTemplates).values(template).returning();
+    return created;
+  }
+
+  async updateAgentActionTemplate(id: number, tenantId: number, data: Partial<AgentActionTemplate>): Promise<AgentActionTemplate | undefined> {
+    const [updated] = await db.update(agentActionTemplates)
+      .set({ ...data, updatedAt: new Date() })
+      .where(and(eq(agentActionTemplates.id, id), eq(agentActionTemplates.tenantId, tenantId)))
+      .returning();
+    return updated;
+  }
+
+  async deleteAgentActionTemplate(id: number, tenantId: number): Promise<boolean> {
+    const result = await db.delete(agentActionTemplates)
+      .where(and(eq(agentActionTemplates.id, id), eq(agentActionTemplates.tenantId, tenantId)));
+    return (result.rowCount ?? 0) > 0;
+  }
+
+  async getAgentActionRuns(tenantId: number, targetType: string, targetKey: string): Promise<AgentActionRun[]> {
+    return db.select().from(agentActionRuns)
+      .where(and(
+        eq(agentActionRuns.tenantId, tenantId),
+        eq(agentActionRuns.targetType, targetType),
+        eq(agentActionRuns.targetKey, targetKey),
+      ))
+      .orderBy(sql`created_at DESC`);
+  }
+
+  async createAgentActionRun(run: InsertAgentActionRun): Promise<AgentActionRun> {
+    const [created] = await db.insert(agentActionRuns).values(run).returning();
+    return created;
   }
 }
 
