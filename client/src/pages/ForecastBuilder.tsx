@@ -173,22 +173,15 @@ export default function ForecastBuilder() {
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
   const currentQ = quarters.find(q => q.isCurrent);
-  const [selectedQuarter, setSelectedQuarter] = useState<string>(() => {
-    const fyStart = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
-    const now = new Date();
-    const cm = now.getMonth();
-    const cy = now.getFullYear();
-    const fy = cm >= fyStart ? (fyStart === 0 ? cy : cy + 1) : (fyStart === 0 ? cy : cy);
-    const monthsSince = cm >= fyStart ? cm - fyStart : 12 - fyStart + cm;
-    const q = Math.floor(monthsSince / 3) + 1;
-    return `Q${q}-FY${fy}`;
-  });
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [quarterInitialized, setQuarterInitialized] = useState(false);
 
   useEffect(() => {
-    if (currentQ && !selectedQuarter) {
+    if (currentQ && !quarterInitialized) {
       setSelectedQuarter(currentQ.value);
+      setQuarterInitialized(true);
     }
-  }, [currentQ, selectedQuarter]);
+  }, [currentQ, quarterInitialized]);
 
   const [localDealThreshold, setLocalDealThreshold] = useState(100000);
   const [localDscThreshold, setLocalDscThreshold] = useState(100000);
