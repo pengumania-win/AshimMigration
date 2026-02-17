@@ -3898,6 +3898,119 @@ Guidelines:
     }
   });
 
+  // ── AI Chat for Account Assignments ──
+  app.post("/api/account-assignments/chat", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const userId = (req as any).user.id;
+      const { message, accountKey, accountName, currentAssignments } = req.body;
+      if (!message || !accountKey) {
+        return res.status(400).json({ message: "message and accountKey are required" });
+      }
+
+      const functionTypes = [
+        { key: "cs", label: "Customer Success" },
+        { key: "tam", label: "Technical Account Manager" },
+        { key: "product", label: "Product" },
+        { key: "services", label: "Professional Services" },
+        { key: "marketing", label: "Marketing" },
+        { key: "exec1", label: "Executive Sponsor 1" },
+        { key: "exec2", label: "Executive Sponsor 2" },
+      ];
+
+      const presetActions = [
+        "No Action", "Review", "Follow Up", "Escalate", "Monitor",
+        "QBR Required", "Renewal Review", "Executive Sponsor", "Product Demo", "Health Check", "Custom"
+      ];
+
+      const validFunctionTypes = ["cs", "tam", "product", "services", "marketing", "exec1", "exec2"];
+
+      const OpenAIChat = (await import("openai")).default;
+      const chatClient = new OpenAIChat({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const response = await chatClient.chat.completions.create({
+        model: "gpt-5.1",
+        messages: [
+          {
+            role: "system",
+            content: `You are a revenue operations assistant helping populate functional owner assignments for an account. 
+The account is "${accountName || accountKey}".
+
+Available function types: ${functionTypes.map(f => `"${f.key}" (${f.label})`).join(", ")}
+Available preset actions: ${presetActions.join(", ")}
+
+Current assignments:
+${currentAssignments ? JSON.stringify(currentAssignments, null, 2) : "None set yet"}
+
+When the user provides instructions, extract the assignments to create or update. Return a JSON response with this exact structure:
+{
+  "assignments": [
+    {
+      "functionType": "cs",
+      "action": "Follow Up",
+      "assignedPersonName": "John Smith",
+      "assignedPersonEmail": "john@example.com",
+      "notes": "Needs QBR before renewal"
+    }
+  ],
+  "reply": "A friendly confirmation message describing what you populated"
+}
+
+Rules:
+- Only include fields mentioned by the user. If they don't mention an email, set it to null. If no notes, set to null.
+- Match function types by context (e.g. "CS" or "customer success" = "cs", "TAM" or "technical" = "tam", "exec sponsor" = "exec1")
+- Match actions to the closest preset action. If none match well, use "Custom"
+- If the user asks a question or says something that isn't about populating fields, respond with an empty assignments array and a helpful reply
+- The reply should be concise and confirm what was done
+- Always return valid JSON`
+          },
+          { role: "user", content: message }
+        ],
+        response_format: { type: "json_object" },
+      });
+
+      const content = response.choices[0]?.message?.content || "{}";
+      let parsed: any;
+      try {
+        parsed = JSON.parse(content);
+      } catch {
+        parsed = { assignments: [], reply: "I didn't understand that. Could you rephrase?" };
+      }
+
+      const savedAssignments: any[] = [];
+      if (parsed.assignments && Array.isArray(parsed.assignments)) {
+        for (const a of parsed.assignments) {
+          if (!a.functionType || !validFunctionTypes.includes(a.functionType)) continue;
+          const saved = await storage.upsertAccountFunctionalAssignment({
+            tenantId,
+            accountKey,
+            accountName: accountName || "",
+            functionType: a.functionType,
+            action: a.action || "",
+            assignedPersonName: a.assignedPersonName || "",
+            assignedPersonEmail: a.assignedPersonEmail || null,
+            notes: a.notes || null,
+            quarter: null,
+            updatedBy: userId,
+          });
+          savedAssignments.push(saved);
+        }
+      }
+
+      res.json({
+        reply: parsed.reply || "Done!",
+        assignments: savedAssignments,
+        parsed: parsed.assignments || [],
+      });
+    } catch (err) {
+      console.error("Account assignment chat error:", err);
+      res.status(500).json({ message: "AI processing failed" });
+    }
+  });
+
   // ── NLP Theme Summarization ──
   app.post("/api/account-assignments/summarize", requireAuth, async (req: Request, res: Response) => {
     try {

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -52,6 +52,13 @@ import {
   PlayCircle,
   CircleDot,
   BarChart3,
+  MessageSquare,
+  Send,
+  Bot,
+  User,
+  Sparkles,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 
 interface AccountDashboardData {
@@ -133,6 +140,180 @@ const STATUS_OPTIONS = [
 function formatCurrency(val: number) {
   if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
   return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}
+
+interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  assignments?: { functionType: string; action: string; assignedPersonName: string }[];
+}
+
+function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved }: {
+  accountKey: string;
+  accountName: string;
+  assignmentMap: Record<string, FunctionalAssignment>;
+  onSaved: () => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { role: "assistant", content: `Hi! I can help you fill in functional owners for ${accountName}. Just tell me who should own what — for example:\n\n"Set CS to Follow Up with Jane Doe, jane@company.com. Notes: renewal coming up next month"\n\nI'll populate everything automatically.` }
+  ]);
+  const [input, setInput] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  useEffect(() => {
+    if (isOpen && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [isOpen]);
+
+  const handleSend = useCallback(async () => {
+    const msg = input.trim();
+    if (!msg || isLoading) return;
+    setInput("");
+    setMessages(prev => [...prev, { role: "user", content: msg }]);
+    setIsLoading(true);
+
+    try {
+      const currentAssignments = Object.values(assignmentMap).map(a => ({
+        functionType: a.functionType,
+        action: a.action,
+        assignedPersonName: a.assignedPersonName,
+        assignedPersonEmail: a.assignedPersonEmail,
+        notes: a.notes,
+      }));
+
+      const res = await apiRequest("POST", "/api/account-assignments/chat", {
+        message: msg,
+        accountKey,
+        accountName,
+        currentAssignments,
+      });
+
+      const data = await res.json();
+      setMessages(prev => [...prev, {
+        role: "assistant",
+        content: data.reply,
+        assignments: data.parsed,
+      }]);
+
+      if (data.parsed && data.parsed.length > 0) {
+        onSaved();
+      }
+    } catch {
+      setMessages(prev => [...prev, {
+        role: "assistant",
+        content: "Sorry, something went wrong. Please try again.",
+      }]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [input, isLoading, accountKey, accountName, assignmentMap, onSaved]);
+
+  const fnLabelMap: Record<string, string> = {
+    cs: "CS", tam: "TAM", product: "Product", services: "Services",
+    marketing: "Marketing", exec1: "Exec 1", exec2: "Exec 2",
+  };
+
+  return (
+    <div className="mt-4" data-testid="assignment-chat">
+      <button
+        className="flex items-center gap-2 text-sm font-semibold text-primary hover:text-primary/80 transition-colors"
+        onClick={() => setIsOpen(!isOpen)}
+        data-testid="btn-toggle-chat"
+      >
+        <Sparkles className="size-4" />
+        AI Assistant
+        {isOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+      </button>
+
+      {isOpen && (
+        <Card className="mt-2 border-primary/20 shadow-md overflow-hidden" data-testid="chat-panel">
+          <div
+            ref={scrollRef}
+            className="h-[320px] overflow-y-auto p-3 space-y-3 bg-muted/20"
+            data-testid="chat-messages"
+          >
+            {messages.map((msg, i) => (
+              <div key={i} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                {msg.role === "assistant" && (
+                  <div className="shrink-0 w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center mt-0.5">
+                    <Bot className="size-4 text-primary" />
+                  </div>
+                )}
+                <div className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${
+                  msg.role === "user"
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card border border-border shadow-sm"
+                }`}>
+                  <p className="whitespace-pre-wrap">{msg.content}</p>
+                  {msg.assignments && msg.assignments.length > 0 && (
+                    <div className="mt-2 space-y-1 border-t border-border/50 pt-2">
+                      {msg.assignments.map((a, j) => (
+                        <div key={j} className="flex items-center gap-1.5 text-xs">
+                          <Badge variant="secondary" className="text-[10px] px-1.5">{fnLabelMap[a.functionType] || a.functionType}</Badge>
+                          <span className="text-muted-foreground">{a.action}</span>
+                          {a.assignedPersonName && <span className="font-medium">→ {a.assignedPersonName}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {msg.role === "user" && (
+                  <div className="shrink-0 w-7 h-7 rounded-full bg-primary flex items-center justify-center mt-0.5">
+                    <User className="size-4 text-primary-foreground" />
+                  </div>
+                )}
+              </div>
+            ))}
+            {isLoading && (
+              <div className="flex gap-2">
+                <div className="shrink-0 w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center">
+                  <Bot className="size-4 text-primary animate-pulse" />
+                </div>
+                <div className="bg-card border border-border shadow-sm rounded-lg px-3 py-2">
+                  <div className="flex gap-1">
+                    <div className="w-2 h-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "0ms" }} />
+                    <div className="w-2 h-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "150ms" }} />
+                    <div className="w-2 h-2 rounded-full bg-muted-foreground/40 animate-bounce" style={{ animationDelay: "300ms" }} />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="border-t border-border p-2 flex gap-2 bg-card">
+            <Input
+              ref={inputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+              placeholder="e.g. Set CS to Follow Up with Jane Doe..."
+              className="text-sm"
+              disabled={isLoading}
+              data-testid="input-chat-message"
+            />
+            <Button
+              size="sm"
+              onClick={handleSend}
+              disabled={!input.trim() || isLoading}
+              className="shrink-0"
+              data-testid="btn-send-chat"
+            >
+              <Send className="size-4" />
+            </Button>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
 }
 
 function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
@@ -511,6 +692,12 @@ export default function AccountDashboard() {
 
         <div className="space-y-4">
           <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Functional Owners</h3>
+          <AssignmentChat
+            accountKey={accountKey}
+            accountName={data.accountName}
+            assignmentMap={assignmentMap}
+            onSaved={handleAssignmentSaved}
+          />
           {FUNCTION_TYPES.map(fn => (
             <FunctionCard
               key={fn.key}
