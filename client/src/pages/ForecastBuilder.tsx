@@ -1490,9 +1490,9 @@ export default function ForecastBuilder() {
         </DialogContent>
       </Dialog>
       </div>
-      <div className="w-1/2 space-y-4">
+      <div className="w-1/2">
         <Card className="border-border/60 bg-muted/30" data-testid="panel-assumptions">
-          <CardContent className="pt-4 pb-3 space-y-2">
+          <CardContent className="pt-4 pb-3 space-y-3">
             <h3 className="font-semibold text-xs flex items-center gap-1.5">
               <FileText className="size-3.5 text-primary" />
               Forecast Assumptions
@@ -1572,72 +1572,74 @@ export default function ForecastBuilder() {
             })() : (
               <p className="text-xs text-muted-foreground">Select a quarter to see forecast assumptions.</p>
             )}
+
+            {builderData && (() => {
+              const allAccounts = [
+                ...builderData.largeDeals.accounts,
+                ...builderData.flow.accounts,
+                ...builderData.largeDsc.accounts,
+                ...builderData.smallDsc.accounts,
+              ];
+              const groupLevel = regionFilter.length > 0 ? "region" : areaFilter.length > 0 ? "region" : geoFilter.length > 0 ? "area" : "geo";
+              const groupLabel = regionFilter.length > 0 ? "Region" : areaFilter.length > 0 ? "Region" : geoFilter.length > 0 ? "Area" : "Geo";
+              const territoryMap = new Map<string, { closed: number; toGo: number; forecast: number; deals: number; flagged: number }>();
+              allAccounts.forEach(a => {
+                const key = groupLevel === "geo" ? (a.geo || "Unassigned") : groupLevel === "area" ? (a.area || a.geo || "Unassigned") : (a.region || a.area || "Unassigned");
+                const existing = territoryMap.get(key) || { closed: 0, toGo: 0, forecast: 0, deals: 0, flagged: 0 };
+                existing.closed += a.closed;
+                existing.toGo += (a.commit + a.probable + (a.handicapAmount || 0));
+                existing.forecast += a.totalForecast;
+                existing.deals += a.oppCount;
+                existing.flagged += a.isFlagged ? 1 : 0;
+                territoryMap.set(key, existing);
+              });
+              const territories = Array.from(territoryMap.entries())
+                .map(([name, d]) => ({ name, ...d }))
+                .sort((a, b) => Math.abs(b.forecast) - Math.abs(a.forecast));
+
+              if (territories.length === 0) return null;
+
+              return (
+                <>
+                  <div className="border-t border-border/40 pt-3">
+                    <h3 className="font-semibold text-xs flex items-center gap-1.5 mb-2">
+                      <TrendingUp className="size-3.5 text-primary" />
+                      {groupLabel} Summary
+                    </h3>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-border/40">
+                            <th className="text-left py-1 px-2 font-medium text-muted-foreground">{groupLabel}</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">Closed</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">To Go</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">Forecast</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">Deals</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">Flags</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {territories.map(r => (
+                            <tr key={r.name} className="border-b border-border/20 hover:bg-muted/40">
+                              <td className="py-1 px-2 font-medium text-foreground truncate max-w-[140px]">{r.name}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.closed)}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.toGo)}</td>
+                              <td className="py-1 px-2 text-right tabular-nums font-medium text-foreground">{fmtShort(r.forecast)}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{r.deals}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">
+                                {r.flagged > 0 ? <span className="text-red-500">{r.flagged}</span> : <span className="text-muted-foreground/50">—</span>}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </CardContent>
         </Card>
-
-        {builderData && (() => {
-          const allAccounts = [
-            ...builderData.largeDeals.accounts,
-            ...builderData.flow.accounts,
-            ...builderData.largeDsc.accounts,
-            ...builderData.smallDsc.accounts,
-          ];
-          const regionMap = new Map<string, { closed: number; toGo: number; forecast: number; deals: number; flagged: number }>();
-          allAccounts.forEach(a => {
-            const key = a.region || a.area || a.geo || "Unassigned";
-            const existing = regionMap.get(key) || { closed: 0, toGo: 0, forecast: 0, deals: 0, flagged: 0 };
-            existing.closed += a.closed;
-            existing.toGo += (a.commit + a.probable + (a.handicapAmount || 0));
-            existing.forecast += a.totalForecast;
-            existing.deals += a.oppCount;
-            existing.flagged += a.isFlagged ? 1 : 0;
-            regionMap.set(key, existing);
-          });
-          const regions = Array.from(regionMap.entries())
-            .map(([name, d]) => ({ name, ...d }))
-            .sort((a, b) => Math.abs(b.forecast) - Math.abs(a.forecast));
-
-          if (regions.length === 0) return null;
-
-          return (
-            <Card className="border-border/60 bg-muted/30" data-testid="panel-region-performance">
-              <CardContent className="pt-4 pb-3">
-                <h3 className="font-semibold text-xs flex items-center gap-1.5 mb-2">
-                  <TrendingUp className="size-3.5 text-primary" />
-                  Region Performance
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-border/40">
-                        <th className="text-left py-1 px-2 font-medium text-muted-foreground">Region</th>
-                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">Closed</th>
-                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">To Go</th>
-                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">Forecast</th>
-                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">Deals</th>
-                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">Flags</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {regions.map(r => (
-                        <tr key={r.name} className="border-b border-border/20 hover:bg-muted/40">
-                          <td className="py-1 px-2 font-medium text-foreground truncate max-w-[140px]">{r.name}</td>
-                          <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.closed)}</td>
-                          <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.toGo)}</td>
-                          <td className="py-1 px-2 text-right tabular-nums font-medium text-foreground">{fmtShort(r.forecast)}</td>
-                          <td className="py-1 px-2 text-right tabular-nums">{r.deals}</td>
-                          <td className="py-1 px-2 text-right tabular-nums">
-                            {r.flagged > 0 ? <span className="text-red-500">{r.flagged}</span> : <span className="text-muted-foreground/50">—</span>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })()}
       </div>
     </div>
   );
