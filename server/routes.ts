@@ -5453,7 +5453,7 @@ Return your response as JSON with this structure:
       }
 
       allQualifying.sort((a: any, b: any) => (b.totalArr || 0) - (a.totalArr || 0));
-      const BATCH_SIZE = 15;
+      const BATCH_SIZE = 1;
       const qualifyingAccounts = allQualifying.slice(0, BATCH_SIZE);
 
       const openai = new OpenAI({
