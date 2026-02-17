@@ -281,6 +281,7 @@ export default function ForecastBuilder() {
   });
 
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
   const submitEstimateMutation = useMutation({
     mutationFn: (body: { quarter: string; grandTotal: number; geoFilter: string[]; areaFilter: string[]; regionFilter: string[] }) =>
       apiRequest("POST", "/api/forecast-builder/submit-estimate", body),
@@ -721,8 +722,7 @@ export default function ForecastBuilder() {
   );
 
   return (
-    <div className="flex gap-4" data-testid="page-forecast-builder">
-      <div className="w-1/2 space-y-4">
+    <div className="space-y-4" data-testid="page-forecast-builder">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
@@ -1544,10 +1544,21 @@ export default function ForecastBuilder() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      </div>
-      <div className="w-1/2">
-        <Card className="border-border/60 bg-muted/30" data-testid="panel-assumptions">
-          <CardContent className="pt-4 pb-3 space-y-3">
+
+      <Card className="border-border/60 bg-muted/30" data-testid="panel-assumptions">
+        <button
+          className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-muted/40 transition-colors"
+          onClick={() => setSummaryExpanded(!summaryExpanded)}
+          data-testid="btn-toggle-summary"
+        >
+          <span className="font-semibold text-sm flex items-center gap-1.5">
+            <FileText className="size-3.5 text-primary" />
+            Forecast Summary & Insights
+          </span>
+          {summaryExpanded ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="size-4 text-muted-foreground" />}
+        </button>
+        {summaryExpanded && (
+          <CardContent className="pt-0 pb-3 space-y-3">
             {builderData ? (() => {
               const ld = builderData.largeDeals;
               const fl = builderData.flow;
@@ -1780,8 +1791,8 @@ export default function ForecastBuilder() {
               <p className="text-xs text-muted-foreground">Select a quarter to see forecast assumptions.</p>
             )}
           </CardContent>
-        </Card>
-      </div>
+        )}
+      </Card>
     </div>
   );
 }
