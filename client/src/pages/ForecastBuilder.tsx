@@ -44,6 +44,8 @@ import {
   ArrowUpDown,
   DollarSign,
   Calendar,
+  Send,
+  CheckCircle2,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -264,6 +266,38 @@ export default function ForecastBuilder() {
       toast({ title: "Adjustment saved" });
     },
   });
+
+  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const submitEstimateMutation = useMutation({
+    mutationFn: (body: { quarter: string; grandTotal: number; geoFilter: string[]; areaFilter: string[]; regionFilter: string[] }) =>
+      apiRequest("POST", "/api/forecast-builder/submit-estimate", body),
+    onSuccess: () => {
+      setSubmitSuccess(true);
+      setTimeout(() => setSubmitSuccess(false), 3000);
+      toast({ title: "Estimate submitted", description: "Your forecast call has been updated on the Forecast tab." });
+    },
+    onError: () => {
+      toast({ title: "Failed to submit estimate", variant: "destructive" });
+    },
+  });
+
+  const handleSubmitEstimate = () => {
+    if (!selectedQuarter || !builderData) return;
+    submitEstimateMutation.mutate({
+      quarter: selectedQuarter,
+      grandTotal,
+      geoFilter,
+      areaFilter,
+      regionFilter,
+    });
+  };
+
+  const getSubmitLabel = () => {
+    if (regionFilter.length > 0) return `Submit as My Call for ${regionFilter.length === 1 ? regionFilter[0] : `${regionFilter.length} Regions`}`;
+    if (areaFilter.length > 0) return `Submit as My Call for ${areaFilter.length === 1 ? areaFilter[0] : `${areaFilter.length} Areas`}`;
+    if (geoFilter.length > 0) return `Submit as My Call for ${geoFilter.length === 1 ? geoFilter[0] : `${geoFilter.length} Geos`}`;
+    return "Submit as My Call (All)";
+  };
 
   const saveSettings = () => {
     settingsMutation.mutate({
@@ -1147,7 +1181,25 @@ export default function ForecastBuilder() {
 
                   <tr className="bg-foreground/[0.05] border-t-2 border-foreground/20" data-testid="row-grand-total">
                     <td className="py-3 px-3">
-                      <span className="font-extrabold text-base">Grand Total</span>
+                      <div className="flex items-center gap-3">
+                        <span className="font-extrabold text-base">Grand Total</span>
+                        <Button
+                          size="sm"
+                          className="h-7 gap-1.5 text-xs"
+                          onClick={handleSubmitEstimate}
+                          disabled={submitEstimateMutation.isPending || !builderData}
+                          data-testid="btn-submit-estimate"
+                        >
+                          {submitEstimateMutation.isPending ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : submitSuccess ? (
+                            <CheckCircle2 className="size-3" />
+                          ) : (
+                            <Send className="size-3" />
+                          )}
+                          {submitSuccess ? "Submitted!" : getSubmitLabel()}
+                        </Button>
+                      </div>
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandCWB)}</td>
                     <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandCWP)}</td>
@@ -1348,7 +1400,25 @@ export default function ForecastBuilder() {
 
                   <tr className="bg-foreground/[0.05] border-t-2 border-foreground/20" data-testid="row-togo-grand-total">
                     <td className="py-3 px-3">
-                      <span className="font-extrabold text-base">Grand Total</span>
+                      <div className="flex items-center gap-3">
+                        <span className="font-extrabold text-base">Grand Total</span>
+                        <Button
+                          size="sm"
+                          className="h-7 gap-1.5 text-xs"
+                          onClick={handleSubmitEstimate}
+                          disabled={submitEstimateMutation.isPending || !builderData}
+                          data-testid="btn-submit-estimate-togo"
+                        >
+                          {submitEstimateMutation.isPending ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : submitSuccess ? (
+                            <CheckCircle2 className="size-3" />
+                          ) : (
+                            <Send className="size-3" />
+                          )}
+                          {submitSuccess ? "Submitted!" : getSubmitLabel()}
+                        </Button>
+                      </div>
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandCWB)}</td>
                     <td className="py-3 px-3 text-right tabular-nums font-extrabold text-base">{fmtComma(grandCWP)}</td>

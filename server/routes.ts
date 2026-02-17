@@ -3802,6 +3802,78 @@ Guidelines:
     }
   });
 
+  app.post("/api/forecast-builder/submit-estimate", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const { quarter, grandTotal, geoFilter, areaFilter, regionFilter } = req.body;
+      if (!quarter || grandTotal == null) {
+        return res.status(400).json({ message: "quarter and grandTotal are required" });
+      }
+
+      const geos: string[] = geoFilter || [];
+      const areas: string[] = areaFilter || [];
+      const regions: string[] = regionFilter || [];
+
+      const opps = await storage.getOpportunities(tenantId);
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments);
+      const getAmt = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
+
+      const buildTerritoryId = (o: any, level: "geo" | "area" | "region") => {
+        const geo = o.territoryUltimateGeo || "Unassigned";
+        const area = o.territoryArea || "Unassigned";
+        const region = o.territoryRegion || "Unassigned";
+        if (level === "region") return `region-${geo}|${area}|${region}`;
+        if (level === "area") return `area-${geo}|${area}`;
+        return `geo-${geo}`;
+      };
+
+      let level: "geo" | "area" | "region" = "geo";
+      let filteredOpps = opps;
+
+      if (regions.length > 0) {
+        level = "region";
+        filteredOpps = opps.filter(o => regions.includes(o.territoryRegion || "Unassigned"));
+      } else if (areas.length > 0) {
+        level = "area";
+        filteredOpps = opps.filter(o => areas.includes(o.territoryArea || "Unassigned"));
+      } else if (geos.length > 0) {
+        level = "geo";
+        filteredOpps = opps.filter(o => geos.includes(o.territoryUltimateGeo || "Unassigned"));
+      }
+
+      const uniqueTerritoryIds = [...new Set(filteredOpps.map(o => buildTerritoryId(o, level)))];
+
+      if (uniqueTerritoryIds.length === 0) {
+        const allGeoIds = [...new Set(opps.map(o => buildTerritoryId(o, "geo")))];
+        if (allGeoIds.length === 0) allGeoIds.push("geo-ALL");
+        for (const tid of allGeoIds) {
+          await storage.upsertForecastEntry({ tenantId, territoryId: tid, manualForecast: grandTotal, quarter, submittedBy: userId });
+        }
+      } else if (uniqueTerritoryIds.length === 1) {
+        await storage.upsertForecastEntry({ tenantId, territoryId: uniqueTerritoryIds[0], manualForecast: grandTotal, quarter, submittedBy: userId });
+      } else {
+        const bucketTotals: Record<string, number> = {};
+        for (const o of filteredOpps) {
+          const tid = buildTerritoryId(o, level);
+          bucketTotals[tid] = (bucketTotals[tid] || 0) + getAmt(o);
+        }
+        const overallBucket = Object.values(bucketTotals).reduce((s, v) => s + v, 0);
+
+        for (const tid of uniqueTerritoryIds) {
+          const proportion = overallBucket !== 0 ? (bucketTotals[tid] || 0) / overallBucket : 1 / uniqueTerritoryIds.length;
+          await storage.upsertForecastEntry({ tenantId, territoryId: tid, manualForecast: Math.round(grandTotal * proportion), quarter, submittedBy: userId });
+        }
+      }
+
+      res.json({ success: true, territoryIds: uniqueTerritoryIds, level });
+    } catch (err) {
+      console.error("Submit estimate error:", err);
+      res.status(500).json({ message: "Failed to submit estimate" });
+    }
+  });
+
   // ── Account Dashboard Data ──
   app.get("/api/account-dashboard/:accountKey", requireAuth, async (req: Request, res: Response) => {
     try {
