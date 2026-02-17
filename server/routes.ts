@@ -4356,8 +4356,8 @@ Guidelines:
   // ── AI Chat for Account Assignments ──
   app.post("/api/account-assignments/chat", requireAuth, async (req: Request, res: Response) => {
     try {
-      const tenantId = (req as any).user.tenantId;
-      const userId = (req as any).user.id;
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
       const { message, accountKey, accountName, currentAssignments } = req.body;
       if (!message || !accountKey) {
         return res.status(400).json({ message: "message and accountKey are required" });
@@ -4469,7 +4469,7 @@ Rules:
   // ── NLP Theme Summarization ──
   app.post("/api/account-assignments/summarize", requireAuth, async (req: Request, res: Response) => {
     try {
-      const tenantId = (req as any).user.tenantId;
+      const tenantId = req.session.tenantId!;
       const { functionType, quarter } = req.body;
       const assignments = await storage.getAccountFunctionalAssignments(tenantId, quarter);
       const filtered = functionType

@@ -535,9 +535,9 @@ export default function AccountDashboard() {
   });
 
   const handleAssignmentSaved = () => {
-    queryClient.invalidateQueries({ queryKey: ["/api/account-dashboard", accountKey] });
+    queryClient.refetchQueries({ queryKey: ["/api/account-dashboard", accountKey] });
+    queryClient.refetchQueries({ queryKey: ["/api/account-assignments/account", accountKey] });
     queryClient.invalidateQueries({ queryKey: ["/api/account-assignments"] });
-    queryClient.invalidateQueries({ queryKey: ["/api/account-assignments/account", accountKey] });
     queryClient.invalidateQueries({ queryKey: ["/api/ruby/accounts"] });
   };
 
