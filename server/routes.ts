@@ -7,6 +7,7 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { z } from "zod";
 import OpenAI from "openai";
+import { Resend } from "resend";
 
 const scryptAsync = promisify(scrypt);
 
@@ -3868,6 +3869,42 @@ Guidelines:
       }
 
       console.log(`[Submit Estimate] quarter=${quarter}, grandTotal=${grandTotal}, level=${level}, territories=${JSON.stringify(uniqueTerritoryIds)}`);
+
+      const { emailHtml } = req.body;
+      if (emailHtml && process.env.RESEND_API_KEY) {
+        try {
+          const resend = new Resend(process.env.RESEND_API_KEY);
+          const user = await storage.getUser(userId);
+          const submitterName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
+          const filterLabel = regions.length > 0 ? regions.join(", ") : areas.length > 0 ? areas.join(", ") : geos.length > 0 ? geos.join(", ") : "All";
+          await resend.emails.send({
+            from: "RevPulse <onboarding@resend.dev>",
+            to: ["ashim.gupta@uipath.com"],
+            subject: `Forecast Estimate Submitted — ${quarter} — $${Math.round(grandTotal).toLocaleString()} (${filterLabel})`,
+            html: `<div style="font-family: Inter, Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
+              <div style="background: #1e1b4b; color: white; padding: 16px 24px; border-radius: 8px 8px 0 0;">
+                <h1 style="margin: 0; font-size: 20px;">RevPulse Forecast Estimate</h1>
+                <p style="margin: 4px 0 0; opacity: 0.8; font-size: 14px;">Submitted by ${submitterName} — ${new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}</p>
+              </div>
+              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-top: none; padding: 20px 24px; border-radius: 0 0 8px 8px;">
+                <div style="margin-bottom: 16px;">
+                  <span style="font-size: 14px; color: #64748b;">Quarter:</span>
+                  <span style="font-size: 16px; font-weight: 600; margin-left: 8px;">${quarter}</span>
+                  <span style="font-size: 14px; color: #64748b; margin-left: 16px;">Scope:</span>
+                  <span style="font-size: 14px; font-weight: 500; margin-left: 8px;">${filterLabel}</span>
+                  <span style="font-size: 14px; color: #64748b; margin-left: 16px;">Total Estimate:</span>
+                  <span style="font-size: 18px; font-weight: 700; color: #1e1b4b; margin-left: 8px;">$${Math.round(grandTotal).toLocaleString()}</span>
+                </div>
+                ${emailHtml}
+              </div>
+            </div>`,
+          });
+          console.log(`[Submit Estimate] Email sent to ashim.gupta@uipath.com`);
+        } catch (emailErr) {
+          console.error("[Submit Estimate] Email send failed:", emailErr);
+        }
+      }
+
       res.json({ success: true, territoryIds: uniqueTerritoryIds, level });
     } catch (err) {
       console.error("Submit estimate error:", err);
