@@ -498,7 +498,15 @@ export default function MyActions() {
                               {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
                             </Button>
                           </TableCell>
-                          <TableCell className="font-medium">{entry.accountName}</TableCell>
+                          <TableCell className="font-medium">
+                            <button
+                              className="text-left hover:text-primary hover:underline transition-colors cursor-pointer"
+                              onClick={() => navigate(`/app/account?key=${encodeURIComponent(entry.accountKey)}`)}
+                              data-testid={`link-account-${entry.id}`}
+                            >
+                              {entry.accountName}
+                            </button>
+                          </TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5">
                               <div className={`p-1 rounded ${fnConfig.bg}`}>
@@ -598,7 +606,15 @@ export default function MyActions() {
                                 {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
                               </Button>
                             </TableCell>
-                            <TableCell className="font-medium">{action.accountName}</TableCell>
+                            <TableCell className="font-medium">
+                              <button
+                                className="text-left hover:text-primary hover:underline transition-colors cursor-pointer"
+                                onClick={() => navigate(`/app/account?key=${encodeURIComponent(action.accountKey)}`)}
+                                data-testid={`link-deal-account-${action.id}`}
+                              >
+                                {action.accountName}
+                              </button>
+                            </TableCell>
                             <TableCell>
                               <Badge variant="outline" className="text-[10px] gap-1 font-medium">
                                 <Hammer className="size-2.5" />
@@ -640,7 +656,15 @@ export default function MyActions() {
                             <TableCell>
                               <MessageSquare className="size-4 text-blue-500 ml-1" />
                             </TableCell>
-                            <TableCell className="font-medium">{comment.accountName}</TableCell>
+                            <TableCell className="font-medium">
+                              <button
+                                className="text-left hover:text-primary hover:underline transition-colors cursor-pointer"
+                                onClick={() => navigate(`/app/account?key=${encodeURIComponent(comment.accountKey)}`)}
+                                data-testid={`link-comment-account-${comment.id}`}
+                              >
+                                {comment.accountName}
+                              </button>
+                            </TableCell>
                             <TableCell>
                               <Badge variant="outline" className="text-[10px] gap-1 font-medium text-blue-600 border-blue-200">
                                 <MessageSquare className="size-2.5" />
