@@ -72,10 +72,15 @@ import {
   Clock,
   Power,
   PowerOff,
+  Bot,
+  Copy,
+  Play,
+  Zap,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useToast } from "@/hooks/use-toast";
 
 const formatWithCommas = (n: number) => n.toLocaleString("en-US");
 
@@ -217,7 +222,7 @@ export default function Admin() {
       </div>
 
       <Tabs defaultValue="permissions" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-6 lg:w-auto lg:inline-grid">
+        <TabsList className="grid w-full grid-cols-7 lg:w-auto lg:inline-grid">
           <TabsTrigger value="permissions" className="flex items-center gap-2" data-testid="tab-permissions">
             <Shield className="h-4 w-4" />
             <span className="hidden sm:inline">Permissions</span>
@@ -233,6 +238,10 @@ export default function Admin() {
           <TabsTrigger value="snapshots" className="flex items-center gap-2" data-testid="tab-snapshots">
             <CalendarClock className="h-4 w-4" />
             <span className="hidden sm:inline">Snapshots</span>
+          </TabsTrigger>
+          <TabsTrigger value="agent-actions" className="flex items-center gap-2" data-testid="tab-agent-actions">
+            <Bot className="h-4 w-4" />
+            <span className="hidden sm:inline">Agent Actions</span>
           </TabsTrigger>
           <TabsTrigger value="general" className="flex items-center gap-2" data-testid="tab-general">
             <Settings className="h-4 w-4" />
@@ -262,6 +271,11 @@ export default function Admin() {
         {/* SNAPSHOTS TAB */}
         <TabsContent value="snapshots" className="space-y-4">
           <SnapshotScheduleTab queryClient={queryClient} fiscalYearStart={tenant?.fiscalYearStart ?? "feb"} />
+        </TabsContent>
+
+        {/* AGENT ACTIONS TAB */}
+        <TabsContent value="agent-actions" className="space-y-4">
+          <AgentActionsTab queryClient={queryClient} />
         </TabsContent>
 
         {/* GENERAL TAB */}
@@ -1847,6 +1861,264 @@ function SnapshotScheduleTab({ queryClient, fiscalYearStart }: { queryClient: an
                 </div>
               </CardContent>
             </Card>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function AgentActionsTab({ queryClient }: { queryClient: any }) {
+  const { toast } = useToast();
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("general");
+  const [promptInstructions, setPromptInstructions] = useState("");
+
+  const { data: templates = [], isLoading } = useQuery<any[]>({
+    queryKey: ["/api/agent-actions/templates"],
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", "/api/agent-actions/templates", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-actions/templates"] });
+      resetForm();
+      toast({ title: "Action created" });
+    },
+    onError: (e: any) => toast({ title: "Failed to create action", description: e.message, variant: "destructive" }),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const res = await apiRequest("PATCH", `/api/agent-actions/templates/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-actions/templates"] });
+      resetForm();
+      toast({ title: "Action updated" });
+    },
+    onError: (e: any) => toast({ title: "Failed to update action", description: e.message, variant: "destructive" }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/agent-actions/templates/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-actions/templates"] });
+      toast({ title: "Action deleted" });
+    },
+    onError: (e: any) => toast({ title: "Failed to delete action", description: e.message, variant: "destructive" }),
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: async ({ id, isActive }: { id: number; isActive: boolean }) => {
+      const res = await apiRequest("PATCH", `/api/agent-actions/templates/${id}`, { isActive });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-actions/templates"] });
+    },
+    onError: (e: any) => toast({ title: "Failed to toggle action", description: e.message, variant: "destructive" }),
+  });
+
+  const resetForm = () => {
+    setShowForm(false);
+    setEditingId(null);
+    setName("");
+    setDescription("");
+    setCategory("general");
+    setPromptInstructions("");
+  };
+
+  const startEdit = (t: any) => {
+    setEditingId(t.id);
+    setName(t.name);
+    setDescription(t.description || "");
+    setCategory(t.category || "general");
+    setPromptInstructions(t.promptInstructions);
+    setShowForm(true);
+  };
+
+  const handleSave = () => {
+    const data = { name, description, category, promptInstructions };
+    if (editingId) {
+      updateMutation.mutate({ id: editingId, data });
+    } else {
+      createMutation.mutate(data);
+    }
+  };
+
+  const categoryColors: Record<string, string> = {
+    onboarding: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    outreach: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+    renewal: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    risk: "bg-red-500/10 text-red-600 dark:text-red-400",
+    general: "bg-slate-500/10 text-slate-600 dark:text-slate-400",
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Bot className="h-5 w-5" />
+                Agent Action Library
+              </CardTitle>
+              <CardDescription>
+                Create reusable AI-powered actions that can be triggered from account and deal views.
+                Use {"{{placeholders}}"} in prompt instructions to inject context at runtime.
+              </CardDescription>
+            </div>
+            <Button onClick={() => { resetForm(); setShowForm(true); }} data-testid="btn-new-agent-action">
+              <Plus className="h-4 w-4 mr-2" />
+              New Action
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {showForm && (
+            <Card className="mb-6 border-primary/20 bg-primary/5">
+              <CardContent className="pt-6 space-y-4">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="font-semibold text-lg">{editingId ? "Edit Action Template" : "New Action Template"}</h3>
+                  <Button variant="ghost" size="sm" onClick={resetForm} data-testid="btn-cancel-agent-form">
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Action Name</Label>
+                    <Input
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="e.g., Onboarding Welcome Email"
+                      data-testid="input-agent-name"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Category</Label>
+                    <Select value={category} onValueChange={setCategory}>
+                      <SelectTrigger data-testid="select-agent-category">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="general">General</SelectItem>
+                        <SelectItem value="onboarding">Onboarding</SelectItem>
+                        <SelectItem value="outreach">Outreach</SelectItem>
+                        <SelectItem value="renewal">Renewal</SelectItem>
+                        <SelectItem value="risk">Risk Management</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Description</Label>
+                  <Input
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Brief description of what this action does"
+                    data-testid="input-agent-description"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Prompt Instructions</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Use {"{{accountName}}"}, {"{{territory}}"}, {"{{geo}}"}, {"{{area}}"}, {"{{arr}}"}, {"{{owners}}"} as placeholders.
+                    These will be replaced with actual account/deal data at runtime.
+                  </p>
+                  <Textarea
+                    value={promptInstructions}
+                    onChange={(e) => setPromptInstructions(e.target.value)}
+                    placeholder="You are a professional customer success representative..."
+                    rows={10}
+                    className="font-mono text-sm"
+                    data-testid="textarea-agent-prompt"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" onClick={resetForm}>Cancel</Button>
+                  <Button
+                    onClick={handleSave}
+                    disabled={!name || !promptInstructions || createMutation.isPending || updateMutation.isPending}
+                    data-testid="btn-save-agent-action"
+                  >
+                    {(createMutation.isPending || updateMutation.isPending) && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                    <Save className="h-4 w-4 mr-2" />
+                    {editingId ? "Update" : "Create"} Action
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {isLoading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : templates.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <Bot className="h-12 w-12 mx-auto mb-3 opacity-30" />
+              <p className="font-medium">No agent actions yet</p>
+              <p className="text-sm">Create your first AI-powered action template to get started.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {templates.map((t: any) => (
+                <Card key={t.id} className={`transition-all ${!t.isActive ? "opacity-60" : ""}`} data-testid={`card-agent-template-${t.id}`}>
+                  <CardContent className="py-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Zap className="h-4 w-4 text-primary" />
+                          <span className="font-semibold">{t.name}</span>
+                          <Badge className={`text-xs ${categoryColors[t.category] || categoryColors.general}`}>
+                            {t.category}
+                          </Badge>
+                          {!t.isActive && <Badge variant="outline" className="text-xs">Inactive</Badge>}
+                        </div>
+                        {t.description && (
+                          <p className="text-sm text-muted-foreground mb-2">{t.description}</p>
+                        )}
+                        <div className="bg-muted/50 rounded-md p-3 max-h-24 overflow-y-auto">
+                          <pre className="text-xs whitespace-pre-wrap font-mono text-muted-foreground">{t.promptInstructions.substring(0, 300)}{t.promptInstructions.length > 300 ? "..." : ""}</pre>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Switch
+                          checked={t.isActive}
+                          onCheckedChange={(checked: boolean) => toggleMutation.mutate({ id: t.id, isActive: checked })}
+                          data-testid={`switch-agent-active-${t.id}`}
+                        />
+                        <Button variant="ghost" size="sm" onClick={() => startEdit(t)} data-testid={`btn-edit-agent-${t.id}`}>
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() => {
+                            if (confirm("Delete this action template?")) deleteMutation.mutate(t.id);
+                          }}
+                          data-testid={`btn-delete-agent-${t.id}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>

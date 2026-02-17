@@ -61,7 +61,18 @@ import {
   ChevronUp,
   Circle,
   ClipboardList,
+  Zap,
+  Copy,
+  FileText,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
 
 interface AssignmentEntry {
   id: number;
@@ -664,6 +675,16 @@ export default function AccountDashboard() {
         </CardContent>
       </Card>
 
+      <AgentActionsPanel
+        accountKey={accountKey}
+        accountName={data.accountName}
+        territory={data.territory}
+        geo={data.geo}
+        area={data.area}
+        arr={data.totalArr}
+        owners={data.assignments?.map((a: any) => `${a.assignedPersonName || ""} (${a.functionType})`).filter(Boolean).join(", ") || ""}
+      />
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <Card className="border-primary/20" data-testid="assignment-chat-card">
@@ -752,5 +773,183 @@ export default function AccountDashboard() {
         </div>
       </div>
     </div>
+  );
+}
+
+function AgentActionsPanel({
+  accountKey, accountName, territory, geo, area, arr, owners,
+}: {
+  accountKey: string;
+  accountName: string;
+  territory: string;
+  geo: string;
+  area: string;
+  arr: number;
+  owners: string;
+}) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [selectedRun, setSelectedRun] = useState<any>(null);
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const { data: templates = [] } = useQuery<any[]>({
+    queryKey: ["/api/agent-actions/templates"],
+  });
+
+  const { data: runs = [], isLoading: runsLoading } = useQuery<any[]>({
+    queryKey: ["/api/agent-actions/runs", "account", accountKey],
+    queryFn: async () => {
+      const res = await fetch(`/api/agent-actions/runs?targetType=account&targetKey=${encodeURIComponent(accountKey)}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load runs");
+      return res.json();
+    },
+  });
+
+  const executeMutation = useMutation({
+    mutationFn: async (templateId: number) => {
+      const res = await apiRequest("POST", "/api/agent-actions/execute", {
+        templateId,
+        targetType: "account",
+        targetKey: accountKey,
+        targetName: accountName,
+        context: {
+          accountName,
+          territory: territory || "",
+          geo: geo || "",
+          area: area || "",
+          arr: arr ? `$${arr.toLocaleString()}` : "N/A",
+          owners: owners || "",
+        },
+      });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/agent-actions/runs", "account", accountKey] });
+      setSelectedRun(data);
+      toast({ title: "Agent action completed", description: "Output is ready to view." });
+    },
+    onError: (error: any) => {
+      toast({ title: "Agent action failed", description: error.message || "Something went wrong", variant: "destructive" });
+    },
+  });
+
+  const activeTemplates = templates.filter((t: any) => t.isActive);
+
+  const handleCopy = (text: string, id: number) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const formatArr = (v: number) => v ? `$${(v / 1000).toFixed(0)}K` : "$0";
+
+  return (
+    <>
+      <Card data-testid="agent-actions-panel">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Zap className="h-5 w-5 text-primary" />
+              <div>
+                <CardTitle className="text-base">AI Agent Actions</CardTitle>
+                <CardDescription className="text-xs">Run AI-powered actions for this account</CardDescription>
+              </div>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {activeTemplates.length === 0 ? (
+            <p className="text-center py-4 text-sm text-muted-foreground/50">No agent actions configured. Add them in Admin Settings.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2 mb-4">
+              {activeTemplates.map((t: any) => (
+                <Button
+                  key={t.id}
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                  disabled={executeMutation.isPending}
+                  onClick={() => executeMutation.mutate(t.id)}
+                  data-testid={`btn-run-agent-${t.id}`}
+                >
+                  {executeMutation.isPending && executeMutation.variables === t.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Bot className="h-3.5 w-3.5" />
+                  )}
+                  {t.name}
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {runsLoading ? (
+            <div className="flex justify-center py-4"><Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /></div>
+          ) : runs.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Recent Runs</p>
+              {runs.slice(0, 5).map((run: any) => (
+                <div
+                  key={run.id}
+                  className="flex items-center justify-between p-2.5 rounded-md bg-muted/40 hover:bg-muted/70 cursor-pointer transition-colors"
+                  onClick={() => setSelectedRun(run)}
+                  data-testid={`row-agent-run-${run.id}`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="h-4 w-4 text-primary shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{run.templateName}</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        {run.createdByName} &middot; {new Date(run.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0 shrink-0"
+                    onClick={(e) => { e.stopPropagation(); handleCopy(run.outputText, run.id); }}
+                    data-testid={`btn-copy-run-${run.id}`}
+                  >
+                    {copiedId === run.id ? <CheckCircle2 className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={!!selectedRun} onOpenChange={() => setSelectedRun(null)}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Zap className="h-5 w-5 text-primary" />
+              {selectedRun?.templateName}
+            </DialogTitle>
+            <DialogDescription>
+              Generated for {selectedRun?.targetName} by {selectedRun?.createdByName} on {selectedRun?.createdAt ? new Date(selectedRun.createdAt).toLocaleString() : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="bg-muted/50 rounded-lg p-4">
+              <pre className="whitespace-pre-wrap text-sm font-mono leading-relaxed">{selectedRun?.outputText}</pre>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => { if (selectedRun) handleCopy(selectedRun.outputText, selectedRun.id); }}
+                data-testid="btn-copy-output"
+              >
+                {copiedId === selectedRun?.id ? <CheckCircle2 className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+                {copiedId === selectedRun?.id ? "Copied!" : "Copy to Clipboard"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

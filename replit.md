@@ -53,6 +53,7 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 
 - 2026-02-17: Added Voice Brief feature to Dashboard: "Voice Brief" button generates an AI-spoken executive summary of forecast (total forecast, quota attainment, pipeline breakdown, top deals, at-risk deals) using OpenAI gpt-audio TTS (nova voice). Endpoint: GET /api/dashboard/voice-summary returns audio/mpeg.
 - 2026-02-17: Added `snapshotSchedules` table and Snapshots tab in Admin Center with 52-week fiscal calendar grid, bulk apply, frequency dropdowns, enable/disable/delete controls
+- 2026-02-17: Added Agent Action Library: `agentActionTemplates` and `agentActionRuns` tables for reusable AI-powered actions. Admin Center "Agent Actions" tab for CRUD management of templates with category, prompt instructions (supports {{placeholder}} substitution), active/inactive toggle. Account Dashboard "AI Agent Actions" card triggers actions against accounts using OpenAI gpt-4o-mini, stores run history, shows output in dialog with copy-to-clipboard. Seeded "Onboarding Welcome Email" template.
 
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.

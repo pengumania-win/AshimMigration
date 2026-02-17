@@ -4969,5 +4969,151 @@ Return your response as JSON with this structure:
     }
   });
 
+  // ---- Agent Action Library ----
+  app.get("/api/agent-actions/templates", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const templates = await storage.getAgentActionTemplates(tenantId);
+      res.json(templates);
+    } catch (err) {
+      console.error("Get agent action templates error:", err);
+      res.status(500).json({ message: "Failed to fetch templates" });
+    }
+  });
+
+  app.get("/api/agent-actions/templates/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const template = await storage.getAgentActionTemplate(parseInt(req.params.id), tenantId);
+      if (!template) return res.status(404).json({ message: "Template not found" });
+      res.json(template);
+    } catch (err) {
+      console.error("Get agent action template error:", err);
+      res.status(500).json({ message: "Failed to fetch template" });
+    }
+  });
+
+  app.post("/api/agent-actions/templates", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const { name, description, category, promptInstructions } = req.body;
+      if (!name || !promptInstructions) {
+        return res.status(400).json({ message: "name and promptInstructions are required" });
+      }
+      const template = await storage.createAgentActionTemplate({
+        tenantId,
+        name,
+        description: description || "",
+        category: category || "general",
+        promptInstructions,
+        isActive: true,
+      });
+      res.json(template);
+    } catch (err) {
+      console.error("Create agent action template error:", err);
+      res.status(500).json({ message: "Failed to create template" });
+    }
+  });
+
+  app.patch("/api/agent-actions/templates/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const { name, description, category, promptInstructions, isActive } = req.body;
+      const updated = await storage.updateAgentActionTemplate(parseInt(req.params.id), tenantId, {
+        ...(name !== undefined && { name }),
+        ...(description !== undefined && { description }),
+        ...(category !== undefined && { category }),
+        ...(promptInstructions !== undefined && { promptInstructions }),
+        ...(isActive !== undefined && { isActive }),
+      });
+      if (!updated) return res.status(404).json({ message: "Template not found" });
+      res.json(updated);
+    } catch (err) {
+      console.error("Update agent action template error:", err);
+      res.status(500).json({ message: "Failed to update template" });
+    }
+  });
+
+  app.delete("/api/agent-actions/templates/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const deleted = await storage.deleteAgentActionTemplate(parseInt(req.params.id), tenantId);
+      if (!deleted) return res.status(404).json({ message: "Template not found" });
+      res.json({ success: true });
+    } catch (err) {
+      console.error("Delete agent action template error:", err);
+      res.status(500).json({ message: "Failed to delete template" });
+    }
+  });
+
+  app.get("/api/agent-actions/runs", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const { targetType, targetKey } = req.query;
+      if (!targetType || !targetKey) {
+        return res.status(400).json({ message: "targetType and targetKey are required" });
+      }
+      const runs = await storage.getAgentActionRuns(tenantId, targetType as string, targetKey as string);
+      res.json(runs);
+    } catch (err) {
+      console.error("Get agent action runs error:", err);
+      res.status(500).json({ message: "Failed to fetch runs" });
+    }
+  });
+
+  app.post("/api/agent-actions/execute", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const userId = (req as any).user.id;
+      const userName = `${(req as any).user.firstName} ${(req as any).user.lastName}`;
+      const { templateId, targetType, targetKey, targetName, context } = req.body;
+      if (!templateId || !targetType || !targetKey || !targetName) {
+        return res.status(400).json({ message: "templateId, targetType, targetKey, targetName are required" });
+      }
+      const template = await storage.getAgentActionTemplate(templateId, tenantId);
+      if (!template) return res.status(404).json({ message: "Template not found" });
+      if (!template.isActive) return res.status(400).json({ message: "Template is inactive" });
+
+      let prompt = template.promptInstructions;
+      const ctx = context || {};
+      for (const [key, value] of Object.entries(ctx)) {
+        prompt = prompt.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), String(value || 'N/A'));
+      }
+      prompt = prompt.replace(/\{\{[^}]+\}\}/g, 'N/A');
+
+      const openai = new OpenAI();
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: "You are a professional business assistant that generates high-quality content for enterprise sales and customer success teams." },
+          { role: "user", content: prompt },
+        ],
+        max_tokens: 2000,
+        temperature: 0.7,
+      });
+
+      const outputText = completion.choices[0]?.message?.content || "No output generated.";
+
+      const run = await storage.createAgentActionRun({
+        tenantId,
+        templateId,
+        templateName: template.name,
+        targetType,
+        targetKey,
+        targetName,
+        contextJson: ctx,
+        outputText,
+        status: "completed",
+        createdById: userId,
+        createdByName: userName,
+      });
+
+      res.json(run);
+    } catch (err) {
+      console.error("Execute agent action error:", err);
+      res.status(500).json({ message: "Failed to execute agent action" });
+    }
+  });
+
   return httpServer;
 }
