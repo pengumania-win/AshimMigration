@@ -634,6 +634,14 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           </div>
         </TableCell>
 
+        <TableCell className="text-right font-medium" data-testid={`text-attainment-${item.territoryId}`}>
+          {(() => {
+            const q = item.quota ?? 0;
+            const pct = q === 0 ? 1000 : (displayCallValue / q) * 100;
+            return `${Math.round(pct)}%`;
+          })()}
+        </TableCell>
+
         <TableCell className="text-right font-bold text-primary" data-testid={`text-forecast-${item.territoryId}`}>
           {formatCurrency(item.mathForecast)}
         </TableCell>
@@ -701,7 +709,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
               {formatCallValue(childCallTotal)}
             </div>
           </TableCell>
-          <TableCell colSpan={9}></TableCell>
+          <TableCell colSpan={10}></TableCell>
         </TableRow>
       )}
 
@@ -1539,6 +1547,7 @@ export default function Forecast() {
                 <SortableHeader field="name" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[220px] text-left" />
                 <SortableHeader field="quota" label="Quota" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
                 <TableHead className="text-right text-primary w-[140px]" title="Submitted from Forecast Builder">My Call</TableHead>
+                <TableHead className="text-right w-[100px]" title="My Call / Quota">Attainment</TableHead>
                 <SortableHeader field="mathForecast" label="Math Forecast" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-bold text-primary" />
                 <SortableHeader field="closedWonBooked" label="Closed Won" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-700" />
                 <SortableHeader field="cwp" label="CWP" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-600" />
@@ -1593,6 +1602,13 @@ export default function Forecast() {
                     </TableCell>
                     <TableCell className="text-right">{formatCurrency(totals.quota)}</TableCell>
                     <TableCell className="text-right">{formatCallValue(totalMyCall)}</TableCell>
+                    <TableCell className="text-right font-medium">
+                      {(() => {
+                        const q = totals.quota;
+                        const pct = q === 0 ? 1000 : (totalMyCall / q) * 100;
+                        return `${Math.round(pct)}%`;
+                      })()}
+                    </TableCell>
                     <TableCell className="text-right text-primary">{formatCurrency(totals.mathForecast)}</TableCell>
                     <TableCell className="text-right text-emerald-600">{formatCurrency(totals.closedWonBooked)}</TableCell>
                     <TableCell className="text-right text-emerald-500">{formatCurrency(totals.cwp)}</TableCell>
