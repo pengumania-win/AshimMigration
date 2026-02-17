@@ -904,10 +904,10 @@ const FinanceAccountOpportunities = ({ accountName, quarter, filterQueryString }
 };
 
 const FINANCE_CATEGORIES = [
-  { key: "large_deals", label: "Large Deals", icon: TrendingUp, color: "text-emerald-600", bgColor: "bg-emerald-50", borderColor: "border-emerald-200" },
-  { key: "flow_deals", label: "Flow Deals", icon: Coins, color: "text-blue-600", bgColor: "bg-blue-50", borderColor: "border-blue-200" },
-  { key: "large_dsc", label: "Large DSC", icon: TrendingDown, color: "text-rose-600", bgColor: "bg-rose-50", borderColor: "border-rose-200" },
-  { key: "small_dsc", label: "Small DSC", icon: DollarSign, color: "text-amber-600", bgColor: "bg-amber-50", borderColor: "border-amber-200" },
+  { key: "large_deals", label: "Large Deals", icon: TrendingUp, color: "text-emerald-600 dark:text-emerald-400", bgColor: "bg-emerald-50 dark:bg-emerald-950/60", borderColor: "border-emerald-200 dark:border-emerald-800" },
+  { key: "flow_deals", label: "Flow Deals", icon: Coins, color: "text-blue-600 dark:text-blue-400", bgColor: "bg-blue-50 dark:bg-blue-950/60", borderColor: "border-blue-200 dark:border-blue-800" },
+  { key: "large_dsc", label: "Large DSC", icon: TrendingDown, color: "text-rose-600 dark:text-rose-400", bgColor: "bg-rose-50 dark:bg-rose-950/60", borderColor: "border-rose-200 dark:border-rose-800" },
+  { key: "small_dsc", label: "Small DSC", icon: DollarSign, color: "text-amber-600 dark:text-amber-400", bgColor: "bg-amber-50 dark:bg-amber-950/60", borderColor: "border-amber-200 dark:border-amber-800" },
 ];
 
 function collectFinanceAccounts(node: any, path: { geo: string; area: string; region: string } = { geo: "", area: "", region: "" }): any[] {
