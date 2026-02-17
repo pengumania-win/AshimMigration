@@ -3959,6 +3959,20 @@ Guidelines:
     }
   });
 
+  // ── Deal Workspace: All actions & comments (for My Actions page) ──
+  app.get("/api/deal-workspace/all", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const [actions, comments] = await Promise.all([
+        storage.getAllDealActions(tenantId),
+        storage.getAllDealComments(tenantId),
+      ]);
+      res.json({ actions, comments });
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load deal workspace data" });
+    }
+  });
+
   // ── Deal Workspace: Actions ──
   app.get("/api/deal-workspace/actions/:accountKey", requireAuth, async (req: Request, res: Response) => {
     try {

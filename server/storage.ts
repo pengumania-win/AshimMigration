@@ -152,6 +152,8 @@ export interface IStorage {
   getDealComments(tenantId: number, accountKey: string): Promise<DealComment[]>;
   createDealComment(comment: InsertDealComment): Promise<DealComment>;
   getDealActions(tenantId: number, accountKey: string): Promise<DealAction[]>;
+  getAllDealActions(tenantId: number): Promise<DealAction[]>;
+  getAllDealComments(tenantId: number): Promise<DealComment[]>;
   createDealAction(action: InsertDealAction): Promise<DealAction>;
   updateDealAction(id: number, tenantId: number, data: Partial<DealAction>): Promise<DealAction | undefined>;
 }
@@ -1068,6 +1070,18 @@ export class DatabaseStorage implements IStorage {
   async getDealActions(tenantId: number, accountKey: string): Promise<DealAction[]> {
     return db.select().from(dealActions)
       .where(and(eq(dealActions.tenantId, tenantId), eq(dealActions.accountKey, accountKey)))
+      .orderBy(sql`created_at DESC`);
+  }
+
+  async getAllDealActions(tenantId: number): Promise<DealAction[]> {
+    return db.select().from(dealActions)
+      .where(eq(dealActions.tenantId, tenantId))
+      .orderBy(sql`created_at DESC`);
+  }
+
+  async getAllDealComments(tenantId: number): Promise<DealComment[]> {
+    return db.select().from(dealComments)
+      .where(eq(dealComments.tenantId, tenantId))
       .orderBy(sql`created_at DESC`);
   }
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -35,6 +35,13 @@ import {
   ChevronRight,
   Search,
   ExternalLink,
+  Building2,
+  Hammer,
+  CheckCircle2,
+  Circle,
+  Clock,
+  User,
+  MessageSquare,
 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -48,6 +55,28 @@ interface AssignmentEntry {
   assignedPersonEmail: string | null;
   notes: string | null;
   quarter: string | null;
+}
+
+interface DealActionEntry {
+  id: number;
+  accountKey: string;
+  title: string;
+  assignedTo: string;
+  status: string;
+  dueDate: string | null;
+  createdById: number;
+  createdByName: string;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+interface DealCommentEntry {
+  id: number;
+  accountKey: string;
+  content: string;
+  authorId: number;
+  authorName: string;
+  createdAt: string;
 }
 
 interface NlpResult {
@@ -67,35 +96,66 @@ const FUNCTION_TYPES = [
   { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50" },
 ];
 
+type SourceFilter = "all" | "account" | "deal";
+
 export default function MyActions() {
   const [, navigate] = useLocation();
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [filterFunction, setFilterFunction] = useState<string>("all");
   const [filterPerson, setFilterPerson] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [nlpResult, setNlpResult] = useState<NlpResult | null>(null);
   const [nlpLoading, setNlpLoading] = useState(false);
   const [expandedThemes, setExpandedThemes] = useState(false);
+  const queryClient = useQueryClient();
 
-  const { data: assignments, isLoading } = useQuery<AssignmentEntry[]>({
+  const { data: assignments, isLoading: accountLoading } = useQuery<AssignmentEntry[]>({
     queryKey: ["/api/account-assignments/my-actions"],
   });
 
-  const withActions = useMemo(() => {
+  const { data: dealData, isLoading: dealLoading } = useQuery<{ actions: DealActionEntry[]; comments: DealCommentEntry[] }>({
+    queryKey: ["/api/deal-workspace/all"],
+  });
+
+  const isLoading = accountLoading || dealLoading;
+
+  const toggleActionMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: number; status: string }) => {
+      await apiRequest("PATCH", `/api/deal-workspace/actions/${id}`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/deal-workspace/all"] });
+    },
+  });
+
+  const accountActions = useMemo(() => {
     return (assignments || []).filter(a => a.action && a.action !== "" && a.action !== "No Action");
   }, [assignments]);
 
+  const dealActions = dealData?.actions || [];
+  const dealComments = dealData?.comments || [];
+
   const uniquePersons = useMemo(() => {
     const persons = new Map<string, string>();
-    withActions.forEach(a => {
-      if (a.assignedPersonName) {
-        persons.set(a.assignedPersonName.toLowerCase(), a.assignedPersonName);
-      }
-    });
+    if (sourceFilter !== "deal") {
+      accountActions.forEach(a => {
+        if (a.assignedPersonName) persons.set(a.assignedPersonName.toLowerCase(), a.assignedPersonName);
+      });
+    }
+    if (sourceFilter !== "account") {
+      dealActions.forEach(a => {
+        if (a.assignedTo) persons.set(a.assignedTo.toLowerCase(), a.assignedTo);
+      });
+      dealComments.forEach(c => {
+        if (c.authorName) persons.set(c.authorName.toLowerCase(), c.authorName);
+      });
+    }
     return Array.from(persons.values()).sort();
-  }, [withActions]);
+  }, [accountActions, dealActions, dealComments, sourceFilter]);
 
-  const filtered = useMemo(() => {
-    let result = withActions;
+  const filteredAccountActions = useMemo(() => {
+    if (sourceFilter === "deal") return [];
+    let result = accountActions;
     if (filterFunction !== "all") {
       result = result.filter(a => a.functionType === filterFunction);
     }
@@ -112,17 +172,54 @@ export default function MyActions() {
       );
     }
     return result;
-  }, [withActions, filterFunction, filterPerson, searchQuery]);
+  }, [accountActions, filterFunction, filterPerson, searchQuery, sourceFilter]);
+
+  const filteredDealActions = useMemo(() => {
+    if (sourceFilter === "account") return [];
+    let result = dealActions;
+    if (filterPerson !== "all") {
+      result = result.filter(a => a.assignedTo?.toLowerCase() === filterPerson.toLowerCase() || a.createdByName?.toLowerCase() === filterPerson.toLowerCase());
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(a =>
+        a.accountKey?.toLowerCase().includes(q) ||
+        a.assignedTo?.toLowerCase().includes(q) ||
+        a.title?.toLowerCase().includes(q) ||
+        a.createdByName?.toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [dealActions, filterPerson, searchQuery, sourceFilter]);
+
+  const filteredDealComments = useMemo(() => {
+    if (sourceFilter === "account") return [];
+    let result = dealComments;
+    if (filterPerson !== "all") {
+      result = result.filter(c => c.authorName?.toLowerCase() === filterPerson.toLowerCase());
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(c =>
+        c.accountKey?.toLowerCase().includes(q) ||
+        c.authorName?.toLowerCase().includes(q) ||
+        c.content?.toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [dealComments, filterPerson, searchQuery, sourceFilter]);
 
   const functionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    withActions.forEach(a => {
+    accountActions.forEach(a => {
       counts[a.functionType] = (counts[a.functionType] || 0) + 1;
     });
     return counts;
-  }, [withActions]);
+  }, [accountActions]);
 
-  const totalActions = withActions.length;
+  const totalAccountActions = accountActions.length;
+  const totalDealActions = dealActions.length;
+  const totalDealComments = dealComments.length;
 
   const runNlpSummary = async () => {
     setNlpLoading(true);
@@ -142,6 +239,11 @@ export default function MyActions() {
 
   const getFnConfig = (key: string) => FUNCTION_TYPES.find(f => f.key === key) || FUNCTION_TYPES[0];
 
+  const fmtDate = (d: string | null) => {
+    if (!d) return null;
+    try { return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" }); } catch { return d; }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -151,39 +253,60 @@ export default function MyActions() {
             My Actions
           </h1>
           <p className="text-muted-foreground text-sm mt-0.5">
-            All functional owner assignments and actions across accounts
+            All actions, notes, and assignments across accounts and deals
           </p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
+          <div className="bg-muted rounded-lg p-0.5 flex" data-testid="toggle-source-filter">
+            {([
+              { key: "all" as SourceFilter, label: "All", count: totalAccountActions + totalDealActions + totalDealComments },
+              { key: "account" as SourceFilter, label: "Account", icon: Building2, count: totalAccountActions },
+              { key: "deal" as SourceFilter, label: "Deal", icon: Hammer, count: totalDealActions + totalDealComments },
+            ]).map(s => (
+              <button
+                key={s.key}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md flex items-center gap-1.5 transition-colors ${sourceFilter === s.key ? "bg-background shadow-sm" : "hover:text-foreground text-muted-foreground"}`}
+                onClick={() => { setSourceFilter(s.key); setFilterFunction("all"); setFilterPerson("all"); }}
+                data-testid={`btn-source-${s.key}`}
+              >
+                {s.icon && <s.icon className="size-3" />}
+                {s.label}
+                <Badge variant="secondary" className="h-4 px-1 text-[10px] tabular-nums">{s.count}</Badge>
+              </button>
+            ))}
+          </div>
+          <div className="w-px h-6 bg-border/60" />
           <div className="relative">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
-              placeholder="Search accounts, people..."
-              className="h-9 w-[200px] pl-8 text-sm"
+              placeholder="Search..."
+              className="h-9 w-[180px] pl-8 text-sm"
               data-testid="input-search-actions"
             />
           </div>
-          <Select value={filterFunction} onValueChange={setFilterFunction}>
-            <SelectTrigger className="w-[170px] h-9" data-testid="select-function-filter">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Functions ({totalActions})</SelectItem>
-              {FUNCTION_TYPES.map(fn => (
-                <SelectItem key={fn.key} value={fn.key}>
-                  <span className="flex items-center gap-2">
-                    <fn.icon className={`h-3.5 w-3.5 ${fn.color}`} />
-                    {fn.label}
-                    {functionCounts[fn.key] ? ` (${functionCounts[fn.key]})` : ""}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {sourceFilter !== "deal" && (
+            <Select value={filterFunction} onValueChange={setFilterFunction}>
+              <SelectTrigger className="w-[160px] h-9" data-testid="select-function-filter">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Functions ({totalAccountActions})</SelectItem>
+                {FUNCTION_TYPES.map(fn => (
+                  <SelectItem key={fn.key} value={fn.key}>
+                    <span className="flex items-center gap-2">
+                      <fn.icon className={`h-3.5 w-3.5 ${fn.color}`} />
+                      {fn.label}
+                      {functionCounts[fn.key] ? ` (${functionCounts[fn.key]})` : ""}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
           <Select value={filterPerson} onValueChange={setFilterPerson}>
-            <SelectTrigger className="w-[180px] h-9" data-testid="select-person-filter">
+            <SelectTrigger className="w-[170px] h-9" data-testid="select-person-filter">
               <SelectValue placeholder="Filter by person" />
             </SelectTrigger>
             <SelectContent>
@@ -193,49 +316,53 @@ export default function MyActions() {
               ))}
             </SelectContent>
           </Select>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={runNlpSummary}
-            disabled={nlpLoading || filtered.length === 0}
-            data-testid="btn-nlp-summarize"
-          >
-            {nlpLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-            AI Summary
-          </Button>
+          {sourceFilter !== "deal" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={runNlpSummary}
+              disabled={nlpLoading || filteredAccountActions.length === 0}
+              data-testid="btn-nlp-summarize"
+            >
+              {nlpLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              AI Summary
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
-        {FUNCTION_TYPES.map(fn => {
-          const count = functionCounts[fn.key] || 0;
-          const Icon = fn.icon;
-          const isActive = filterFunction === fn.key;
-          return (
-            <Card
-              key={fn.key}
-              className={`cursor-pointer transition-all hover:shadow-sm ${isActive ? "ring-2 ring-primary shadow-sm" : "hover:border-primary/30"}`}
-              onClick={() => setFilterFunction(isActive ? "all" : fn.key)}
-              data-testid={`card-fn-${fn.key}`}
-            >
-              <CardContent className="pt-3 pb-3 px-3">
-                <div className="flex items-center gap-2">
-                  <div className={`p-1.5 rounded-md ${fn.bg}`}>
-                    <Icon className={`h-3.5 w-3.5 ${fn.color}`} />
+      {sourceFilter !== "deal" && (
+        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+          {FUNCTION_TYPES.map(fn => {
+            const count = functionCounts[fn.key] || 0;
+            const Icon = fn.icon;
+            const isActive = filterFunction === fn.key;
+            return (
+              <Card
+                key={fn.key}
+                className={`cursor-pointer transition-all hover:shadow-sm ${isActive ? "ring-2 ring-primary shadow-sm" : "hover:border-primary/30"}`}
+                onClick={() => setFilterFunction(isActive ? "all" : fn.key)}
+                data-testid={`card-fn-${fn.key}`}
+              >
+                <CardContent className="pt-3 pb-3 px-3">
+                  <div className="flex items-center gap-2">
+                    <div className={`p-1.5 rounded-md ${fn.bg}`}>
+                      <Icon className={`h-3.5 w-3.5 ${fn.color}`} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold">{fn.label}</p>
+                      <p className="text-lg font-bold tabular-nums">{count}</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold">{fn.label}</p>
-                    <p className="text-lg font-bold tabular-nums">{count}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
 
-      {nlpResult && (
+      {nlpResult && sourceFilter !== "deal" && (
         <Card className="border-primary/20 bg-primary/[0.02]" data-testid="card-nlp-result">
           <CardHeader className="pb-3 cursor-pointer" onClick={() => setExpandedThemes(!expandedThemes)}>
             <div className="flex items-center justify-between">
@@ -303,88 +430,222 @@ export default function MyActions() {
         </Card>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Actions & Assignments</CardTitle>
-          <CardDescription>
-            {filtered.length === 0
-              ? "No actions found."
-              : `${filtered.length} action${filtered.length > 1 ? "s" : ""} across ${new Set(filtered.map(a => a.accountKey)).size} account${new Set(filtered.map(a => a.accountKey)).size > 1 ? "s" : ""}`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      {sourceFilter !== "deal" && (
+        <Card data-testid="card-account-actions">
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <Building2 className="size-4 text-muted-foreground" />
+              <CardTitle className="text-base">Account Actions</CardTitle>
+              <Badge variant="secondary" className="tabular-nums">{filteredAccountActions.length}</Badge>
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="text-center py-12 text-muted-foreground">
-              <ClipboardList className="h-12 w-12 mx-auto mb-4 opacity-30" />
-              <p className="text-lg font-medium">No Actions Yet</p>
-              <p className="text-sm">Assign functional owners via Account Management to see them here.</p>
-            </div>
-          ) : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[200px]">Account</TableHead>
-                    <TableHead className="w-[100px]">Function</TableHead>
-                    <TableHead className="w-[140px]">Action</TableHead>
-                    <TableHead className="w-[160px]">Assigned To</TableHead>
-                    <TableHead>Notes</TableHead>
-                    <TableHead className="w-[50px]"></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filtered.map((entry) => {
-                    const fnConfig = getFnConfig(entry.functionType);
-                    const Icon = fnConfig.icon;
-                    return (
-                      <TableRow key={entry.id} data-testid={`row-action-${entry.id}`}>
-                        <TableCell className="font-medium">{entry.accountName}</TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            <div className={`p-1 rounded ${fnConfig.bg}`}>
-                              <Icon className={`h-3 w-3 ${fnConfig.color}`} />
+            <CardDescription>
+              Functional owner assignments and actions from account management
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : filteredAccountActions.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <Building2 className="h-10 w-10 mx-auto mb-3 opacity-30" />
+                <p className="text-sm font-medium">No account actions found</p>
+                <p className="text-xs">Assign functional owners via Account Management to see them here.</p>
+              </div>
+            ) : (
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[200px]">Account</TableHead>
+                      <TableHead className="w-[100px]">Function</TableHead>
+                      <TableHead className="w-[140px]">Action</TableHead>
+                      <TableHead className="w-[160px]">Assigned To</TableHead>
+                      <TableHead>Notes</TableHead>
+                      <TableHead className="w-[50px]"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredAccountActions.map((entry) => {
+                      const fnConfig = getFnConfig(entry.functionType);
+                      const Icon = fnConfig.icon;
+                      return (
+                        <TableRow key={entry.id} data-testid={`row-account-action-${entry.id}`}>
+                          <TableCell className="font-medium">{entry.accountName}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              <div className={`p-1 rounded ${fnConfig.bg}`}>
+                                <Icon className={`h-3 w-3 ${fnConfig.color}`} />
+                              </div>
+                              <span className="text-xs font-medium">{fnConfig.label}</span>
                             </div>
-                            <span className="text-xs font-medium">{fnConfig.label}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="secondary">{entry.action}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <div>
-                            <p className="text-sm font-medium">{entry.assignedPersonName || "—"}</p>
-                            {entry.assignedPersonEmail && (
-                              <p className="text-xs text-muted-foreground">{entry.assignedPersonEmail}</p>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-sm text-muted-foreground max-w-[300px] truncate">
-                          {entry.notes || "—"}
-                        </TableCell>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="secondary">{entry.action}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div>
+                              <p className="text-sm font-medium">{entry.assignedPersonName || "—"}</p>
+                              {entry.assignedPersonEmail && (
+                                <p className="text-xs text-muted-foreground">{entry.assignedPersonEmail}</p>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground max-w-[300px] truncate">
+                            {entry.notes || "—"}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0"
+                              onClick={() => navigate(`/app/account?key=${encodeURIComponent(entry.accountKey)}`)}
+                              data-testid={`btn-goto-account-${entry.id}`}
+                            >
+                              <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {sourceFilter !== "account" && (
+        <Card data-testid="card-deal-actions">
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <Hammer className="size-4 text-muted-foreground" />
+              <CardTitle className="text-base">Deal Actions</CardTitle>
+              <Badge variant="secondary" className="tabular-nums">{filteredDealActions.length}</Badge>
+            </div>
+            <CardDescription>
+              Action items created from Forecast Builder workspace
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : filteredDealActions.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <Hammer className="h-10 w-10 mx-auto mb-3 opacity-30" />
+                <p className="text-sm font-medium">No deal actions found</p>
+                <p className="text-xs">Create actions from the Forecast Builder workspace to see them here.</p>
+              </div>
+            ) : (
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[50px]">Status</TableHead>
+                      <TableHead className="w-[180px]">Account</TableHead>
+                      <TableHead>Action</TableHead>
+                      <TableHead className="w-[140px]">Assigned To</TableHead>
+                      <TableHead className="w-[100px]">Due Date</TableHead>
+                      <TableHead className="w-[130px]">Created By</TableHead>
+                      <TableHead className="w-[100px]">Created</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredDealActions.map((action) => (
+                      <TableRow key={action.id} className={action.status === "completed" ? "opacity-60" : ""} data-testid={`row-deal-action-${action.id}`}>
                         <TableCell>
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-7 w-7 p-0"
-                            onClick={() => navigate(`/app/account?key=${encodeURIComponent(entry.accountKey)}`)}
-                            data-testid={`btn-goto-account-${entry.id}`}
+                            className={`h-6 w-6 p-0 ${action.status === "completed" ? "text-green-600" : "text-muted-foreground hover:text-green-600"}`}
+                            onClick={() => toggleActionMutation.mutate({ id: action.id, status: action.status === "completed" ? "open" : "completed" })}
+                            data-testid={`btn-toggle-deal-action-${action.id}`}
                           >
-                            <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                            {action.status === "completed" ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
                           </Button>
                         </TableCell>
+                        <TableCell className="font-medium text-sm">{action.accountKey}</TableCell>
+                        <TableCell>
+                          <p className={`text-sm ${action.status === "completed" ? "line-through text-muted-foreground" : ""}`}>{action.title}</p>
+                        </TableCell>
+                        <TableCell>
+                          <span className="inline-flex items-center gap-1 text-sm"><User className="size-3 text-muted-foreground" />{action.assignedTo}</span>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground">
+                          {action.dueDate ? (
+                            <span className="inline-flex items-center gap-1"><Clock className="size-3" />{fmtDate(action.dueDate)}</span>
+                          ) : "—"}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{action.createdByName}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{fmtDate(action.createdAt)}</TableCell>
                       </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {sourceFilter !== "account" && (
+        <Card data-testid="card-deal-comments">
+          <CardHeader className="pb-3">
+            <div className="flex items-center gap-2">
+              <MessageSquare className="size-4 text-muted-foreground" />
+              <CardTitle className="text-base">Deal Notes</CardTitle>
+              <Badge variant="secondary" className="tabular-nums">{filteredDealComments.length}</Badge>
             </div>
-          )}
-        </CardContent>
-      </Card>
+            <CardDescription>
+              Comments and notes from Forecast Builder workspace
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : filteredDealComments.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <MessageSquare className="h-10 w-10 mx-auto mb-3 opacity-30" />
+                <p className="text-sm font-medium">No deal notes found</p>
+                <p className="text-xs">Add comments from the Forecast Builder workspace to see them here.</p>
+              </div>
+            ) : (
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[180px]">Account</TableHead>
+                      <TableHead>Comment</TableHead>
+                      <TableHead className="w-[140px]">Author</TableHead>
+                      <TableHead className="w-[120px]">Date</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredDealComments.map((comment) => (
+                      <TableRow key={comment.id} data-testid={`row-deal-comment-${comment.id}`}>
+                        <TableCell className="font-medium text-sm">{comment.accountKey}</TableCell>
+                        <TableCell className="text-sm text-muted-foreground max-w-[400px]">
+                          <p className="line-clamp-2">{comment.content}</p>
+                        </TableCell>
+                        <TableCell>
+                          <span className="inline-flex items-center gap-1 text-sm"><User className="size-3 text-primary" />{comment.authorName}</span>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{fmtDate(comment.createdAt)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
