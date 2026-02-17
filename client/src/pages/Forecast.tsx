@@ -49,7 +49,9 @@ import {
   TrendingDown,
   TrendingUp,
   Coins,
+  ExternalLink,
 } from "lucide-react";
+import { useLocation } from "wouter";
 
 const formatWithCommas = (n: number) => n.toLocaleString("en-US");
 
@@ -521,6 +523,7 @@ interface ForecastRowProps {
 }
 
 const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange, onBlurSave, sortField, sortDir, selectedQuarter, filterParams, collapseKey, viewMode = "opportunity" }: ForecastRowProps) => {
+  const [, setLocation] = useLocation();
   const [isOpen, setIsOpen] = useState(level < 1);
   const [showOpps, setShowOpps] = useState(false);
   const [isEditingCall, setIsEditingCall] = useState(false);
@@ -605,6 +608,18 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                 <Users className="h-4 w-4 text-muted-foreground" />
               )}
               <span className={level === 0 ? "text-base" : "text-sm"}>{item.name}</span>
+              {hasChildren && viewMode !== "account" && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-primary"
+                  onClick={(e) => { e.stopPropagation(); setLocation("/app/builder"); }}
+                  title="Open Forecast Builder"
+                  data-testid={`button-builder-${item.territoryId}`}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </Button>
+              )}
               {viewMode === "account" && item.accountIdLong && item.oppCount != null && (
                 <span className="inline-flex items-center rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground" data-testid={`text-opp-count-${item.territoryId}`}>
                   {item.oppCount} opp{item.oppCount !== 1 ? "s" : ""}
