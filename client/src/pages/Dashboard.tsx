@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { 
   Card, 
   CardContent, 
@@ -42,12 +42,14 @@ import {
   GripHorizontal,
   Loader2,
   Volume2,
-  Square
+  Square,
+  X
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
 import AIChatPanel from "@/components/AIChatPanel";
+import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
 
 import {
   DndContext, 
@@ -157,11 +159,70 @@ const statColorMap: Record<string, string> = {
   bad: "linear-gradient(135deg, rgba(239,68,68,0.06) 0%, transparent 60%)",
 };
 
+const DASH_STORAGE_KEY = "revpulse_dashboard_visible_filters";
+const DASH_DEFAULT_FILTERS = ["forecastCategory", "territoryUltimateGeo", "territoryArea", "stage"];
+
+function loadDashVisibleFilters(): string[] {
+  try {
+    const saved = localStorage.getItem(DASH_STORAGE_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch {}
+  return DASH_DEFAULT_FILTERS;
+}
+
+function saveDashVisibleFilters(filters: string[]) {
+  localStorage.setItem(DASH_STORAGE_KEY, JSON.stringify(filters));
+}
+
 export default function Dashboard() {
   const queryClient = useQueryClient();
-  const { data: kpiData, isLoading: kpiLoading } = useQuery<any>({ queryKey: ["/api/dashboard/kpis"] });
+
+  const [filters, setFilters] = useState<Record<string, string[]>>({});
+  const [visibleFilters, setVisibleFilters] = useState<string[]>(loadDashVisibleFilters);
+
+  const filterQueryString = useMemo(() => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, vals]) => {
+      if (vals.length > 0) params.set(key, vals.join(","));
+    });
+    return params.toString();
+  }, [filters]);
+
+  const hasActiveFilters = Object.values(filters).some(v => v.length > 0);
+
+  const kpiUrl = useMemo(() => {
+    const base = "/api/dashboard/kpis";
+    return filterQueryString ? `${base}?${filterQueryString}` : base;
+  }, [filterQueryString]);
+
+  const atRiskUrl = useMemo(() => {
+    const base = "/api/dashboard/at-risk";
+    return filterQueryString ? `${base}?${filterQueryString}` : base;
+  }, [filterQueryString]);
+
+  const { data: filterOptionsData } = useQuery<any>({ queryKey: ["/api/forecast/filter-options"] });
+  const { data: kpiData, isLoading: kpiLoading } = useQuery<any>({ queryKey: [kpiUrl] });
   const { data: trendData, isLoading: trendLoading } = useQuery<any[]>({ queryKey: ["/api/dashboard/trend"] });
-  const { data: atRiskData, isLoading: riskLoading } = useQuery<any[]>({ queryKey: ["/api/dashboard/at-risk"] });
+  const { data: atRiskData, isLoading: riskLoading } = useQuery<any[]>({ queryKey: [atRiskUrl] });
+
+  const filterColumns: { key: string; label: string }[] = filterOptionsData?.columns || [];
+  const filterOptions: Record<string, string[]> = filterOptionsData?.options || {};
+
+  const handleFilterChange = useCallback((key: string, values: string[]) => {
+    setFilters(prev => ({ ...prev, [key]: values }));
+  }, []);
+
+  const handleToggleFilter = useCallback((key: string) => {
+    setVisibleFilters(prev => {
+      const next = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key];
+      saveDashVisibleFilters(next);
+      return next;
+    });
+  }, []);
+
+  const clearAllFilters = useCallback(() => {
+    setFilters({});
+  }, []);
 
   const seedMutation = useMutation({
     mutationFn: () => apiRequest("POST", "/api/seed"),
@@ -237,8 +298,9 @@ export default function Dashboard() {
   const prediction = kpiData?.prediction || 0;
 
   const mathForecast = closedWon + commit + probable;
-  const myCall = kpiData?.myCall || 0;
-  const forecastCall = myCall > 0 ? myCall : mathForecast;
+  const hasMyCall = kpiData?.myCall !== null && kpiData?.myCall !== undefined;
+  const myCall = hasMyCall ? kpiData.myCall : 0;
+  const forecastCall = hasMyCall ? myCall : mathForecast;
   const deltaVsQuota = forecastCall - quota;
   const deltaVsMath = forecastCall - mathForecast;
   const pipelineCoverage = quota > 0 ? (pipeline / quota).toFixed(1) : "0.0";
@@ -256,7 +318,7 @@ export default function Dashboard() {
 
   React.useEffect(() => {
     const mf = closedWon + commit + probable;
-    const fc = myCall > 0 ? myCall : mf;
+    const fc = hasMyCall ? myCall : mf;
     const dvq = fc - quota;
     const dvm = fc - mf;
     const pc = quota > 0 ? (pipeline / quota).toFixed(1) : "0.0";
@@ -268,7 +330,7 @@ export default function Dashboard() {
       { id: 'closed', title: 'Closed Won', icon: Briefcase, value: closedWon, color: 'emerald-500', subtext: `${Math.round((closedWon / quota) * 100)}% of Quota`, footer: 'vs PY: --' },
       { id: 'pipeline', title: 'Open Pipeline', icon: Target, value: pipeline, color: 'amber-500', subtext: `Coverage: ${pc}x`, footer: 'vs PY: --' },
     ]);
-  }, [closedWon, commit, probable, quota, pipeline, myCall]);
+  }, [closedWon, commit, probable, quota, pipeline, myCall, hasMyCall]);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -405,9 +467,6 @@ export default function Dashboard() {
               </>
             )}
           </Button>
-          <Button variant="outline" className="hidden sm:flex">
-             Last 30 Days
-          </Button>
           <Button
             data-testid="button-run-sync"
             onClick={() => seedMutation.mutate()}
@@ -425,6 +484,40 @@ export default function Dashboard() {
         </div>
         {voiceError && (
           <p className="text-xs text-destructive mt-1">{voiceError}</p>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2" data-testid="dashboard-filters">
+        {visibleFilters.map(fk => {
+          const col = filterColumns.find(c => c.key === fk);
+          if (!col) return null;
+          return (
+            <MultiSelectFilter
+              key={fk}
+              label={col.label}
+              filterKey={fk}
+              options={filterOptions[fk] || []}
+              selected={filters[fk] || []}
+              onChange={handleFilterChange}
+            />
+          );
+        })}
+        <FilterCustomizer
+          allColumns={filterColumns}
+          visibleFilters={visibleFilters}
+          onToggle={handleToggleFilter}
+        />
+        {hasActiveFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+            onClick={clearAllFilters}
+            data-testid="button-clear-all-filters"
+          >
+            <X className="h-3 w-3" />
+            Clear All
+          </Button>
         )}
       </div>
 

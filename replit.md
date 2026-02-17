@@ -55,6 +55,10 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-17: Added `snapshotSchedules` table and Snapshots tab in Admin Center with 52-week fiscal calendar grid, bulk apply, frequency dropdowns, enable/disable/delete controls
 - 2026-02-17: Added Agent Action Library: `agentActionTemplates` and `agentActionRuns` tables for reusable AI-powered actions. Admin Center "Agent Actions" tab for CRUD management of templates with category, prompt instructions (supports {{placeholder}} substitution), active/inactive toggle. Account Dashboard "AI Agent Actions" card triggers actions against accounts using OpenAI gpt-4o-mini, stores run history, shows output in dialog with copy-to-clipboard. Seeded "Onboarding Welcome Email" template.
 
+- 2026-02-17: Fixed Forecast (Call) widget: now dynamically computes current fiscal quarter from tenant config and pulls submitted My Call values from forecast_entries. Uses null-aware logic (shows myCall when entries exist, even if 0; falls back to mathForecast only when no entries submitted).
+- 2026-02-17: Added dashboard filter bar with MultiSelectFilter components (Geo, Area, Stage, Forecast Category etc.), FilterCustomizer for toggling visible filters, and Clear All button. Filters apply to KPI and At-Risk endpoints. Visible filters persisted in localStorage.
+- 2026-02-17: Fixed scrollbar styling: global thin dark scrollbar via * selector in CSS. Removed blue border-l-4 from AI Chat Panel, replaced with subtle matching border.
+
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
 - **OpenAI**: Utilized for AI-powered NLP theme summarization in account functional assignments (specifically gpt-5.1). Also used for voice executive summary on dashboard (gpt-audio, nova voice).

@@ -109,7 +109,7 @@ export default function AIChatPanel() {
   ];
 
   return (
-    <Card className="h-full flex flex-col shadow-sm border-l-4 border-l-indigo-500">
+    <Card className="h-full flex flex-col shadow-sm border-0" style={{ background: "rgba(15,23,42,0.03)", border: "1px solid rgba(148,163,184,0.1)" }}>
       <CardHeader className="pb-2 flex-shrink-0">
         <div className="flex items-center justify-between">
           <CardTitle className="text-sm font-semibold flex items-center gap-2">
@@ -130,7 +130,7 @@ export default function AIChatPanel() {
         </div>
       </CardHeader>
       <CardContent className="flex-1 flex flex-col p-3 pt-0 min-h-0">
-        <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-3 mb-3 pr-1" style={{ minHeight: 0 }}>
+        <div ref={scrollRef} className="flex-1 overflow-y-auto space-y-3 mb-3 pr-1 scrollbar-thin" style={{ minHeight: 0 }}>
           {messages.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center px-2">
               <Sparkles className="h-8 w-8 text-indigo-300 mb-3" />

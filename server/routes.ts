@@ -527,12 +527,37 @@ export async function registerRoutes(
     });
   });
 
+  const FILTERABLE_COLUMNS: { key: string; dbCol: string; label: string }[] = [
+    { key: "territoryUltimateGeo", dbCol: "territory_ultimate_geo", label: "Territory Geo" },
+    { key: "territoryArea", dbCol: "territory_area", label: "Territory Area" },
+    { key: "territoryRegion", dbCol: "territory_region", label: "Territory Region" },
+    { key: "stage", dbCol: "stage", label: "Stage" },
+    { key: "forecastCategory", dbCol: "forecast_category", label: "Forecast Category" },
+    { key: "type", dbCol: "type", label: "Type" },
+    { key: "dealType", dbCol: "deal_type", label: "Deal Type" },
+    { key: "dealSubType", dbCol: "deal_sub_type", label: "Deal Sub Type" },
+    { key: "accountName", dbCol: "account_name", label: "Account Name" },
+    { key: "ultimateParentName", dbCol: "ultimate_parent_name", label: "Ultimate Parent" },
+    { key: "billingCycle", dbCol: "billing_cycle", label: "Billing Cycle" },
+    { key: "iArrCurrency", dbCol: "i_arr_currency", label: "iARR Currency" },
+  ];
+
   // ---- DASHBOARD / KPI ROUTES ----
 
   app.get("/api/dashboard/kpis", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
-      const opps = await storage.getOpportunities(tenantId);
+      let opps = await storage.getOpportunities(tenantId);
+
+      for (const col of FILTERABLE_COLUMNS) {
+        const vals = req.query[col.key];
+        if (vals) {
+          const arr = String(vals).split(",").map(v => v.trim()).filter(Boolean);
+          if (arr.length > 0) {
+            opps = opps.filter(o => arr.includes(String((o as any)[col.key] ?? "")));
+          }
+        }
+      }
 
       const allBillingSegments = await storage.getBillingSegments(tenantId);
       const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments);
@@ -549,10 +574,22 @@ export async function registerRoutes(
       const prediction = closedWon + commit + probable;
       const gap = Math.max(0, totalQuota - prediction);
 
-      let myCall = 0;
+      const MONTH_MAP: Record<string, number> = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+      let myCall: number | null = null;
       try {
-        const entries = await storage.getForecastEntries(tenantId, "Q1-2026");
-        myCall = entries.reduce((s, e) => s + (e.manualForecast || 0), 0);
+        const tenant = await storage.getTenant(tenantId);
+        const fyStart = MONTH_MAP[(tenant?.fiscalYearStart || "jan").toLowerCase()] ?? 0;
+        const now = new Date();
+        const cm = now.getMonth();
+        const cy = now.getFullYear();
+        const fy = cm >= fyStart ? (fyStart === 0 ? cy : cy + 1) : (fyStart === 0 ? cy : cy);
+        const msSinceFY = cm >= fyStart ? cm - fyStart : 12 - fyStart + cm;
+        const cq = Math.floor(msSinceFY / 3) + 1;
+        const currentQuarter = `Q${cq}-FY${fy}`;
+        const entries = await storage.getForecastEntries(tenantId, currentQuarter);
+        if (entries.length > 0) {
+          myCall = entries.reduce((s, e) => s + (e.manualForecast || 0), 0);
+        }
       } catch (_) {}
 
       res.json({
@@ -585,7 +622,18 @@ export async function registerRoutes(
   app.get("/api/dashboard/at-risk", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
-      const opps = await storage.getOpportunities(tenantId);
+      let opps = await storage.getOpportunities(tenantId);
+
+      for (const col of FILTERABLE_COLUMNS) {
+        const vals = req.query[col.key];
+        if (vals) {
+          const arr = String(vals).split(",").map(v => v.trim()).filter(Boolean);
+          if (arr.length > 0) {
+            opps = opps.filter(o => arr.includes(String((o as any)[col.key] ?? "")));
+          }
+        }
+      }
+
       const atRisk = opps
         .filter(o => o.riskScore > 60 && isOpen(o.stage))
         .sort((a, b) => b.riskScore - a.riskScore)
@@ -734,21 +782,6 @@ export async function registerRoutes(
   });
 
   // ---- FORECAST ----
-
-  const FILTERABLE_COLUMNS: { key: string; dbCol: string; label: string }[] = [
-    { key: "territoryUltimateGeo", dbCol: "territory_ultimate_geo", label: "Territory Geo" },
-    { key: "territoryArea", dbCol: "territory_area", label: "Territory Area" },
-    { key: "territoryRegion", dbCol: "territory_region", label: "Territory Region" },
-    { key: "stage", dbCol: "stage", label: "Stage" },
-    { key: "forecastCategory", dbCol: "forecast_category", label: "Forecast Category" },
-    { key: "type", dbCol: "type", label: "Type" },
-    { key: "dealType", dbCol: "deal_type", label: "Deal Type" },
-    { key: "dealSubType", dbCol: "deal_sub_type", label: "Deal Sub Type" },
-    { key: "accountName", dbCol: "account_name", label: "Account Name" },
-    { key: "ultimateParentName", dbCol: "ultimate_parent_name", label: "Ultimate Parent" },
-    { key: "billingCycle", dbCol: "billing_cycle", label: "Billing Cycle" },
-    { key: "iArrCurrency", dbCol: "i_arr_currency", label: "iARR Currency" },
-  ];
 
   app.get("/api/forecast/filter-options", requireAuth, async (req, res) => {
     try {
