@@ -956,11 +956,20 @@ export class DatabaseStorage implements IStorage {
 
   async createOpportunitySnapshot(tenantId: number, snapshotName: string, uploadId?: number): Promise<OpportunitySnapshot> {
     const currentOpps = await db.select().from(opportunities).where(eq(opportunities.tenantId, tenantId));
+    const compactOpps = currentOpps.map((o: any) => {
+      const compact: any = {};
+      for (const [key, value] of Object.entries(o)) {
+        if (value !== null && value !== undefined && value !== "" && key !== "tenantId" && key !== "id") {
+          compact[key] = value;
+        }
+      }
+      return compact;
+    });
     const [snapshot] = await db.insert(opportunitySnapshots).values({
       tenantId,
       snapshotName,
       recordCount: currentOpps.length,
-      data: currentOpps,
+      data: compactOpps,
       uploadId: uploadId || null,
     }).returning();
     return snapshot;

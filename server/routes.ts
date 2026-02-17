@@ -8,7 +8,7 @@ import connectPgSimple from "connect-pg-simple";
 import { z } from "zod";
 import OpenAI from "openai";
 import { eq, and } from "drizzle-orm";
-import { accountFunctionalAssignments } from "@shared/schema";
+import { accountFunctionalAssignments, opportunitySnapshots } from "@shared/schema";
 import { Resend } from "resend";
 
 const scryptAsync = promisify(scrypt);
@@ -1885,6 +1885,14 @@ export async function registerRoutes(
           console.log(`[upload] Mapped ${mappedOpps.length} rows, deduplicated to ${uniqueOpps.length} unique opportunities, starting bulk insert...`);
           recordCount = await withDbRetry(() => storage.bulkUpsertOpportunities(uniqueOpps), "bulkUpsertOpportunities");
           console.log(`[upload] Bulk insert completed: ${recordCount} records`);
+
+          try {
+            const postUploadSnapshot = await withDbRetry(() => storage.createOpportunitySnapshot(tenantId, `Upload: ${fileName}`), "createOpportunitySnapshot for upload");
+            snapshotIdForUpload = postUploadSnapshot.id;
+            console.log(`[upload] Post-upload snapshot created: id=${postUploadSnapshot.id}, records=${postUploadSnapshot.recordCount}`);
+          } catch (snapErr) {
+            console.error("[upload] Post-upload snapshot creation failed:", snapErr);
+          }
         } else if (dataType === "territories") {
           if (replaceExisting) {
             await storage.deleteForecastTerritoriesByTenant(tenantId);
@@ -2143,47 +2151,11 @@ export async function registerRoutes(
         snapshotId: snapshotIdForUpload,
       }), "createDataUpload");
 
-      if (dataType === "opportunities" && recordCount > 0 && !errorMessage) {
+      if (dataType === "opportunities" && snapshotIdForUpload) {
         try {
-          const snapshot = await withDbRetry(() => storage.createOpportunitySnapshot(tenantId, `Upload: ${fileName}`, upload.id), "createOpportunitySnapshot for upload");
-          await storage.updateDataUpload(upload.id, { snapshotId: snapshot.id });
-          const allOpps = await withDbRetry(() => storage.getOpportunities(tenantId), "getOpportunities for snapshot");
-          const snapshotData = allOpps.map((o) => ({
-            id: o.id,
-            opportunityId: o.opportunityId,
-            name: o.name,
-            accountIdLong: o.accountIdLong,
-            accountName: o.accountName,
-            ultimateParentIdLong: o.ultimateParentIdLong,
-            ultimateParentName: o.ultimateParentName,
-            stage: o.stage,
-            iArr: o.iArr,
-            forecastAmount: o.forecastAmount,
-            bookedArr: o.bookedArr,
-            totalAmount: o.totalAmount,
-            forecastCategory: o.forecastCategory,
-            territoryUltimateGeo: o.territoryUltimateGeo,
-            territoryArea: o.territoryArea,
-            territoryRegion: o.territoryRegion,
-            closeDate: o.closeDate,
-            riskScore: o.riskScore,
-            type: o.type,
-            dealType: o.dealType,
-            dealSubType: o.dealSubType,
-            billingCycle: o.billingCycle,
-            iArrCurrency: o.iArrCurrency,
-            ownerName: o.ownerName,
-            status: o.status,
-            customerName: o.customerName,
-            customerNumber: o.customerNumber,
-          }));
-          await withDbRetry(() => storage.createForecastSnapshot({
-            tenantId,
-            snapshotName: `Upload: ${fileName}`,
-            data: snapshotData,
-          }), "createForecastSnapshot");
+          await db.update(opportunitySnapshots).set({ uploadId: upload.id }).where(eq(opportunitySnapshots.id, snapshotIdForUpload));
         } catch (snapErr) {
-          console.error("Auto-snapshot after upload failed:", snapErr);
+          console.error("Linking snapshot to upload failed:", snapErr);
         }
       }
 
@@ -2226,7 +2198,10 @@ export async function registerRoutes(
             if (snapshotOpps.length > 0) {
               await storage.deleteOpportunitiesByTenant(tenantId);
               await withDbRetry(() => storage.bulkUpsertOpportunities(
-                snapshotOpps.map((o: any) => ({ ...o, tenantId }))
+                snapshotOpps.map((o: any) => {
+                  const { id, ...rest } = o;
+                  return { ...rest, tenantId };
+                })
               ), "restore opportunities from snapshot");
               dataRestored = true;
             }
@@ -2259,6 +2234,23 @@ export async function registerRoutes(
     } catch (err: any) {
       console.error("Activate upload error:", err);
       res.status(500).json({ message: "Failed to activate upload" });
+    }
+  });
+
+  app.post("/api/admin/uploads/:id/create-snapshot", requireAdmin, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const uploadId = parseInt(req.params.id);
+      const upload = await storage.getUploadById(uploadId, tenantId);
+      if (!upload) return res.status(404).json({ message: "Upload not found" });
+      if (upload.snapshotId) return res.json({ message: "Snapshot already exists", snapshotId: upload.snapshotId });
+
+      const snapshot = await storage.createOpportunitySnapshot(tenantId, `Upload: ${upload.fileName}`, uploadId);
+      await storage.updateDataUpload(uploadId, { snapshotId: snapshot.id });
+      res.json({ success: true, snapshotId: snapshot.id, recordCount: snapshot.recordCount });
+    } catch (err: any) {
+      console.error("Create snapshot error:", err);
+      res.status(500).json({ message: "Failed to create snapshot: " + err.message });
     }
   });
 
