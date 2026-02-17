@@ -321,7 +321,7 @@ export default function ForecastBuilder() {
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<AccountRow | null>(null);
-  const [workspaceTab, setWorkspaceTab] = useState<"details" | "comments" | "actions">("details");
+  const [workspaceTab, setWorkspaceTab] = useState<"details" | "notes">("details");
   const [newComment, setNewComment] = useState("");
   const [newActionTitle, setNewActionTitle] = useState("");
   const [newActionAssignee, setNewActionAssignee] = useState("");
@@ -795,8 +795,7 @@ export default function ForecastBuilder() {
   );
 
   return (
-    <div className="flex gap-4 -mx-4 md:-mx-6 px-4 md:px-6" style={{ minHeight: "calc(100vh - 140px)" }} data-testid="page-forecast-builder">
-      <div className="w-1/2 space-y-4 overflow-y-auto">
+    <div className="-mx-4 md:-mx-6 px-4 md:px-6 space-y-4" style={{ minHeight: "calc(100vh - 140px)" }} data-testid="page-forecast-builder">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
@@ -859,7 +858,8 @@ export default function ForecastBuilder() {
           <Loader2 className="size-6 animate-spin text-muted-foreground" />
         </div>
       ) : builderData ? (
-        <>
+        <div className="flex gap-4 items-start">
+        <div className="w-1/2 space-y-4 overflow-y-auto">
           {timing && (
             <Card className="border-border/60" data-testid="card-quarter-timing">
               <CardContent className="pt-4 pb-3">
@@ -1566,8 +1566,6 @@ export default function ForecastBuilder() {
               </table>
             </div>
           </Card>
-        </>
-      ) : null}
 
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent className="max-w-md" data-testid="dialog-builder-settings">
@@ -1886,7 +1884,7 @@ export default function ForecastBuilder() {
               </Button>
             </div>
             <div className="flex border-b shrink-0">
-              {(["details", "comments", "actions"] as const).map(tab => (
+              {(["details", "notes"] as const).map(tab => (
                 <button
                   key={tab}
                   className={`flex-1 py-2 text-xs font-medium capitalize border-b-2 transition-colors ${workspaceTab === tab ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
@@ -1895,8 +1893,7 @@ export default function ForecastBuilder() {
                 >
                   <span className="inline-flex items-center gap-1">
                     {tab === "details" && <FileText className="size-3" />}
-                    {tab === "comments" && <><MessageSquare className="size-3" />{wsComments.length > 0 && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{wsComments.length}</Badge>}</>}
-                    {tab === "actions" && <><ListChecks className="size-3" />{wsActions.filter(a => a.status === "open").length > 0 && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{wsActions.filter(a => a.status === "open").length}</Badge>}</>}
+                    {tab === "notes" && <><MessageSquare className="size-3" />{(wsComments.length + wsActions.filter(a => a.status === "open").length) > 0 && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{wsComments.length + wsActions.filter(a => a.status === "open").length}</Badge>}</>}
                     {tab}
                   </span>
                 </button>
@@ -1968,7 +1965,7 @@ export default function ForecastBuilder() {
                                   {fmtShort(opp.iArr)}
                                 </td>
                                 <td className="py-1.5 px-2 text-muted-foreground truncate max-w-[80px]" title={opp.ownerName || ""}>{opp.ownerName || "—"}</td>
-                                <td className="py-1.5 px-2 text-muted-foreground whitespace-nowrap">{opp.closeDate || "—"}</td>
+                                <td className="py-1.5 px-2 text-muted-foreground whitespace-nowrap">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" }) : "—"}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -1980,14 +1977,14 @@ export default function ForecastBuilder() {
                     </div>
                 </>
               )}
-              {workspaceTab === "comments" && (
+              {workspaceTab === "notes" && (
                 <>
                   <div className="space-y-2">
                     <Textarea
                       placeholder="Add a comment..."
                       value={newComment}
                       onChange={e => setNewComment(e.target.value)}
-                      className="text-xs min-h-[60px] resize-none"
+                      className="text-xs min-h-[50px] resize-none"
                       data-testid="input-new-comment"
                     />
                     <Button
@@ -1998,28 +1995,11 @@ export default function ForecastBuilder() {
                       data-testid="btn-add-comment"
                     >
                       {addCommentMutation.isPending ? <Loader2 className="size-3 animate-spin mr-1" /> : <Send className="size-3 mr-1" />}
-                      Post Comment
+                      Post
                     </Button>
                   </div>
-                  <div className="space-y-2">
-                    {wsComments.map(c => (
-                      <div key={c.id} className="bg-muted/30 rounded-lg p-2.5 border border-border/30" data-testid={`comment-${c.id}`}>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-xs font-semibold inline-flex items-center gap-1"><User className="size-3 text-primary" />{c.authorName}</span>
-                          <span className="text-[10px] text-muted-foreground">{new Date(c.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
-                        </div>
-                        <p className="text-xs text-muted-foreground whitespace-pre-wrap">{c.content}</p>
-                      </div>
-                    ))}
-                    {wsComments.length === 0 && (
-                      <p className="text-xs text-muted-foreground/50 text-center py-6">No comments yet. Be the first to add one.</p>
-                    )}
-                  </div>
-                </>
-              )}
-              {workspaceTab === "actions" && (
-                <>
                   <div className="space-y-2 bg-muted/20 rounded-lg p-2.5 border border-border/30">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1"><ListChecks className="size-3" /> Action Items</p>
                     <Input
                       placeholder="Action item title..."
                       value={newActionTitle}
@@ -2054,40 +2034,58 @@ export default function ForecastBuilder() {
                       Add Action
                     </Button>
                   </div>
-                  <div className="space-y-1.5">
-                    {wsActions.map(a => (
-                      <div key={a.id} className={`rounded-lg p-2.5 border text-xs ${a.status === "completed" ? "bg-green-50/50 border-green-200/50 dark:bg-green-950/20 dark:border-green-800/30" : "bg-muted/30 border-border/30"}`} data-testid={`action-${a.id}`}>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 flex-1">
-                            <p className={`font-medium ${a.status === "completed" ? "line-through text-muted-foreground" : ""}`}>{a.title}</p>
-                            <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground">
-                              <span className="inline-flex items-center gap-0.5"><User className="size-2.5" />{a.assignedTo}</span>
-                              {a.dueDate && <span className="inline-flex items-center gap-0.5"><Clock className="size-2.5" />{a.dueDate}</span>}
-                              <span>by {a.createdByName}</span>
+                  {wsActions.length > 0 && (
+                    <div className="space-y-1.5">
+                      {wsActions.map(a => (
+                        <div key={a.id} className={`rounded-lg p-2.5 border text-xs ${a.status === "completed" ? "bg-green-50/50 border-green-200/50 dark:bg-green-950/20 dark:border-green-800/30" : "bg-muted/30 border-border/30"}`} data-testid={`action-${a.id}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className={`font-medium ${a.status === "completed" ? "line-through text-muted-foreground" : ""}`}>{a.title}</p>
+                              <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground">
+                                <span className="inline-flex items-center gap-0.5"><User className="size-2.5" />{a.assignedTo}</span>
+                                {a.dueDate && <span className="inline-flex items-center gap-0.5"><Clock className="size-2.5" />{a.dueDate}</span>}
+                                <span>by {a.createdByName}</span>
+                              </div>
                             </div>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className={`size-6 p-0 shrink-0 ${a.status === "completed" ? "text-green-600" : "text-muted-foreground hover:text-green-600"}`}
+                              onClick={() => updateActionMutation.mutate({ id: a.id, status: a.status === "completed" ? "open" : "completed" })}
+                              data-testid={`btn-toggle-action-${a.id}`}
+                            >
+                              {a.status === "completed" ? <CheckCircle2 className="size-4" /> : <Check className="size-4" />}
+                            </Button>
                           </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className={`size-6 p-0 shrink-0 ${a.status === "completed" ? "text-green-600" : "text-muted-foreground hover:text-green-600"}`}
-                            onClick={() => updateActionMutation.mutate({ id: a.id, status: a.status === "completed" ? "open" : "completed" })}
-                            data-testid={`btn-toggle-action-${a.id}`}
-                          >
-                            {a.status === "completed" ? <CheckCircle2 className="size-4" /> : <Check className="size-4" />}
-                          </Button>
                         </div>
-                      </div>
-                    ))}
-                    {wsActions.length === 0 && (
-                      <p className="text-xs text-muted-foreground/50 text-center py-6">No action items yet.</p>
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
+                  {wsComments.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1"><MessageSquare className="size-3" /> Comments</p>
+                      {wsComments.map(c => (
+                        <div key={c.id} className="bg-muted/30 rounded-lg p-2.5 border border-border/30" data-testid={`comment-${c.id}`}>
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-semibold inline-flex items-center gap-1"><User className="size-3 text-primary" />{c.authorName}</span>
+                            <span className="text-[10px] text-muted-foreground">{new Date(c.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground whitespace-pre-wrap">{c.content}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {wsComments.length === 0 && wsActions.length === 0 && (
+                    <p className="text-xs text-muted-foreground/50 text-center py-4">No notes or actions yet.</p>
+                  )}
                 </>
               )}
             </div>
           </Card>
         )}
       </div>
+      </div>
+      ) : null}
     </div>
   );
 }
