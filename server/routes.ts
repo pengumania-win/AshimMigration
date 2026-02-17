@@ -4317,13 +4317,13 @@ Guidelines:
 
   app.post("/api/account-assignments", requireAuth, async (req: Request, res: Response) => {
     try {
-      const tenantId = (req as any).user.tenantId;
-      const userId = (req as any).user.id;
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
       const { accountKey, accountName, functionType, action, assignedPersonName, assignedPersonEmail, notes, quarter } = req.body;
       if (!accountKey || !functionType) {
         return res.status(400).json({ message: "accountKey and functionType are required" });
       }
-      const assignment = await storage.upsertAccountFunctionalAssignment({
+      const [assignment] = await db.insert(accountFunctionalAssignments).values({
         tenantId,
         accountKey,
         accountName: accountName || "",
@@ -4334,11 +4334,38 @@ Guidelines:
         notes: notes || null,
         quarter: quarter || null,
         updatedBy: userId,
-      });
+      }).returning();
       res.json(assignment);
     } catch (err) {
       console.error("Save assignment error:", err);
       res.status(500).json({ message: "Failed to save assignment" });
+    }
+  });
+
+  app.put("/api/account-assignments/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const id = parseInt(req.params.id);
+      const { functionType, action, assignedPersonName, assignedPersonEmail, notes, status } = req.body;
+      const [updated] = await db.update(accountFunctionalAssignments)
+        .set({
+          ...(functionType !== undefined && { functionType }),
+          ...(action !== undefined && { action }),
+          ...(assignedPersonName !== undefined && { assignedPersonName }),
+          ...(assignedPersonEmail !== undefined && { assignedPersonEmail }),
+          ...(notes !== undefined && { notes }),
+          ...(status !== undefined && { status }),
+          updatedBy: userId,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(accountFunctionalAssignments.id, id), eq(accountFunctionalAssignments.tenantId, tenantId)))
+        .returning();
+      if (!updated) return res.status(404).json({ message: "Assignment not found" });
+      res.json(updated);
+    } catch (err) {
+      console.error("Update assignment error:", err);
+      res.status(500).json({ message: "Failed to update assignment" });
     }
   });
 
@@ -4391,16 +4418,16 @@ Guidelines:
         messages: [
           {
             role: "system",
-            content: `You are a revenue operations assistant helping populate functional owner assignments for an account. 
+            content: `You are a revenue operations assistant helping create action items with functional owner assignments for an account. 
 The account is "${accountName || accountKey}".
 
 Available function types: ${functionTypes.map(f => `"${f.key}" (${f.label})`).join(", ")}
 Available preset actions: ${presetActions.join(", ")}
 
-Current assignments:
-${currentAssignments ? JSON.stringify(currentAssignments, null, 2) : "None set yet"}
+Current actions already assigned:
+${currentAssignments && currentAssignments.length > 0 ? JSON.stringify(currentAssignments, null, 2) : "None yet"}
 
-When the user provides instructions, extract the assignments to create or update. Return a JSON response with this exact structure:
+When the user provides instructions, create NEW action item entries. Each message adds new actions — never overwrite existing ones. Return a JSON response with this exact structure:
 {
   "assignments": [
     {
@@ -4411,15 +4438,18 @@ When the user provides instructions, extract the assignments to create or update
       "notes": "Needs QBR before renewal"
     }
   ],
-  "reply": "A friendly confirmation message describing what you populated"
+  "reply": "A friendly confirmation message describing what you added",
+  "needsClarification": false
 }
 
 Rules:
+- Each instruction creates a NEW action item. Never overwrite or replace existing ones.
 - Only include fields mentioned by the user. If they don't mention an email, set it to null. If no notes, set to null.
 - Match function types by context (e.g. "CS" or "customer success" = "cs", "TAM" or "technical" = "tam", "exec sponsor" = "exec1")
 - Match actions to the closest preset action. If none match well, use "Custom"
-- If the user asks a question or says something that isn't about populating fields, respond with an empty assignments array and a helpful reply
-- The reply should be concise and confirm what was done
+- IMPORTANT: If the user's message is ambiguous about which function type (ownership category) to use, set "needsClarification" to true, return an empty assignments array, and ask in the reply which category they meant. For example: "I'd like to add that action — should I assign it under CS, TAM, Product, Services, Marketing, or Exec?"
+- If the user asks a question or says something that isn't about creating actions, respond with an empty assignments array and a helpful reply
+- The reply should be concise and confirm what was added
 - Always return valid JSON`
           },
           { role: "user", content: message }
@@ -4439,7 +4469,7 @@ Rules:
       if (parsed.assignments && Array.isArray(parsed.assignments)) {
         for (const a of parsed.assignments) {
           if (!a.functionType || !validFunctionTypes.includes(a.functionType)) continue;
-          const saved = await storage.upsertAccountFunctionalAssignment({
+          const [saved] = await db.insert(accountFunctionalAssignments).values({
             tenantId,
             accountKey,
             accountName: accountName || "",
@@ -4450,7 +4480,7 @@ Rules:
             notes: a.notes || null,
             quarter: null,
             updatedBy: userId,
-          });
+          }).returning();
           savedAssignments.push(saved);
         }
       }

@@ -40,6 +40,9 @@ import {
   Loader2,
   Save,
   X,
+  Plus,
+  Pencil,
+  Trash2,
   UserCheck,
   Users,
   Briefcase,
@@ -353,146 +356,6 @@ function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved, embed
   );
 }
 
-function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
-  fn: typeof FUNCTION_TYPES[0];
-  assignment: FunctionalAssignment | undefined;
-  accountKey: string;
-  accountName: string;
-  onSaved: () => void;
-}) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [action, setAction] = useState(assignment?.action || "");
-  const [personName, setPersonName] = useState(assignment?.assignedPersonName || "");
-  const [personEmail, setPersonEmail] = useState(assignment?.assignedPersonEmail || "");
-  const [personWorkerId, setPersonWorkerId] = useState("");
-  const [notes, setNotes] = useState(assignment?.notes || "");
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("POST", "/api/account-assignments", {
-        accountKey,
-        accountName,
-        functionType: fn.key,
-        action,
-        assignedPersonName: personName,
-        assignedPersonEmail: personEmail || null,
-        notes: notes || null,
-      });
-    },
-    onSuccess: () => {
-      onSaved();
-      setIsEditing(false);
-    },
-  });
-
-  const startEdit = () => {
-    setAction(assignment?.action || "");
-    setPersonName(assignment?.assignedPersonName || "");
-    setPersonEmail(assignment?.assignedPersonEmail || "");
-    setPersonWorkerId("");
-    setNotes(assignment?.notes || "");
-    setIsEditing(true);
-  };
-
-  const Icon = fn.icon;
-  const hasData = assignment?.action && assignment.action !== "";
-
-  return (
-    <Card className={`transition-all hover:shadow-md ${isEditing ? "ring-2 ring-primary shadow-md" : hasData ? `${fn.border}` : "border-dashed"}`} data-testid={`dashboard-fn-card-${fn.key}`}>
-      <CardHeader className="pb-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className={`p-1.5 rounded-md ${fn.bg}`}>
-              <Icon className={`h-4 w-4 ${fn.color}`} />
-            </div>
-            <div>
-              <CardTitle className="text-sm">{fn.fullLabel}</CardTitle>
-            </div>
-          </div>
-          {!isEditing && (
-            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={startEdit} data-testid={`btn-edit-fn-${fn.key}`}>
-              Edit
-            </Button>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent>
-        {isEditing ? (
-          <div className="space-y-3" data-testid={`edit-panel-fn-${fn.key}`}>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">Action</label>
-              <Select value={action || "__none__"} onValueChange={v => setAction(v === "__none__" ? "" : v)}>
-                <SelectTrigger className="h-8 text-sm" data-testid={`select-dashboard-action-${fn.key}`}><SelectValue placeholder="Select action" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">No Action</SelectItem>
-                  {PRESET_ACTIONS.filter(a => a !== "No Action").map(a => <SelectItem key={a} value={a}>{a}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">Owner</label>
-              <EmployeeSearch
-                value={personName}
-                email={personEmail}
-                workerId={personWorkerId}
-                onChange={(name, em, wid) => { setPersonName(name); setPersonEmail(em); setPersonWorkerId(wid); }}
-                placeholder="Search employee..."
-                className="w-full"
-                data-testid={`input-dashboard-person-${fn.key}`}
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">Notes</label>
-              <Textarea className="text-sm min-h-[60px] resize-none" placeholder="Add notes..." value={notes} onChange={e => setNotes(e.target.value)} rows={2} data-testid={`input-dashboard-notes-${fn.key}`} />
-            </div>
-            <div className="flex gap-2 pt-1">
-              <Button size="sm" className="h-7 gap-1 text-xs" onClick={() => mutation.mutate()} disabled={mutation.isPending} data-testid={`btn-save-dashboard-fn-${fn.key}`}>
-                {mutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                Save
-              </Button>
-              <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setIsEditing(false)} data-testid={`btn-cancel-dashboard-fn-${fn.key}`}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        ) : hasData ? (
-          <div className="space-y-2 cursor-pointer" onClick={startEdit}>
-            <div className="flex items-center gap-2">
-              <Badge variant="secondary" className="text-xs" data-testid={`text-dashboard-action-${fn.key}`}>{assignment!.action}</Badge>
-            </div>
-            {assignment!.assignedPersonName && (
-              <div>
-                <p className="text-xs text-muted-foreground">Owner</p>
-                <p className="text-sm font-medium" data-testid={`text-dashboard-person-${fn.key}`}>{assignment!.assignedPersonName}</p>
-                {assignment!.assignedPersonEmail && (
-                  <p className="text-xs text-muted-foreground">{assignment!.assignedPersonEmail}</p>
-                )}
-              </div>
-            )}
-            {assignment!.notes && (
-              <div>
-                <p className="text-xs text-muted-foreground">Notes</p>
-                {assignment!.notes.length > 200 ? (
-                  <details className="mt-1">
-                    <summary className="text-xs text-primary cursor-pointer font-medium">View draft ({Math.ceil(assignment!.notes.length / 100)} lines)</summary>
-                    <pre className="text-xs text-muted-foreground whitespace-pre-wrap mt-1 max-h-[300px] overflow-y-auto bg-muted/30 rounded p-2" data-testid={`text-dashboard-notes-${fn.key}`}>{assignment!.notes}</pre>
-                  </details>
-                ) : (
-                  <p className="text-sm text-muted-foreground line-clamp-2" data-testid={`text-dashboard-notes-${fn.key}`}>{assignment!.notes}</p>
-                )}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="text-center py-4 cursor-pointer" onClick={startEdit}>
-            <p className="text-xs text-muted-foreground/50 italic">No assignment yet</p>
-            <p className="text-[10px] text-muted-foreground/40 mt-1">Click to add</p>
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
 
 export default function AccountDashboard() {
   const [location, navigate] = useLocation();
@@ -524,15 +387,87 @@ export default function AccountDashboard() {
     enabled: !!accountKey,
   });
 
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [addingNew, setAddingNew] = useState(false);
+  const [editForm, setEditForm] = useState({ functionType: "cs", action: "", assignedPersonName: "", assignedPersonEmail: "", assignedPersonWorkerId: "", notes: "" });
+
   const toggleActionMutation = useMutation({
     mutationFn: async ({ id, status }: { id: number; status: string }) => {
       await apiRequest("PATCH", `/api/account-assignments/${id}/status`, { status });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/account-assignments/account", accountKey] });
+      queryClient.refetchQueries({ queryKey: ["/api/account-assignments/account", accountKey] });
       queryClient.invalidateQueries({ queryKey: ["/api/account-assignments/my-actions"] });
     },
   });
+
+  const createActionMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("POST", "/api/account-assignments", {
+        accountKey,
+        accountName: data?.accountName || "",
+        functionType: editForm.functionType,
+        action: editForm.action,
+        assignedPersonName: editForm.assignedPersonName,
+        assignedPersonEmail: editForm.assignedPersonEmail || null,
+        notes: editForm.notes || null,
+      });
+    },
+    onSuccess: () => {
+      setAddingNew(false);
+      setEditForm({ functionType: "cs", action: "", assignedPersonName: "", assignedPersonEmail: "", assignedPersonWorkerId: "", notes: "" });
+      handleAssignmentSaved();
+    },
+  });
+
+  const updateActionMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("PUT", `/api/account-assignments/${id}`, {
+        functionType: editForm.functionType,
+        action: editForm.action,
+        assignedPersonName: editForm.assignedPersonName,
+        assignedPersonEmail: editForm.assignedPersonEmail || null,
+        notes: editForm.notes || null,
+      });
+    },
+    onSuccess: () => {
+      setEditingId(null);
+      handleAssignmentSaved();
+    },
+  });
+
+  const deleteActionMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/account-assignments/${id}`);
+    },
+    onSuccess: () => {
+      handleAssignmentSaved();
+    },
+  });
+
+  const startEditAction = (entry: AssignmentEntry) => {
+    setEditingId(entry.id);
+    setAddingNew(false);
+    setEditForm({
+      functionType: entry.functionType,
+      action: entry.action || "",
+      assignedPersonName: entry.assignedPersonName || "",
+      assignedPersonEmail: entry.assignedPersonEmail || "",
+      assignedPersonWorkerId: "",
+      notes: entry.notes || "",
+    });
+  };
+
+  const startAddAction = () => {
+    setAddingNew(true);
+    setEditingId(null);
+    setEditForm({ functionType: "cs", action: "", assignedPersonName: "", assignedPersonEmail: "", assignedPersonWorkerId: "", notes: "" });
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setAddingNew(false);
+  };
 
   const handleAssignmentSaved = () => {
     queryClient.refetchQueries({ queryKey: ["/api/account-dashboard", accountKey] });
@@ -675,30 +610,36 @@ export default function AccountDashboard() {
                 <CardDescription>Open and completed actions for this account</CardDescription>
               </div>
             </div>
-            {activeAgentTemplates.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-1.5 h-8" disabled={agentExecuteMutation.isPending} data-testid="btn-agent-actions-dropdown">
-                    {agentExecuteMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />}
-                    AI Actions
-                    <ChevronDown className="h-3 w-3" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {activeAgentTemplates.map((t: any) => (
-                    <DropdownMenuItem
-                      key={t.id}
-                      onClick={() => agentExecuteMutation.mutate(t.id)}
-                      className="gap-2 cursor-pointer"
-                      data-testid={`btn-run-agent-${t.id}`}
-                    >
-                      <Zap className="h-3.5 w-3.5 text-primary" />
-                      {t.name}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={startAddAction} disabled={addingNew} data-testid="btn-add-action">
+                <Plus className="h-3.5 w-3.5" />
+                Add Action
+              </Button>
+              {activeAgentTemplates.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm" className="gap-1.5 h-8" disabled={agentExecuteMutation.isPending} data-testid="btn-agent-actions-dropdown">
+                      {agentExecuteMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bot className="h-3.5 w-3.5" />}
+                      AI Actions
+                      <ChevronDown className="h-3 w-3" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    {activeAgentTemplates.map((t: any) => (
+                      <DropdownMenuItem
+                        key={t.id}
+                        onClick={() => agentExecuteMutation.mutate(t.id)}
+                        className="gap-2 cursor-pointer"
+                        data-testid={`btn-run-agent-${t.id}`}
+                      >
+                        <Zap className="h-3.5 w-3.5 text-primary" />
+                        {t.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -706,28 +647,136 @@ export default function AccountDashboard() {
             <div className="flex justify-center py-6">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
-          ) : !accountActions || accountActions.length === 0 ? (
-            <p className="text-center py-6 text-sm text-muted-foreground/50">No actions assigned for this account</p>
           ) : (
             <div className="rounded-md border">
               <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-[40px]"></TableHead>
-                    <TableHead>Function</TableHead>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Assigned To</TableHead>
+                    <TableHead className="w-[150px]">Function</TableHead>
+                    <TableHead className="w-[130px]">Action</TableHead>
+                    <TableHead className="w-[180px]">Assigned To</TableHead>
                     <TableHead>Notes</TableHead>
                     <TableHead className="w-[90px]">Status</TableHead>
+                    <TableHead className="w-[70px]"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {accountActions.map(entry => {
+                  {addingNew && (
+                    <TableRow className="bg-primary/5" data-testid="row-new-action">
+                      <TableCell></TableCell>
+                      <TableCell>
+                        <Select value={editForm.functionType} onValueChange={v => setEditForm(f => ({ ...f, functionType: v }))}>
+                          <SelectTrigger className="h-8 text-xs" data-testid="select-new-function"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {FUNCTION_TYPES.map(ft => <SelectItem key={ft.key} value={ft.key}>{ft.fullLabel}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell>
+                        <Select value={editForm.action || "__none__"} onValueChange={v => setEditForm(f => ({ ...f, action: v === "__none__" ? "" : v }))}>
+                          <SelectTrigger className="h-8 text-xs" data-testid="select-new-action"><SelectValue placeholder="Select..." /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__none__">None</SelectItem>
+                            {PRESET_ACTIONS.filter(a => a !== "No Action").map(a => <SelectItem key={a} value={a}>{a}</SelectItem>)}
+                          </SelectContent>
+                        </Select>
+                      </TableCell>
+                      <TableCell>
+                        <EmployeeSearch
+                          value={editForm.assignedPersonName}
+                          email={editForm.assignedPersonEmail}
+                          workerId={editForm.assignedPersonWorkerId}
+                          onChange={(name, em, wid) => setEditForm(f => ({ ...f, assignedPersonName: name, assignedPersonEmail: em, assignedPersonWorkerId: wid }))}
+                          placeholder="Search..."
+                          className="w-full"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Input className="h-8 text-xs" placeholder="Notes..." value={editForm.notes} onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))} data-testid="input-new-notes" />
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="text-[10px]">Open</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-green-600" onClick={() => createActionMutation.mutate()} disabled={createActionMutation.isPending} data-testid="btn-save-new-action">
+                            {createActionMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                          </Button>
+                          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground" onClick={cancelEdit} data-testid="btn-cancel-new-action">
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {(!accountActions || accountActions.length === 0) && !addingNew ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center py-6 text-sm text-muted-foreground/50">
+                        No actions yet. Click "Add Action" or use the AI Assistant to create one.
+                      </TableCell>
+                    </TableRow>
+                  ) : accountActions?.map(entry => {
                     const isCompleted = entry.status === "completed";
+                    const isEditing = editingId === entry.id;
                     const fnConfig = FUNCTION_TYPES.find(f => f.key === entry.functionType) || FUNCTION_TYPES[0];
                     const Icon = fnConfig.icon;
+
+                    if (isEditing) {
+                      return (
+                        <TableRow key={entry.id} className="bg-primary/5" data-testid={`row-edit-action-${entry.id}`}>
+                          <TableCell></TableCell>
+                          <TableCell>
+                            <Select value={editForm.functionType} onValueChange={v => setEditForm(f => ({ ...f, functionType: v }))}>
+                              <SelectTrigger className="h-8 text-xs" data-testid={`select-edit-function-${entry.id}`}><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                {FUNCTION_TYPES.map(ft => <SelectItem key={ft.key} value={ft.key}>{ft.fullLabel}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <Select value={editForm.action || "__none__"} onValueChange={v => setEditForm(f => ({ ...f, action: v === "__none__" ? "" : v }))}>
+                              <SelectTrigger className="h-8 text-xs" data-testid={`select-edit-action-${entry.id}`}><SelectValue placeholder="Select..." /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="__none__">None</SelectItem>
+                                {PRESET_ACTIONS.filter(a => a !== "No Action").map(a => <SelectItem key={a} value={a}>{a}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <EmployeeSearch
+                              value={editForm.assignedPersonName}
+                              email={editForm.assignedPersonEmail}
+                              workerId={editForm.assignedPersonWorkerId}
+                              onChange={(name, em, wid) => setEditForm(f => ({ ...f, assignedPersonName: name, assignedPersonEmail: em, assignedPersonWorkerId: wid }))}
+                              placeholder="Search..."
+                              className="w-full"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input className="h-8 text-xs" value={editForm.notes} onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))} data-testid={`input-edit-notes-${entry.id}`} />
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={isCompleted ? "default" : "outline"} className={`text-[10px] ${isCompleted ? "bg-green-600" : ""}`}>
+                              {isCompleted ? "Done" : "Open"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-green-600" onClick={() => updateActionMutation.mutate(entry.id)} disabled={updateActionMutation.isPending} data-testid={`btn-save-edit-${entry.id}`}>
+                                {updateActionMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                              </Button>
+                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground" onClick={cancelEdit} data-testid={`btn-cancel-edit-${entry.id}`}>
+                                <X className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    }
+
                     return (
-                      <TableRow key={entry.id} className={isCompleted ? "opacity-50" : ""} data-testid={`row-account-action-${entry.id}`}>
+                      <TableRow key={entry.id} className={`group ${isCompleted ? "opacity-50" : ""}`} data-testid={`row-account-action-${entry.id}`}>
                         <TableCell>
                           <Button
                             variant="ghost"
@@ -761,6 +810,16 @@ export default function AccountDashboard() {
                             {isCompleted ? "Done" : "Open"}
                           </Badge>
                         </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => startEditAction(entry)} data-testid={`btn-edit-action-${entry.id}`}>
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive" onClick={() => deleteActionMutation.mutate(entry.id)} data-testid={`btn-delete-action-${entry.id}`}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
                       </TableRow>
                     );
                   })}
@@ -773,27 +832,6 @@ export default function AccountDashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <Card className="border-primary/20" data-testid="assignment-chat-card">
-            <CardHeader className="pb-2">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-5 text-primary" />
-                <div>
-                  <CardTitle>AI Assistant</CardTitle>
-                  <CardDescription>Populate functional owners using natural language</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <AssignmentChat
-                accountKey={accountKey}
-                accountName={data.accountName}
-                assignmentMap={assignmentMap}
-                onSaved={handleAssignmentSaved}
-                embedded
-              />
-            </CardContent>
-          </Card>
-
           <Card>
             <CardHeader>
               <CardTitle>Opportunities ({data.opportunities.length})</CardTitle>
@@ -844,18 +882,27 @@ export default function AccountDashboard() {
           </Card>
         </div>
 
-        <div className="space-y-4">
-          <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Functional Owners</h3>
-          {FUNCTION_TYPES.map(fn => (
-            <FunctionCard
-              key={fn.key}
-              fn={fn}
-              assignment={assignmentMap[fn.key]}
-              accountKey={accountKey}
-              accountName={data.accountName}
-              onSaved={handleAssignmentSaved}
-            />
-          ))}
+        <div className="space-y-6">
+          <Card className="border-primary/20" data-testid="assignment-chat-card">
+            <CardHeader className="pb-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-5 text-primary" />
+                <div>
+                  <CardTitle>AI Assistant</CardTitle>
+                  <CardDescription>Create actions using natural language</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              <AssignmentChat
+                accountKey={accountKey}
+                accountName={data.accountName}
+                assignmentMap={assignmentMap}
+                onSaved={handleAssignmentSaved}
+                embedded
+              />
+            </CardContent>
+          </Card>
         </div>
       </div>
 
