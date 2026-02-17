@@ -1038,6 +1038,78 @@ export class DatabaseStorage implements IStorage {
     return snapshot;
   }
 
+  async getOpportunityAggregates(tenantId: number, groupBy: "parent" | "account" = "parent", quarterStart?: string, quarterEnd?: string): Promise<Array<{
+    parentId: string;
+    parentName: string;
+    geo: string | null;
+    area: string | null;
+    region: string | null;
+    pipelineSum: number;
+    closed: number;
+    cwp: number;
+    commit: number;
+    probable: number;
+    stages: string[];
+    forecastCategories: string[];
+  }>> {
+    const parentIdCol = groupBy === "account"
+      ? "COALESCE(account_id_long, ultimate_parent_id_long)"
+      : "COALESCE(ultimate_parent_id_long, account_id_long)";
+    const parentNameCol = groupBy === "account"
+      ? "COALESCE(account_name, ultimate_parent_name, 'Unknown')"
+      : "COALESCE(ultimate_parent_name, account_name, 'Unknown')";
+
+    let dateFilter = "";
+    const params: any[] = [tenantId];
+    if (quarterStart && quarterEnd) {
+      params.push(quarterStart, quarterEnd);
+      dateFilter = `AND (
+        CASE
+          WHEN close_date ~ '^[0-9]{4}-' THEN close_date::date
+          WHEN close_date ~ '^[0-9]+\\.?[0-9]*$' AND close_date::numeric > 30000 AND close_date::numeric < 100000
+            THEN (DATE '1899-12-30' + (close_date::numeric)::int)
+          ELSE NULL
+        END
+      ) BETWEEN $${params.length - 1}::date AND $${params.length}::date`;
+    }
+
+    const result = await pool.query(`
+      SELECT
+        ${parentIdCol} AS parent_id,
+        (array_agg(${parentNameCol}))[1] AS parent_name,
+        (array_agg(territory_ultimate_geo))[1] AS geo,
+        (array_agg(territory_area))[1] AS area,
+        (array_agg(territory_region))[1] AS region,
+        COALESCE(SUM(CASE WHEN stage NOT IN ('Closed Won Booked','Closed Won Pending','Closed Lost','Closed Merged','Closed Ripped','Closed','Declined') THEN COALESCE(segment_reporting_quarter_iarr_converted, 0) ELSE 0 END), 0) AS pipeline_sum,
+        COALESCE(SUM(CASE WHEN stage = 'Closed Won Booked' THEN COALESCE(segment_reporting_quarter_iarr_converted, 0) ELSE 0 END), 0) AS closed,
+        COALESCE(SUM(CASE WHEN stage = 'Closed Won Pending' THEN COALESCE(segment_reporting_quarter_iarr_converted, 0) ELSE 0 END), 0) AS cwp,
+        COALESCE(SUM(CASE WHEN stage NOT IN ('Closed Won Booked','Closed Won Pending','Closed Lost','Closed Merged','Closed Ripped','Closed','Declined') AND forecast_category = 'Commit' THEN COALESCE(segment_reporting_quarter_iarr_converted, 0) ELSE 0 END), 0) AS commit,
+        COALESCE(SUM(CASE WHEN stage NOT IN ('Closed Won Booked','Closed Won Pending','Closed Lost','Closed Merged','Closed Ripped','Closed','Declined') AND forecast_category = 'Probable' THEN COALESCE(segment_reporting_quarter_iarr_converted, 0) ELSE 0 END), 0) AS probable,
+        array_agg(DISTINCT stage) FILTER (WHERE stage IS NOT NULL) AS stages,
+        array_agg(DISTINCT forecast_category) FILTER (WHERE forecast_category IS NOT NULL) AS forecast_categories
+      FROM opportunities
+      WHERE tenant_id = $1
+        AND ${parentIdCol} IS NOT NULL
+        ${dateFilter}
+      GROUP BY ${parentIdCol}
+    `, params);
+
+    return result.rows.map((r: any) => ({
+      parentId: r.parent_id,
+      parentName: r.parent_name,
+      geo: r.geo || null,
+      area: r.area || null,
+      region: r.region || null,
+      pipelineSum: parseFloat(r.pipeline_sum) || 0,
+      closed: parseFloat(r.closed) || 0,
+      cwp: parseFloat(r.cwp) || 0,
+      commit: parseFloat(r.commit) || 0,
+      probable: parseFloat(r.probable) || 0,
+      stages: r.stages || [],
+      forecastCategories: r.forecast_categories || [],
+    }));
+  }
+
   async getAccountArrData(tenantId: number): Promise<AccountArrData[]> {
     return db.select().from(accountArrData).where(eq(accountArrData.tenantId, tenantId));
   }

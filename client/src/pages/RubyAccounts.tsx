@@ -513,6 +513,7 @@ export default function RubyAccounts() {
       if (!res.ok) throw new Error("Failed to load accounts");
       return res.json();
     },
+    staleTime: 60_000,
   });
 
   const { data: allAssignments } = useQuery<FunctionalAssignment[]>({
@@ -548,6 +549,7 @@ export default function RubyAccounts() {
 
   const { data: agentTemplates = [] } = useQuery<any[]>({
     queryKey: ["/api/agent-actions/templates"],
+    staleTime: 300_000,
   });
 
   const territoryAgents = useMemo(() =>

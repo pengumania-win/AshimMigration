@@ -2830,8 +2830,11 @@ export async function registerRoutes(
       const topazThreshold = tenant?.topazAccountThreshold ?? 100000;
       const groupBy = (req.query.groupBy as string) === "account" ? "account" : "parent";
 
-      const [opps, accountArrRows, actionPlans, productDataRows] = await Promise.all([
-        storage.getOpportunities(tenantId),
+      const quarterStart = req.query.quarterStart as string | undefined;
+      const quarterEnd = req.query.quarterEnd as string | undefined;
+
+      const [oppAggregates, accountArrRows, actionPlans, productDataRows] = await Promise.all([
+        storage.getOpportunityAggregates(tenantId, groupBy, quarterStart, quarterEnd),
         storage.getAccountArrData(tenantId),
         storage.getRubyActionPlans(tenantId),
         storage.getAccountProductData(tenantId),
@@ -2862,29 +2865,12 @@ export async function registerRoutes(
         }
       }
 
-      const quarterStart = req.query.quarterStart as string | undefined;
-      const quarterEnd = req.query.quarterEnd as string | undefined;
-
-      let filteredOpps = opps;
-      if (quarterStart && quarterEnd) {
-        const qStart = new Date(quarterStart);
-        const qEnd = new Date(quarterEnd);
-        filteredOpps = opps.filter(opp => {
-          if (!opp.closeDate) return false;
-          let cd: Date;
-          const cdVal = opp.closeDate as any;
-          const numVal = typeof cdVal === "number" ? cdVal : (typeof cdVal === "string" ? parseFloat(cdVal) : NaN);
-          if (!isNaN(numVal) && numVal > 30000 && numVal < 100000) {
-            cd = new Date((numVal - 25569) * 86400000);
-          } else {
-            cd = new Date(cdVal);
-          }
-          if (isNaN(cd.getTime())) return false;
-          return cd >= qStart && cd <= qEnd;
-        });
-      }
-
       const planMap = new Map(actionPlans.map(p => [p.ultimateParentIdLong, p]));
+
+      const pipelineByParent = new Map<string, typeof oppAggregates[0]>();
+      for (const agg of oppAggregates) {
+        pipelineByParent.set(agg.parentId, agg);
+      }
 
       const arrByParent = new Map<string, { totalArr: number; parentName: string; geo: string | null; area: string | null; region: string | null; territoryName: string | null; csm: string | null; ae: string | null; tam: string | null; execSponsor: string | null }>();
       for (const row of accountArrRows) {
@@ -2915,44 +2901,6 @@ export async function registerRoutes(
         }
       }
 
-      const pipelineByParent = new Map<string, { pipelineSum: number; stages: Set<string>; forecastCategories: Set<string>; closed: number; cwp: number; commit: number; probable: number }>();
-      for (const opp of filteredOpps) {
-        const parentId = groupBy === "account"
-          ? (opp.accountIdLong || opp.ultimateParentIdLong)
-          : (opp.ultimateParentIdLong || opp.accountIdLong);
-        if (!parentId) continue;
-        const amt = getOppIarr(opp);
-        const pipelineAmt = isOpen(opp.stage) ? amt : 0;
-        const isCWB = opp.stage === "Closed Won Booked";
-        const isCWP = opp.stage === "Closed Won Pending";
-        const isCommit = isOpen(opp.stage) && opp.forecastCategory === "Commit";
-        const isProbable = isOpen(opp.stage) && opp.forecastCategory === "Probable";
-        const existing = pipelineByParent.get(parentId);
-        if (existing) {
-          existing.pipelineSum += pipelineAmt;
-          existing.closed += isCWB ? amt : 0;
-          existing.cwp += isCWP ? amt : 0;
-          existing.commit += isCommit ? amt : 0;
-          existing.probable += isProbable ? amt : 0;
-          if (opp.stage) existing.stages.add(opp.stage);
-          if (opp.forecastCategory) existing.forecastCategories.add(opp.forecastCategory);
-        } else {
-          const stages = new Set<string>();
-          const forecastCategories = new Set<string>();
-          if (opp.stage) stages.add(opp.stage);
-          if (opp.forecastCategory) forecastCategories.add(opp.forecastCategory);
-          pipelineByParent.set(parentId, {
-            pipelineSum: pipelineAmt,
-            closed: isCWB ? amt : 0,
-            cwp: isCWP ? amt : 0,
-            commit: isCommit ? amt : 0,
-            probable: isProbable ? amt : 0,
-            stages,
-            forecastCategories,
-          });
-        }
-      }
-
       type MergedAccount = {
         ultimateParentName: string;
         ultimateParentIdLong: string;
@@ -2965,49 +2913,33 @@ export async function registerRoutes(
         ae: string | null;
         tam: string | null;
         execSponsor: string | null;
-        stages: Set<string>;
-        forecastCategories: Set<string>;
+        stages: string[];
+        forecastCategories: string[];
         closed: number;
         cwp: number;
         commit: number;
         probable: number;
       };
 
-      const oppParentNames = new Map<string, { name: string; region: string | null; geo: string | null; area: string | null }>();
-      for (const opp of filteredOpps) {
-        const parentId = groupBy === "account"
-          ? (opp.accountIdLong || opp.ultimateParentIdLong)
-          : (opp.ultimateParentIdLong || opp.accountIdLong);
-        if (parentId && !oppParentNames.has(parentId)) {
-          oppParentNames.set(parentId, {
-            name: groupBy === "account" ? (opp.accountName || opp.ultimateParentName || "Unknown") : (opp.ultimateParentName || opp.accountName || "Unknown"),
-            region: opp.territoryRegion,
-            geo: (opp as any).territoryUltimateGeo || null,
-            area: (opp as any).territoryArea || null,
-          });
-        }
-      }
-
       const allParentIds = new Set([...arrByParent.keys(), ...pipelineByParent.keys()]);
       const mergedAccounts: MergedAccount[] = [];
       for (const parentId of allParentIds) {
         const arrData = arrByParent.get(parentId);
         const pipeline = pipelineByParent.get(parentId);
-        const oppInfo = oppParentNames.get(parentId);
         mergedAccounts.push({
           ultimateParentIdLong: parentId,
-          ultimateParentName: arrData?.parentName || oppInfo?.name || "Unknown",
+          ultimateParentName: arrData?.parentName || pipeline?.parentName || "Unknown",
           totalArr: arrData?.totalArr ?? 0,
           pipelineSum: pipeline?.pipelineSum ?? 0,
-          territoryRegion: arrData?.region || oppInfo?.region || null,
-          territoryGeo: arrData?.geo || oppInfo?.geo || null,
-          territoryArea: arrData?.area || oppInfo?.area || null,
+          territoryRegion: arrData?.region || pipeline?.region || null,
+          territoryGeo: arrData?.geo || pipeline?.geo || null,
+          territoryArea: arrData?.area || pipeline?.area || null,
           csm: arrData?.csm || null,
           ae: arrData?.ae || null,
           tam: arrData?.tam || null,
           execSponsor: arrData?.execSponsor || null,
-          stages: pipeline?.stages ?? new Set(),
-          forecastCategories: pipeline?.forecastCategories ?? new Set(),
+          stages: pipeline?.stages ?? [],
+          forecastCategories: pipeline?.forecastCategories ?? [],
           closed: pipeline?.closed ?? 0,
           cwp: pipeline?.cwp ?? 0,
           commit: pipeline?.commit ?? 0,
@@ -3015,7 +2947,7 @@ export async function registerRoutes(
         });
       }
 
-      const mapAccount = (a: MergedAccount, tier: "ruby" | "emerald" | "topaz") => {
+      const mapAccount = (a: MergedAccount, tier: "ruby" | "emerald" | "topaz" | "none") => {
         const plan = planMap.get(a.ultimateParentIdLong);
         const products = productByParent.get(a.ultimateParentIdLong);
         return {
@@ -3034,8 +2966,8 @@ export async function registerRoutes(
           actionPlan: plan?.actionPlan || "",
           status: plan?.status || "not_started",
           tier,
-          stages: Array.from(a.stages),
-          forecastCategories: Array.from(a.forecastCategories),
+          stages: a.stages,
+          forecastCategories: a.forecastCategories,
           products: products || null,
         };
       };
@@ -3061,55 +2993,10 @@ export async function registerRoutes(
         .map(a => mapAccount(a, "topaz"));
 
       const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
-      const ldAccountMap = new Map<string, { name: string; parentId: string; geo: string; area: string; region: string; closedWonBooked: number; cwp: number; commit: number; probable: number; pipelineSum: number; stages: Set<string>; forecastCategories: Set<string> }>();
-      for (const opp of filteredOpps) {
-        const parentId = groupBy === "account"
-          ? (opp.accountIdLong || opp.ultimateParentIdLong)
-          : (opp.ultimateParentIdLong || opp.accountIdLong);
-        const parentName = groupBy === "account"
-          ? (opp.accountName || opp.ultimateParentName || "Unknown")
-          : (opp.ultimateParentName || opp.accountName || "Unknown");
-        if (!parentId) continue;
-        const amt = getOppIarr(opp);
-        const isCWB = opp.stage === "Closed Won Booked";
-        const isCWP = opp.stage === "Closed Won Pending";
-        const isOpenOpp = isOpen(opp.stage) && !isCWB && !isCWP;
-        const isCommit = isOpenOpp && opp.forecastCategory === "Commit";
-        const isProbable = isOpenOpp && opp.forecastCategory === "Probable";
-        const pipelineAmt = isOpen(opp.stage) ? amt : 0;
-        const existing = ldAccountMap.get(parentId);
-        if (existing) {
-          existing.closedWonBooked += isCWB ? amt : 0;
-          existing.cwp += isCWP ? amt : 0;
-          existing.commit += isCommit ? amt : 0;
-          existing.probable += isProbable ? amt : 0;
-          existing.pipelineSum += pipelineAmt;
-          if (opp.stage) existing.stages.add(opp.stage);
-          if (opp.forecastCategory) existing.forecastCategories.add(opp.forecastCategory);
-        } else {
-          const stages = new Set<string>();
-          const forecastCategories = new Set<string>();
-          if (opp.stage) stages.add(opp.stage);
-          if (opp.forecastCategory) forecastCategories.add(opp.forecastCategory);
-          ldAccountMap.set(parentId, {
-            name: parentName,
-            parentId,
-            geo: (opp as any).territoryUltimateGeo || "Unassigned",
-            area: (opp as any).territoryArea || "Unassigned",
-            region: opp.territoryRegion || "Unassigned",
-            closedWonBooked: isCWB ? amt : 0,
-            cwp: isCWP ? amt : 0,
-            commit: isCommit ? amt : 0,
-            probable: isProbable ? amt : 0,
-            pipelineSum: pipelineAmt,
-            stages,
-            forecastCategories,
-          });
-        }
-      }
-      const largeDealsAccounts = Array.from(ldAccountMap.values())
+
+      const largeDealsAccounts = oppAggregates
         .map(a => {
-          const totalForecast = a.closedWonBooked + a.cwp + a.commit + a.probable;
+          const totalForecast = a.closed + a.cwp + a.commit + a.probable;
           return { ...a, totalForecast };
         })
         .filter(a => a.totalForecast >= dealThreshold && a.totalForecast >= 0)
@@ -3118,13 +3005,13 @@ export async function registerRoutes(
           const plan = planMap.get(a.parentId);
           const arrData = arrByParent.get(a.parentId);
           return {
-            ultimateParentName: a.name,
+            ultimateParentName: a.parentName,
             ultimateParentIdLong: a.parentId,
             totalArr: a.totalForecast,
             pipelineSum: a.pipelineSum,
-            territory: a.region,
-            geo: a.geo,
-            area: a.area,
+            territory: a.region || "Unassigned",
+            geo: a.geo || "Unassigned",
+            area: a.area || "Unassigned",
             csm: arrData?.csm || plan?.csmName || "",
             ae: arrData?.ae || "",
             tam: arrData?.tam || "",
@@ -3133,25 +3020,26 @@ export async function registerRoutes(
             actionPlan: plan?.actionPlan || "",
             status: plan?.status || "not_started",
             tier: "large_deals" as const,
-            closed: a.closedWonBooked + a.cwp,
-            closedWonBooked: a.closedWonBooked,
+            closed: a.closed + a.cwp,
+            closedWonBooked: a.closed,
             cwp: a.cwp,
             commit: a.commit,
             probable: a.probable,
             totalForecast: a.totalForecast,
-            stages: Array.from(a.stages),
-            forecastCategories: Array.from(a.forecastCategories),
+            stages: a.stages,
+            forecastCategories: a.forecastCategories,
             products: productByParent.get(a.parentId) || null,
           };
         });
 
+      const rubyIds = new Set(rubyAccounts.map(a => a.ultimateParentIdLong));
+      const emeraldIds = new Set(emeraldAccounts.map(a => a.ultimateParentIdLong));
+      const topazIds = new Set(topazAccounts.map(a => a.ultimateParentIdLong));
+
       const allAccounts = mergedAccounts
         .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => {
-          const inRuby = rubyAccounts.find(r => r.ultimateParentIdLong === a.ultimateParentIdLong);
-          const inEmerald = emeraldAccounts.find(r => r.ultimateParentIdLong === a.ultimateParentIdLong);
-          const inTopaz = topazAccounts.find(r => r.ultimateParentIdLong === a.ultimateParentIdLong);
-          const tier = inRuby ? "ruby" : inEmerald ? "emerald" : inTopaz ? "topaz" : "none";
+          const tier = rubyIds.has(a.ultimateParentIdLong) ? "ruby" : emeraldIds.has(a.ultimateParentIdLong) ? "emerald" : topazIds.has(a.ultimateParentIdLong) ? "topaz" : "none";
           return mapAccount(a, tier as any);
         });
 
