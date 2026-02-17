@@ -1240,6 +1240,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
                 <SelectItem value="opportunity_line_items">Opportunity Line Items</SelectItem>
                 <SelectItem value="services_budgets">Services Budgets</SelectItem>
                 <SelectItem value="account_arr">Account ARR Data</SelectItem>
+                <SelectItem value="product_data">Product Info</SelectItem>
                 <SelectItem value="employees">Employee Data</SelectItem>
               </SelectContent>
             </Select>

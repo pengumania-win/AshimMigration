@@ -62,6 +62,10 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-17: Added Forecast Builder link from Forecast tab: territory rows (geo/area/region) show an ExternalLink icon on hover that navigates to /app/builder with auto-applied geo/area/region filter via query params.
 - 2026-02-17: Added `employees` table with fields: country, workerId, fullName, workerStatus, workerType, businessTitle, jobTitle, jobProfile, jobFamily, jobFamilyGroup, jobLevel, managementChainLevel03-09, emailPrimaryWork. "Employee Data" upload option added to Admin Center with full header mapping.
 
+- 2026-02-17: Account Management UI: restored Ruby/Emerald/Topaz as 3 static summary cards plus 1 dynamic card for Large Deals/All Accounts. Dynamic card has dropdown to switch between Large Deals and All Accounts views.
+- 2026-02-17: Added `accountProductData` table (accountUltimateParentName, ultimateParentAccountId, total4qArr, rpaUnattended, rpaUser, ai, applicationTesting, support, other). "Product Info" upload option in Admin Center. Joined to accounts by ultimateParentAccountId.
+- 2026-02-17: Account Management table now shows product type columns (RPA Unattended, RPA User, AI, App Test, Support, Other) instead of Territory column. Total 4Q ARR not repeated since $ARR column already shows it.
+
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
 - **OpenAI**: Utilized for AI-powered NLP theme summarization in account functional assignments (specifically gpt-5.1). Also used for voice executive summary on dashboard (gpt-audio, nova voice).

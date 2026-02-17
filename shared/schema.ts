@@ -590,6 +590,22 @@ export const accountArrData = pgTable("account_arr_data", {
 
 export const insertAccountArrDataSchema = createInsertSchema(accountArrData).omit({ id: true });
 
+export const accountProductData = pgTable("account_product_data", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  accountUltimateParentName: text("account_ultimate_parent_name"),
+  ultimateParentAccountId: text("ultimate_parent_account_id"),
+  total4qArr: real("total_4q_arr"),
+  rpaUnattended: real("rpa_unattended"),
+  rpaUser: real("rpa_user"),
+  ai: real("ai"),
+  applicationTesting: real("application_testing"),
+  support: real("support"),
+  other: real("other"),
+});
+
+export const insertAccountProductDataSchema = createInsertSchema(accountProductData).omit({ id: true });
+
 // Types
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
@@ -643,6 +659,8 @@ export type OpportunitySnapshot = typeof opportunitySnapshots.$inferSelect;
 export type InsertOpportunitySnapshot = z.infer<typeof insertOpportunitySnapshotSchema>;
 export type AccountArrData = typeof accountArrData.$inferSelect;
 export type InsertAccountArrData = z.infer<typeof insertAccountArrDataSchema>;
+export type AccountProductData = typeof accountProductData.$inferSelect;
+export type InsertAccountProductData = z.infer<typeof insertAccountProductDataSchema>;
 
 export const snapshotSchedules = pgTable("snapshot_schedules", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),

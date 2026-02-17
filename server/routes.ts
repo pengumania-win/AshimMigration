@@ -1679,7 +1679,7 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
       const schema = z.object({
-        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots", "billing_segments", "opportunity_splits", "opportunity_line_items", "services_budgets", "account_arr", "employees"]),
+        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots", "billing_segments", "opportunity_splits", "opportunity_line_items", "services_budgets", "account_arr", "employees", "product_data"]),
         fileName: z.string().min(1),
         data: z.array(z.record(z.any())),
         replaceExisting: z.boolean().optional(),
@@ -2224,6 +2224,65 @@ export async function registerRoutes(
           });
 
           recordCount = await storage.bulkInsertEmployees(mappedRecords);
+        } else if (dataType === "product_data") {
+          await storage.deleteAccountProductDataByTenant(tenantId);
+
+          const PRODUCT_DATA_HEADER_MAP: Record<string, string> = {
+            "AccountUltimateParentName": "accountUltimateParentName",
+            "accountultimateparentname": "accountUltimateParentName",
+            "Account Ultimate Parent Name": "accountUltimateParentName",
+            "UltimateParentAccountID": "ultimateParentAccountId",
+            "ultimateparentaccountid": "ultimateParentAccountId",
+            "Ultimate Parent Account ID": "ultimateParentAccountId",
+            "Total 4Q ARR": "total4qArr",
+            "total4qarr": "total4qArr",
+            "Total4QARR": "total4qArr",
+            "RPA Unattended": "rpaUnattended",
+            "rpaunattended": "rpaUnattended",
+            "RPAUnattended": "rpaUnattended",
+            "RPA User": "rpaUser",
+            "rpauser": "rpaUser",
+            "RPAUser": "rpaUser",
+            "AI": "ai",
+            "ai": "ai",
+            "Application Testing": "applicationTesting",
+            "applicationtesting": "applicationTesting",
+            "ApplicationTesting": "applicationTesting",
+            "Support": "support",
+            "support": "support",
+            "Other": "other",
+            "other": "other",
+          };
+
+          const mapProductDataHeaders = (raw: Record<string, any>): Record<string, any> => {
+            const mapped: Record<string, any> = {};
+            for (const [key, value] of Object.entries(raw)) {
+              const normalizedKey = key.trim();
+              const mappedKey = PRODUCT_DATA_HEADER_MAP[normalizedKey] || PRODUCT_DATA_HEADER_MAP[normalizedKey.toLowerCase()];
+              if (mappedKey) {
+                mapped[mappedKey] = value;
+              }
+            }
+            return mapped;
+          };
+
+          const mappedRecords = data.map((rawRow: any) => {
+            const row = mapProductDataHeaders(rawRow);
+            return {
+              tenantId,
+              accountUltimateParentName: row.accountUltimateParentName || null,
+              ultimateParentAccountId: row.ultimateParentAccountId || null,
+              total4qArr: safeFloat(row.total4qArr),
+              rpaUnattended: safeFloat(row.rpaUnattended),
+              rpaUser: safeFloat(row.rpaUser),
+              ai: safeFloat(row.ai),
+              applicationTesting: safeFloat(row.applicationTesting),
+              support: safeFloat(row.support),
+              other: safeFloat(row.other),
+            };
+          });
+
+          recordCount = await storage.bulkInsertAccountProductData(mappedRecords);
         }
       } catch (insertErr: any) {
         errorMessage = insertErr.message || "Error processing records";
@@ -2752,6 +2811,17 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/account-product-data", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const data = await storage.getAccountProductData(tenantId);
+      res.json(data);
+    } catch (err) {
+      console.error("Account product data error:", err);
+      res.status(500).json({ message: "Failed to load account product data" });
+    }
+  });
+
   app.get("/api/ruby/accounts", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
@@ -2760,11 +2830,37 @@ export async function registerRoutes(
       const topazThreshold = tenant?.topazAccountThreshold ?? 100000;
       const groupBy = (req.query.groupBy as string) === "account" ? "account" : "parent";
 
-      const [opps, accountArrRows, actionPlans] = await Promise.all([
+      const [opps, accountArrRows, actionPlans, productDataRows] = await Promise.all([
         storage.getOpportunities(tenantId),
         storage.getAccountArrData(tenantId),
         storage.getRubyActionPlans(tenantId),
+        storage.getAccountProductData(tenantId),
       ]);
+
+      const productByParent = new Map<string, { rpaUnattended: number; rpaUser: number; ai: number; applicationTesting: number; support: number; other: number }>();
+      for (const row of productDataRows) {
+        const parentId = row.ultimateParentAccountId || "";
+        if (!parentId) continue;
+        const existing = productByParent.get(parentId);
+        const entry = {
+          rpaUnattended: (row.rpaUnattended ?? 0),
+          rpaUser: (row.rpaUser ?? 0),
+          ai: (row.ai ?? 0),
+          applicationTesting: (row.applicationTesting ?? 0),
+          support: (row.support ?? 0),
+          other: (row.other ?? 0),
+        };
+        if (existing) {
+          existing.rpaUnattended += entry.rpaUnattended;
+          existing.rpaUser += entry.rpaUser;
+          existing.ai += entry.ai;
+          existing.applicationTesting += entry.applicationTesting;
+          existing.support += entry.support;
+          existing.other += entry.other;
+        } else {
+          productByParent.set(parentId, entry);
+        }
+      }
 
       const quarterStart = req.query.quarterStart as string | undefined;
       const quarterEnd = req.query.quarterEnd as string | undefined;
@@ -2921,6 +3017,7 @@ export async function registerRoutes(
 
       const mapAccount = (a: MergedAccount, tier: "ruby" | "emerald" | "topaz") => {
         const plan = planMap.get(a.ultimateParentIdLong);
+        const products = productByParent.get(a.ultimateParentIdLong);
         return {
           ultimateParentName: a.ultimateParentName,
           ultimateParentIdLong: a.ultimateParentIdLong,
@@ -2939,6 +3036,7 @@ export async function registerRoutes(
           tier,
           stages: Array.from(a.stages),
           forecastCategories: Array.from(a.forecastCategories),
+          products: products || null,
         };
       };
 
@@ -3043,6 +3141,7 @@ export async function registerRoutes(
             totalForecast: a.totalForecast,
             stages: Array.from(a.stages),
             forecastCategories: Array.from(a.forecastCategories),
+            products: productByParent.get(a.parentId) || null,
           };
         });
 

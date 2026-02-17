@@ -29,6 +29,7 @@ import {
   type HistoricalQuarterCurve, type InsertHistoricalQuarterCurve,
   type OpportunitySnapshot, type InsertOpportunitySnapshot,
   type AccountArrData, type InsertAccountArrData,
+  type AccountProductData, type InsertAccountProductData,
   type SnapshotSchedule, type InsertSnapshotSchedule,
   type DealComment, type InsertDealComment,
   type DealAction, type InsertDealAction,
@@ -41,6 +42,7 @@ import {
   forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
   historicalCloseData, historicalQuarterCurve, opportunitySnapshots, accountArrData,
+  accountProductData,
   snapshotSchedules, dealComments, dealActions, agentActionTemplates, agentActionRuns,
   employees,
 } from "@shared/schema";
@@ -149,6 +151,9 @@ export interface IStorage {
   getAccountArrData(tenantId: number): Promise<AccountArrData[]>;
   bulkInsertAccountArrData(records: InsertAccountArrData[]): Promise<number>;
   deleteAccountArrDataByTenant(tenantId: number): Promise<number>;
+  getAccountProductData(tenantId: number): Promise<AccountProductData[]>;
+  bulkInsertAccountProductData(data: InsertAccountProductData[]): Promise<number>;
+  deleteAccountProductDataByTenant(tenantId: number): Promise<void>;
   getEmployees(tenantId: number): Promise<Employee[]>;
   bulkInsertEmployees(records: InsertEmployee[]): Promise<number>;
   deleteEmployeesByTenant(tenantId: number): Promise<number>;
@@ -1052,6 +1057,26 @@ export class DatabaseStorage implements IStorage {
   async deleteAccountArrDataByTenant(tenantId: number): Promise<number> {
     const result = await db.delete(accountArrData).where(eq(accountArrData.tenantId, tenantId)).returning();
     return result.length;
+  }
+
+  async getAccountProductData(tenantId: number): Promise<AccountProductData[]> {
+    return db.select().from(accountProductData).where(eq(accountProductData.tenantId, tenantId));
+  }
+
+  async bulkInsertAccountProductData(data: InsertAccountProductData[]): Promise<number> {
+    if (data.length === 0) return 0;
+    const BATCH = 500;
+    let count = 0;
+    for (let i = 0; i < data.length; i += BATCH) {
+      const batch = data.slice(i, i + BATCH);
+      await db.insert(accountProductData).values(batch);
+      count += batch.length;
+    }
+    return count;
+  }
+
+  async deleteAccountProductDataByTenant(tenantId: number): Promise<void> {
+    await db.delete(accountProductData).where(eq(accountProductData.tenantId, tenantId));
   }
 
   async getEmployees(tenantId: number): Promise<Employee[]> {

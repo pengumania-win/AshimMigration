@@ -71,6 +71,15 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 
+interface ProductBreakdown {
+  rpaUnattended: number;
+  rpaUser: number;
+  ai: number;
+  applicationTesting: number;
+  support: number;
+  other: number;
+}
+
 interface AccountEntry {
   ultimateParentName: string;
   ultimateParentIdLong: string;
@@ -94,6 +103,7 @@ interface AccountEntry {
   totalForecast?: number;
   stages?: string[];
   forecastCategories?: string[];
+  products?: ProductBreakdown | null;
 }
 
 interface FunctionalAssignment {
@@ -726,29 +736,106 @@ export default function RubyAccounts() {
         </div>
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {[
+          { key: "ruby" as const, label: "Ruby", desc: "Negative pipeline", icon: Gem, ringColor: "ring-rose-500", iconBg: "bg-rose-100", iconColor: "text-rose-600", labelColor: "text-rose-700", count: filteredRuby.length, arr: filteredRuby.reduce((s, a) => s + a.totalArr, 0), iarr: filteredRuby.reduce((s, a) => s + a.pipelineSum, 0) },
+          { key: "emerald" as const, label: "Emerald", desc: "Positive pipeline", icon: Diamond, ringColor: "ring-emerald-500", iconBg: "bg-emerald-100", iconColor: "text-emerald-600", labelColor: "text-emerald-700", count: filteredEmerald.length, arr: filteredEmerald.reduce((s, a) => s + a.totalArr, 0), iarr: filteredEmerald.reduce((s, a) => s + a.pipelineSum, 0) },
+          { key: "topaz" as const, label: "Topaz", desc: "Stagnant (<3%)", icon: CircleDot, ringColor: "ring-amber-500", iconBg: "bg-amber-100", iconColor: "text-amber-600", labelColor: "text-amber-700", count: filteredTopaz.length, arr: filteredTopaz.reduce((s, a) => s + a.totalArr, 0), iarr: filteredTopaz.reduce((s, a) => s + a.pipelineSum, 0) },
+        ].map(tab => {
+          const Icon = tab.icon;
+          return (
+            <Card key={tab.key} className={`cursor-pointer transition-all hover:shadow-md ${activeTab === tab.key ? `ring-2 ${tab.ringColor} shadow-md` : "hover:border-muted-foreground/30"}`} onClick={() => setActiveTab(tab.key)} data-testid={`button-tab-${tab.key}`}>
+              <CardContent className="pt-5 pb-4">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className={`p-2 rounded-lg ${tab.iconBg}`}><Icon className={`h-5 w-5 ${tab.iconColor}`} /></div>
+                  <div>
+                    <p className={`text-sm font-semibold ${tab.labelColor}`}>{tab.label}</p>
+                    <p className="text-xs text-muted-foreground">{tab.desc}</p>
+                  </div>
+                  <Badge variant="secondary" className="ml-auto text-sm font-bold">{tab.count}</Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="bg-muted/50 rounded-md px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">$ARR</p>
+                    <p className="text-sm font-bold tabular-nums">{formatCurrency(tab.arr)}</p>
+                  </div>
+                  <div className="bg-muted/50 rounded-md px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Pipeline</p>
+                    <p className="text-sm font-bold tabular-nums">{formatCurrency(tab.iarr)}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+        {(() => {
+          const dynamicTab = activeTab === "large_deals"
+            ? { label: "Large Deals", desc: `Forecast >= ${formatCurrency(dealThreshold)}`, icon: TrendingUp, ringColor: "ring-indigo-500", iconBg: "bg-indigo-100", iconColor: "text-indigo-600", labelColor: "text-indigo-700", count: filteredLargeDeals.length, arr: filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0), iarr: filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0) }
+            : activeTab === "all"
+            ? { label: "All Accounts", desc: "Combined view", icon: Users, ringColor: "ring-slate-500", iconBg: "bg-slate-100", iconColor: "text-slate-600", labelColor: "text-slate-700", count: filteredAll.length, arr: filteredAll.reduce((s, a) => s + a.totalArr, 0), iarr: filteredAll.reduce((s, a) => s + a.pipelineSum, 0) }
+            : null;
+          if (!dynamicTab) return (
+            <Card className="border-dashed cursor-pointer hover:shadow-md hover:border-muted-foreground/30 transition-all" data-testid="button-tab-dynamic">
+              <CardContent className="pt-5 pb-4">
+                <Select value={activeTab} onValueChange={v => setActiveTab(v as any)}>
+                  <SelectTrigger className="border-0 p-0 h-auto shadow-none font-semibold text-sm w-full" data-testid="select-dynamic-view">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-indigo-100"><TrendingUp className="h-5 w-5 text-indigo-600" /></div>
+                      <div className="text-left"><p className="text-sm font-semibold text-indigo-700">More Views</p><p className="text-xs text-muted-foreground">Select a view</p></div>
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="large_deals">Large Deals ({filteredLargeDeals.length})</SelectItem>
+                    <SelectItem value="all">All Accounts ({filteredAll.length})</SelectItem>
+                  </SelectContent>
+                </Select>
+              </CardContent>
+            </Card>
+          );
+          const DynIcon = dynamicTab.icon;
+          return (
+            <Card className={`ring-2 ${dynamicTab.ringColor} shadow-md transition-all`} data-testid={`button-tab-dynamic`}>
+              <CardContent className="pt-5 pb-4">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className={`p-2 rounded-lg ${dynamicTab.iconBg}`}><DynIcon className={`h-5 w-5 ${dynamicTab.iconColor}`} /></div>
+                  <div className="flex-1">
+                    <Select value={activeTab} onValueChange={v => setActiveTab(v as any)}>
+                      <SelectTrigger className="border-0 p-0 h-auto shadow-none font-semibold text-sm" data-testid="select-dynamic-view">
+                        <p className={`text-sm font-semibold ${dynamicTab.labelColor}`}>{dynamicTab.label}</p>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="large_deals">Large Deals ({filteredLargeDeals.length})</SelectItem>
+                        <SelectItem value="all">All Accounts ({filteredAll.length})</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">{dynamicTab.desc}</p>
+                  </div>
+                  <Badge variant="secondary" className="text-sm font-bold">{dynamicTab.count}</Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="bg-muted/50 rounded-md px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">{activeTab === "large_deals" ? "Forecast" : "$ARR"}</p>
+                    <p className="text-sm font-bold tabular-nums">{formatCurrency(dynamicTab.arr)}</p>
+                  </div>
+                  <div className="bg-muted/50 rounded-md px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Pipeline</p>
+                    <p className="text-sm font-bold tabular-nums">{formatCurrency(dynamicTab.iarr)}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })()}
+      </div>
+
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <Select value={activeTab} onValueChange={v => setActiveTab(v as any)}>
-                <SelectTrigger className="w-[200px] h-9 font-semibold" data-testid="select-account-view">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {tabConfig.map(tab => (
-                    <SelectItem key={tab.key} value={tab.key}>
-                      <span className="flex items-center gap-2">
-                        {tab.label}
-                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{tab.count}</Badge>
-                      </span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
                 <Input
-                  className="h-9 w-[240px] pl-8 text-sm"
+                  className="h-9 w-[280px] pl-8 text-sm"
                   placeholder="Search account name..."
                   value={accountSearch}
                   onChange={e => setAccountSearch(e.target.value)}
@@ -769,7 +856,7 @@ export default function RubyAccounts() {
               )}
             </div>
           </div>
-          <CardDescription>Click a row to view account details. Expand rows to assign functional owners.</CardDescription>
+          <CardDescription>{activeTabLabel} accounts &middot; Click a row to view details. Expand rows to assign functional owners.</CardDescription>
           <div className="flex items-center gap-2 flex-wrap mt-2">
             {visibleFilters.map(fKey => {
               const col = RUBY_FILTER_COLUMNS.find(c => c.key === fKey);
@@ -808,11 +895,16 @@ export default function RubyAccounts() {
                   <TableRow>
                     <TableHead className="w-[30px]"></TableHead>
                     <RubySortableHeader field="ultimateParentName" label="Account Name" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[180px]" />
-                    <RubySortableHeader field="totalArr" label={activeTab === "large_deals" ? "Total Forecast" : "$ARR"} currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
-                    <RubySortableHeader field="pipelineSum" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px] text-right" />
-                    <RubySortableHeader field="territory" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px]" />
-                    <RubySortableHeader field="csm" label="CSM" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[100px]" />
-                    <RubySortableHeader field="status" label="Status" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[120px]" />
+                    <RubySortableHeader field="totalArr" label={activeTab === "large_deals" ? "Total Forecast" : "$ARR"} currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[100px] text-right" />
+                    <RubySortableHeader field="pipelineSum" label="Pipeline" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[100px] text-right" />
+                    <TableHead className="w-[80px] text-right text-xs">RPA Unatt.</TableHead>
+                    <TableHead className="w-[75px] text-right text-xs">RPA User</TableHead>
+                    <TableHead className="w-[55px] text-right text-xs">AI</TableHead>
+                    <TableHead className="w-[75px] text-right text-xs">App Test</TableHead>
+                    <TableHead className="w-[70px] text-right text-xs">Support</TableHead>
+                    <TableHead className="w-[60px] text-right text-xs">Other</TableHead>
+                    <RubySortableHeader field="csm" label="CSM" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[90px]" />
+                    <RubySortableHeader field="status" label="Status" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[100px]" />
                     <TableHead className="w-[80px]"></TableHead>
                   </TableRow>
                 </TableHeader>
@@ -852,7 +944,12 @@ export default function RubyAccounts() {
                           </TableCell>
                           <TableCell className="text-right font-semibold tabular-nums" onClick={() => !isEditing && handleEdit(account)}>{formatCurrency(account.totalArr)}</TableCell>
                           <TableCell className="text-right tabular-nums text-muted-foreground" onClick={() => !isEditing && handleEdit(account)}>{formatCurrency(account.pipelineSum)}</TableCell>
-                          <TableCell className="text-sm" onClick={() => !isEditing && handleEdit(account)}>{account.territory}</TableCell>
+                          <TableCell className="text-right tabular-nums text-xs text-muted-foreground" onClick={() => !isEditing && handleEdit(account)}>{account.products != null ? formatCurrency(account.products.rpaUnattended ?? 0) : "—"}</TableCell>
+                          <TableCell className="text-right tabular-nums text-xs text-muted-foreground" onClick={() => !isEditing && handleEdit(account)}>{account.products != null ? formatCurrency(account.products.rpaUser ?? 0) : "—"}</TableCell>
+                          <TableCell className="text-right tabular-nums text-xs text-muted-foreground" onClick={() => !isEditing && handleEdit(account)}>{account.products != null ? formatCurrency(account.products.ai ?? 0) : "—"}</TableCell>
+                          <TableCell className="text-right tabular-nums text-xs text-muted-foreground" onClick={() => !isEditing && handleEdit(account)}>{account.products != null ? formatCurrency(account.products.applicationTesting ?? 0) : "—"}</TableCell>
+                          <TableCell className="text-right tabular-nums text-xs text-muted-foreground" onClick={() => !isEditing && handleEdit(account)}>{account.products != null ? formatCurrency(account.products.support ?? 0) : "—"}</TableCell>
+                          <TableCell className="text-right tabular-nums text-xs text-muted-foreground" onClick={() => !isEditing && handleEdit(account)}>{account.products != null ? formatCurrency(account.products.other ?? 0) : "—"}</TableCell>
                           <TableCell onClick={() => !isEditing && handleEdit(account)}>
                             {isEditing ? (
                               <Input value={vals?.csm ?? ""} onChange={e => setEditValues(prev => ({ ...prev, [account.ultimateParentIdLong]: { ...prev[account.ultimateParentIdLong], csm: e.target.value } }))} className="h-8 text-sm" onClick={e => e.stopPropagation()} />
