@@ -19,6 +19,7 @@ import {
   Minimize2,
   Maximize2,
   TrendingUp,
+  Rocket,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -44,6 +45,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Bridge", href: "/app/bridge", icon: GitCompareArrows },
     { name: "Builder", href: "/app/builder", icon: Hammer },
     { name: "Accounts", href: "/app/ruby", icon: Gem },
+    { name: "Sell More", href: "/app/sell-more", icon: Rocket },
     { name: "My Actions", href: "/app/my-actions", icon: ClipboardList },
     { name: "Alerts", href: "/app/alerts", icon: Bell },
   ];

@@ -36,6 +36,7 @@ import {
   type AgentActionTemplate, type InsertAgentActionTemplate,
   type AgentActionRun, type InsertAgentActionRun,
   type Employee, type InsertEmployee,
+  type SellMoreItem, type InsertSellMoreItem,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -45,6 +46,7 @@ import {
   accountProductData,
   snapshotSchedules, dealComments, dealActions, agentActionTemplates, agentActionRuns,
   employees,
+  sellMoreItems,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -176,6 +178,11 @@ export interface IStorage {
   deleteAgentActionTemplate(id: number, tenantId: number): Promise<boolean>;
   getAgentActionRuns(tenantId: number, targetType: string, targetKey: string): Promise<AgentActionRun[]>;
   createAgentActionRun(run: InsertAgentActionRun): Promise<AgentActionRun>;
+  getSellMoreItems(tenantId: number): Promise<SellMoreItem[]>;
+  getSellMoreItem(id: number, tenantId: number): Promise<SellMoreItem | undefined>;
+  createSellMoreItem(item: InsertSellMoreItem): Promise<SellMoreItem>;
+  updateSellMoreItemStatus(id: number, tenantId: number, status: string, reviewedById: number, reviewedByName: string, reviewNotes?: string): Promise<SellMoreItem | undefined>;
+  deleteSellMoreItem(id: number, tenantId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1284,6 +1291,32 @@ export class DatabaseStorage implements IStorage {
   async createAgentActionRun(run: InsertAgentActionRun): Promise<AgentActionRun> {
     const [created] = await db.insert(agentActionRuns).values(run).returning();
     return created;
+  }
+
+  async getSellMoreItems(tenantId: number): Promise<SellMoreItem[]> {
+    return db.select().from(sellMoreItems).where(eq(sellMoreItems.tenantId, tenantId));
+  }
+
+  async getSellMoreItem(id: number, tenantId: number): Promise<SellMoreItem | undefined> {
+    const [item] = await db.select().from(sellMoreItems).where(and(eq(sellMoreItems.id, id), eq(sellMoreItems.tenantId, tenantId)));
+    return item;
+  }
+
+  async createSellMoreItem(item: InsertSellMoreItem): Promise<SellMoreItem> {
+    const [created] = await db.insert(sellMoreItems).values(item).returning();
+    return created;
+  }
+
+  async updateSellMoreItemStatus(id: number, tenantId: number, status: string, reviewedById: number, reviewedByName: string, reviewNotes?: string): Promise<SellMoreItem | undefined> {
+    const [updated] = await db.update(sellMoreItems)
+      .set({ status, reviewedById, reviewedByName, reviewedAt: new Date(), reviewNotes: reviewNotes || null })
+      .where(and(eq(sellMoreItems.id, id), eq(sellMoreItems.tenantId, tenantId)))
+      .returning();
+    return updated;
+  }
+
+  async deleteSellMoreItem(id: number, tenantId: number): Promise<void> {
+    await db.delete(sellMoreItems).where(and(eq(sellMoreItems.id, id), eq(sellMoreItems.tenantId, tenantId)));
   }
 }
 

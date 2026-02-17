@@ -26,6 +26,7 @@ import RubyAccounts from "@/pages/RubyAccounts";
 import ForecastBuilder from "@/pages/ForecastBuilder";
 import MyActions from "@/pages/MyActions";
 import AccountDashboard from "@/pages/AccountDashboard";
+import SellMore from "@/pages/SellMore";
 import AppShell from "@/components/layout/AppShell";
 
 function Router() {
@@ -56,6 +57,7 @@ function Router() {
                 <Route path="/app/builder" component={ForecastBuilder} />
                 <Route path="/app/ruby" component={RubyAccounts} />
                 <Route path="/app/account" component={AccountDashboard} />
+                <Route path="/app/sell-more" component={SellMore} />
                 <Route path="/app/my-actions" component={MyActions} />
                 <Route path="/app/admin" component={Admin} />
                 <Route path="/app/admin/risk-rules" component={RiskRules} />

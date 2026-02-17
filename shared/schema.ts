@@ -775,3 +775,30 @@ export const employees = pgTable("employees", {
 export const insertEmployeeSchema = createInsertSchema(employees).omit({ id: true });
 export type Employee = typeof employees.$inferSelect;
 export type InsertEmployee = z.infer<typeof insertEmployeeSchema>;
+
+export const sellMoreItems = pgTable("sell_more_items", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  agentRunId: integer("agent_run_id"),
+  templateId: integer("template_id"),
+  templateName: text("template_name").notNull().default(""),
+  accountName: text("account_name").notNull(),
+  accountId: text("account_id").notNull(),
+  accountArr: real("account_arr"),
+  accountAiPercent: real("account_ai_percent"),
+  accountAppTestPercent: real("account_app_test_percent"),
+  messageSubject: text("message_subject").notNull().default(""),
+  messageBody: text("message_body").notNull().default(""),
+  status: text("status").notNull().default("pending_review"),
+  reviewedById: integer("reviewed_by_id"),
+  reviewedByName: text("reviewed_by_name"),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewNotes: text("review_notes"),
+  createdById: integer("created_by_id").notNull(),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSellMoreItemSchema = createInsertSchema(sellMoreItems).omit({ id: true });
+export type SellMoreItem = typeof sellMoreItems.$inferSelect;
+export type InsertSellMoreItem = z.infer<typeof insertSellMoreItemSchema>;

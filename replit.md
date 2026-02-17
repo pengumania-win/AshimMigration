@@ -72,6 +72,9 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-17: Added "Sales Acceleration Plan" seeded territory agent: reviews product portfolio and pipeline data, generates execution plan email with product adoption gaps, pipeline building actions, risk mitigation, and weekly cadence.
 - 2026-02-17: Added Territory Agent Library box on Account Management page: shows territory agents as action buttons, runs them across visible accounts via POST /api/agent-actions/execute-territory. Output displayed in dialog with copy-to-clipboard.
 
+- 2026-02-17: Added Sell More module: `sellMoreItems` table for human-in-the-loop AI action queue. Territory agent "AI & App Testing Expansion" identifies accounts with AI < 1% ARR and App Testing < 1% ARR, generates per-account personalized marketing messages via OpenAI. Messages queue in Sell More page (/app/sell-more) with Pending/Approved/Rejected tabs, inline approve/reject, preview dialog, copy-to-clipboard. Extensible for future agent-driven workflows.
+- 2026-02-17: Territory Agent Library on Account Management page: sell_more category agents navigate to Sell More page instead of running inline.
+
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
 - **OpenAI**: Utilized for AI-powered NLP theme summarization in account functional assignments (specifically gpt-5.1). Also used for voice executive summary on dashboard (gpt-audio, nova voice).

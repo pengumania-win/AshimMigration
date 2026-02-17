@@ -586,12 +586,16 @@ export default function RubyAccounts() {
     },
   });
 
-  const handleRunTerritoryAgent = (templateId: number) => {
+  const handleRunTerritoryAgent = (agent: any) => {
+    if (agent.category === "sell_more") {
+      navigate("/app/sell-more");
+      return;
+    }
     if (displayAccounts.length === 0) {
       toast({ title: "No accounts", description: "No accounts are currently displayed to analyze.", variant: "destructive" });
       return;
     }
-    territoryAgentMutation.mutate({ templateId, accounts: displayAccounts.slice(0, 50) });
+    territoryAgentMutation.mutate({ templateId: agent.id, accounts: displayAccounts.slice(0, 50) });
   };
 
   const handleCopyAgentOutput = () => {
@@ -902,7 +906,7 @@ export default function RubyAccounts() {
                     variant="outline"
                     size="sm"
                     className="h-8 gap-1.5 border-indigo-200 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/40"
-                    onClick={() => handleRunTerritoryAgent(agent.id)}
+                    onClick={() => handleRunTerritoryAgent(agent)}
                     disabled={territoryAgentMutation.isPending || displayAccounts.length === 0}
                     data-testid={`btn-run-territory-agent-${agent.id}`}
                   >
