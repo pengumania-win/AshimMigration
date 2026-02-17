@@ -1632,25 +1632,29 @@ export default function ForecastBuilder() {
               const groupLabel = regionFilter.length > 0 ? "Region" : areaFilter.length > 0 ? "Region" : geoFilter.length > 0 ? "Area" : "Geo";
               const getKey = (a: AccountRow) => groupLevel === "geo" ? (a.geo || "Unassigned") : groupLevel === "area" ? (a.area || a.geo || "Unassigned") : (a.region || a.area || "Unassigned");
 
-              const territoryMap = new Map<string, { closed: number; toGo: number; forecast: number; deals: number; flagged: number; ldCount: number; ldForecast: number; flowCount: number; flowForecast: number; dscCount: number; dscForecast: number; topDeal: string; topDealAmt: number }>();
+              type TerritoryData = { closed: number; toGo: number; forecast: number; deals: number; flagged: number; ldCount: number; ldForecast: number; ldToGo: number; flowCount: number; flowForecast: number; flowToGo: number; dscCount: number; dscForecast: number; dscToGo: number; sdscCount: number; sdscForecast: number; sdscToGo: number; topDeal: string; topDealAmt: number };
+              const territoryMap = new Map<string, TerritoryData>();
+              const emptyTerritory = (): TerritoryData => ({ closed: 0, toGo: 0, forecast: 0, deals: 0, flagged: 0, ldCount: 0, ldForecast: 0, ldToGo: 0, flowCount: 0, flowForecast: 0, flowToGo: 0, dscCount: 0, dscForecast: 0, dscToGo: 0, sdscCount: 0, sdscForecast: 0, sdscToGo: 0, topDeal: "", topDealAmt: 0 });
               const addToTerritory = (a: AccountRow, cat: string) => {
                 const key = getKey(a);
-                const existing = territoryMap.get(key) || { closed: 0, toGo: 0, forecast: 0, deals: 0, flagged: 0, ldCount: 0, ldForecast: 0, flowCount: 0, flowForecast: 0, dscCount: 0, dscForecast: 0, topDeal: "", topDealAmt: 0 };
+                const existing = territoryMap.get(key) || emptyTerritory();
+                const acctToGo = a.commit + a.probable + (a.handicapAmount || 0);
                 existing.closed += a.closed;
-                existing.toGo += (a.commit + a.probable + (a.handicapAmount || 0));
+                existing.toGo += acctToGo;
                 existing.forecast += a.totalForecast;
                 existing.deals += a.oppCount;
                 existing.flagged += a.isFlagged ? 1 : 0;
-                if (cat === "ld") { existing.ldCount++; existing.ldForecast += a.totalForecast; }
-                else if (cat === "flow") { existing.flowCount++; existing.flowForecast += a.totalForecast; }
-                else { existing.dscCount++; existing.dscForecast += a.totalForecast; }
+                if (cat === "ld") { existing.ldCount++; existing.ldForecast += a.totalForecast; existing.ldToGo += acctToGo; }
+                else if (cat === "flow") { existing.flowCount++; existing.flowForecast += a.totalForecast; existing.flowToGo += acctToGo; }
+                else if (cat === "dsc") { existing.dscCount++; existing.dscForecast += a.totalForecast; existing.dscToGo += acctToGo; }
+                else { existing.sdscCount++; existing.sdscForecast += a.totalForecast; existing.sdscToGo += acctToGo; }
                 if (Math.abs(a.totalForecast) > Math.abs(existing.topDealAmt)) { existing.topDeal = a.name; existing.topDealAmt = a.totalForecast; }
                 territoryMap.set(key, existing);
               };
               catAccounts.ld.forEach(a => addToTerritory(a, "ld"));
               catAccounts.flow.forEach(a => addToTerritory(a, "flow"));
               catAccounts.dsc.forEach(a => addToTerritory(a, "dsc"));
-              catAccounts.sdsc.forEach(a => addToTerritory(a, "dsc"));
+              catAccounts.sdsc.forEach(a => addToTerritory(a, "sdsc"));
 
               const territories = Array.from(territoryMap.entries())
                 .map(([name, d]) => ({ name, ...d }))
@@ -1692,13 +1696,16 @@ export default function ForecastBuilder() {
                               </tr>
                               <tr className="border-b border-border/10">
                                 <td colSpan={6} className="py-0.5 px-2 text-[10px] text-muted-foreground">
-                                  {r.ldCount > 0 && <span>LD: {r.ldCount} ({fmtShort(r.ldForecast)})</span>}
-                                  {r.ldCount > 0 && r.flowCount > 0 && <span> · </span>}
-                                  {r.flowCount > 0 && <span>Flow: {r.flowCount} ({fmtShort(r.flowForecast)})</span>}
-                                  {(r.ldCount > 0 || r.flowCount > 0) && r.dscCount > 0 && <span> · </span>}
-                                  {r.dscCount > 0 && <span>DSC: {r.dscCount} ({fmtShort(r.dscForecast)})</span>}
-                                  {r.forecast !== 0 && <span> · {Math.round((r.closed / r.forecast) * 100)}% closed</span>}
-                                  {r.topDeal && <span> · Top: {r.topDeal} {fmtShort(r.topDealAmt)}</span>}
+                                  {(() => {
+                                    const parts: string[] = [];
+                                    if (r.ldCount > 0) parts.push(`LD: ${r.ldCount} (${fmtShort(r.ldForecast)}, TG ${fmtShort(r.ldToGo)})`);
+                                    if (r.flowCount > 0) parts.push(`Flow: ${r.flowCount} (${fmtShort(r.flowForecast)}, TG ${fmtShort(r.flowToGo)})`);
+                                    if (r.dscCount > 0) parts.push(`Lg DSC: ${r.dscCount} (${fmtShort(r.dscForecast)}, TG ${fmtShort(r.dscToGo)})`);
+                                    if (r.sdscCount > 0) parts.push(`Sm DSC: ${r.sdscCount} (${fmtShort(r.sdscForecast)}, TG ${fmtShort(r.sdscToGo)})`);
+                                    if (r.forecast !== 0) parts.push(`${Math.round((r.closed / r.forecast) * 100)}% closed`);
+                                    if (r.topDeal) parts.push(`Top: ${r.topDeal} ${fmtShort(r.topDealAmt)}`);
+                                    return parts.join(" · ");
+                                  })()}
                                 </td>
                               </tr>
                             </React.Fragment>
