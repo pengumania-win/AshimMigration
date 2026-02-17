@@ -1,5 +1,6 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useSearch } from "wouter";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -129,6 +130,19 @@ export default function SellMore() {
     },
     onError: (e: any) => toast({ title: "Generation failed", description: e.message, variant: "destructive" }),
   });
+
+  const searchString = useSearch();
+  const [, setLocation] = useLocation();
+  const autoGenerateTriggered = useRef(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchString);
+    if (params.get("generate") === "true" && !autoGenerateTriggered.current && accountsData && !generateMutation.isPending) {
+      autoGenerateTriggered.current = true;
+      setLocation("/app/sell-more", { replace: true });
+      generateMutation.mutate();
+    }
+  }, [searchString, accountsData, generateMutation.isPending]);
 
   const pending = useMemo(() => items.filter(i => i.status === "pending_review"), [items]);
   const approved = useMemo(() => items.filter(i => i.status === "approved"), [items]);
