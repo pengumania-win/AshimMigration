@@ -61,6 +61,7 @@ interface AssignmentEntry {
 interface DealActionEntry {
   id: number;
   accountKey: string;
+  accountName: string;
   title: string;
   assignedTo: string;
   status: string;
@@ -74,6 +75,7 @@ interface DealActionEntry {
 interface DealCommentEntry {
   id: number;
   accountKey: string;
+  accountName: string;
   content: string;
   authorId: number;
   authorName: string;
@@ -570,11 +572,12 @@ export default function MyActions() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-[50px]">Status</TableHead>
-                      <TableHead className="w-[70px]">Type</TableHead>
-                      <TableHead className="w-[180px]">Account</TableHead>
-                      <TableHead>Detail</TableHead>
-                      <TableHead className="w-[140px]">Person</TableHead>
-                      <TableHead className="w-[100px]">Date</TableHead>
+                      <TableHead className="w-[200px]">Account</TableHead>
+                      <TableHead className="w-[80px]">Type</TableHead>
+                      <TableHead className="w-[140px]">Action</TableHead>
+                      <TableHead className="w-[160px]">Assigned To</TableHead>
+                      <TableHead>Notes</TableHead>
+                      <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -595,23 +598,39 @@ export default function MyActions() {
                                 {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
                               </Button>
                             </TableCell>
+                            <TableCell className="font-medium">{action.accountName}</TableCell>
                             <TableCell>
                               <Badge variant="outline" className="text-[10px] gap-1 font-medium">
                                 <Hammer className="size-2.5" />
                                 Action
                               </Badge>
                             </TableCell>
-                            <TableCell className="font-medium text-sm">{action.accountKey}</TableCell>
                             <TableCell>
-                              <p className={`text-sm ${isCompleted ? "line-through text-muted-foreground" : ""}`}>{action.title}</p>
+                              <Badge variant="secondary" className={isCompleted ? "line-through" : ""}>{action.title}</Badge>
                               {action.dueDate && (
                                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground mt-0.5"><Clock className="size-2.5" />Due: {fmtDate(action.dueDate)}</span>
                               )}
                             </TableCell>
                             <TableCell>
-                              <span className="inline-flex items-center gap-1 text-sm"><User className="size-3 text-muted-foreground" />{action.assignedTo}</span>
+                              <div>
+                                <p className="text-sm font-medium">{action.assignedTo || "—"}</p>
+                                <p className="text-xs text-muted-foreground">by {action.createdByName}</p>
+                              </div>
                             </TableCell>
-                            <TableCell className="text-xs text-muted-foreground">{fmtDate(action.createdAt)}</TableCell>
+                            <TableCell className="text-sm text-muted-foreground max-w-[300px] truncate">
+                              {fmtDate(action.createdAt) || "—"}
+                            </TableCell>
+                            <TableCell>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0"
+                                onClick={() => navigate(`/app/account?key=${encodeURIComponent(action.accountKey)}`)}
+                                data-testid={`btn-goto-deal-account-${action.id}`}
+                              >
+                                <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                              </Button>
+                            </TableCell>
                           </TableRow>
                         );
                       } else {
@@ -621,20 +640,30 @@ export default function MyActions() {
                             <TableCell>
                               <MessageSquare className="size-4 text-blue-500 ml-1" />
                             </TableCell>
+                            <TableCell className="font-medium">{comment.accountName}</TableCell>
                             <TableCell>
                               <Badge variant="outline" className="text-[10px] gap-1 font-medium text-blue-600 border-blue-200">
                                 <MessageSquare className="size-2.5" />
                                 Note
                               </Badge>
                             </TableCell>
-                            <TableCell className="font-medium text-sm">{comment.accountKey}</TableCell>
-                            <TableCell>
+                            <TableCell colSpan={2}>
                               <p className="text-sm text-muted-foreground line-clamp-2">{comment.content}</p>
                             </TableCell>
-                            <TableCell>
-                              <span className="inline-flex items-center gap-1 text-sm"><User className="size-3 text-primary" />{comment.authorName}</span>
+                            <TableCell className="text-sm text-muted-foreground">
+                              <span className="inline-flex items-center gap-1"><User className="size-3 text-primary" />{comment.authorName} · {fmtDate(comment.createdAt)}</span>
                             </TableCell>
-                            <TableCell className="text-xs text-muted-foreground">{fmtDate(comment.createdAt)}</TableCell>
+                            <TableCell>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0"
+                                onClick={() => navigate(`/app/account?key=${encodeURIComponent(comment.accountKey)}`)}
+                                data-testid={`btn-goto-deal-comment-${comment.id}`}
+                              >
+                                <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                              </Button>
+                            </TableCell>
                           </TableRow>
                         );
                       }

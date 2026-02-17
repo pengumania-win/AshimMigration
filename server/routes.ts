@@ -3965,11 +3965,23 @@ Guidelines:
   app.get("/api/deal-workspace/all", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
-      const [actions, comments] = await Promise.all([
+      const [actions, comments, opps] = await Promise.all([
         storage.getAllDealActions(tenantId),
         storage.getAllDealComments(tenantId),
+        storage.getOpportunities(tenantId),
       ]);
-      res.json({ actions, comments });
+      const nameMap = new Map<string, string>();
+      for (const o of opps) {
+        if (o.customerName && !nameMap.has(o.accountIdLong || "")) {
+          nameMap.set(o.accountIdLong || "", o.customerName);
+        }
+        if (o.customerName && !nameMap.has(o.ultimateParentIdLong || "")) {
+          nameMap.set(o.ultimateParentIdLong || "", o.customerName);
+        }
+      }
+      const resolvedActions = actions.map(a => ({ ...a, accountName: nameMap.get(a.accountKey) || a.accountKey }));
+      const resolvedComments = comments.map(c => ({ ...c, accountName: nameMap.get(c.accountKey) || c.accountKey }));
+      res.json({ actions: resolvedActions, comments: resolvedComments });
     } catch (err) {
       res.status(500).json({ message: "Failed to load deal workspace data" });
     }
