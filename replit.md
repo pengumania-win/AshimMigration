@@ -58,6 +58,7 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-17: Fixed Forecast (Call) widget: now dynamically computes current fiscal quarter from tenant config and pulls submitted My Call values from forecast_entries. Uses null-aware logic (shows myCall when entries exist, even if 0; falls back to mathForecast only when no entries submitted).
 - 2026-02-17: Added dashboard filter bar with MultiSelectFilter components (Geo, Area, Stage, Forecast Category etc.), FilterCustomizer for toggling visible filters, and Clear All button. Filters apply to KPI and At-Risk endpoints. Visible filters persisted in localStorage.
 - 2026-02-17: Fixed scrollbar styling: global thin dark scrollbar via * selector in CSS. Removed blue border-l-4 from AI Chat Panel, replaced with subtle matching border.
+- 2026-02-17: Fixed upload activation/switching: snapshots are now created immediately after bulk insert during upload (compact format, stripping nulls/empty/id fields). Activate endpoint restores data from snapshot, strips identity `id` before insert. Graceful fallback when no snapshot exists. Admin create-snapshot endpoint added for backfilling legacy uploads. Bidirectional switching between uploads fully functional.
 
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
