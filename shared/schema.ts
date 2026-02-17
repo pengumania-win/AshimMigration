@@ -639,3 +639,18 @@ export type OpportunitySnapshot = typeof opportunitySnapshots.$inferSelect;
 export type InsertOpportunitySnapshot = z.infer<typeof insertOpportunitySnapshotSchema>;
 export type AccountArrData = typeof accountArrData.$inferSelect;
 export type InsertAccountArrData = z.infer<typeof insertAccountArrDataSchema>;
+
+export const snapshotSchedules = pgTable("snapshot_schedules", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  fiscalWeek: text("fiscal_week").notNull(),
+  frequencyMinutes: integer("frequency_minutes").notNull().default(1440),
+  enabled: boolean("enabled").notNull().default(true),
+  lastRun: timestamp("last_run"),
+  nextRun: timestamp("next_run"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSnapshotScheduleSchema = createInsertSchema(snapshotSchedules).omit({ id: true });
+export type SnapshotSchedule = typeof snapshotSchedules.$inferSelect;
+export type InsertSnapshotSchedule = z.infer<typeof insertSnapshotScheduleSchema>;

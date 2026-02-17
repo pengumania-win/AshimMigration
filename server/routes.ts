@@ -4601,5 +4601,58 @@ Return your response as JSON with this structure:
     }
   });
 
+  app.get("/api/admin/snapshot-schedules", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const schedules = await storage.getSnapshotSchedules(tenantId);
+      res.json(schedules);
+    } catch (err) {
+      console.error("Get snapshot schedules error:", err);
+      res.status(500).json({ message: "Failed to load snapshot schedules" });
+    }
+  });
+
+  app.post("/api/admin/snapshot-schedules", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const { fiscalWeek, frequencyMinutes, enabled } = req.body;
+      if (!fiscalWeek || !frequencyMinutes) {
+        return res.status(400).json({ message: "fiscalWeek and frequencyMinutes are required" });
+      }
+      const fwMatch = /^FW(\d{2})$/.exec(fiscalWeek);
+      if (!fwMatch || parseInt(fwMatch[1]) < 1 || parseInt(fwMatch[1]) > 52) {
+        return res.status(400).json({ message: "fiscalWeek must be in format FW01-FW52" });
+      }
+      const allowedFreqs = [1, 5, 15, 30, 60, 120, 240, 360, 720, 1440];
+      if (!allowedFreqs.includes(frequencyMinutes)) {
+        return res.status(400).json({ message: "Invalid frequency" });
+      }
+      const now = new Date();
+      const nextRun = new Date(now.getTime() + frequencyMinutes * 60000);
+      const schedule = await storage.upsertSnapshotSchedule({
+        tenantId,
+        fiscalWeek,
+        frequencyMinutes,
+        enabled: enabled !== false,
+        nextRun,
+      });
+      res.json(schedule);
+    } catch (err) {
+      console.error("Upsert snapshot schedule error:", err);
+      res.status(500).json({ message: "Failed to save snapshot schedule" });
+    }
+  });
+
+  app.delete("/api/admin/snapshot-schedules/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      await storage.deleteSnapshotSchedule(parseInt(req.params.id), tenantId);
+      res.json({ success: true });
+    } catch (err) {
+      console.error("Delete snapshot schedule error:", err);
+      res.status(500).json({ message: "Failed to delete snapshot schedule" });
+    }
+  });
+
   return httpServer;
 }

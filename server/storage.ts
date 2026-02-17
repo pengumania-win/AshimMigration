@@ -29,12 +29,14 @@ import {
   type HistoricalQuarterCurve, type InsertHistoricalQuarterCurve,
   type OpportunitySnapshot, type InsertOpportunitySnapshot,
   type AccountArrData, type InsertAccountArrData,
+  type SnapshotSchedule, type InsertSnapshotSchedule,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
   forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
   historicalCloseData, historicalQuarterCurve, opportunitySnapshots, accountArrData,
+  snapshotSchedules,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -141,6 +143,10 @@ export interface IStorage {
   getAccountArrData(tenantId: number): Promise<AccountArrData[]>;
   bulkInsertAccountArrData(records: InsertAccountArrData[]): Promise<number>;
   deleteAccountArrDataByTenant(tenantId: number): Promise<number>;
+  getSnapshotSchedules(tenantId: number): Promise<SnapshotSchedule[]>;
+  upsertSnapshotSchedule(data: InsertSnapshotSchedule): Promise<SnapshotSchedule>;
+  deleteSnapshotSchedule(id: number, tenantId: number): Promise<void>;
+  updateSnapshotScheduleLastRun(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1013,6 +1019,32 @@ export class DatabaseStorage implements IStorage {
   async deleteAccountArrDataByTenant(tenantId: number): Promise<number> {
     const result = await db.delete(accountArrData).where(eq(accountArrData.tenantId, tenantId)).returning();
     return result.length;
+  }
+
+  async getSnapshotSchedules(tenantId: number): Promise<SnapshotSchedule[]> {
+    return db.select().from(snapshotSchedules).where(eq(snapshotSchedules.tenantId, tenantId));
+  }
+
+  async upsertSnapshotSchedule(data: InsertSnapshotSchedule): Promise<SnapshotSchedule> {
+    const existing = await db.select().from(snapshotSchedules)
+      .where(and(eq(snapshotSchedules.tenantId, data.tenantId), eq(snapshotSchedules.fiscalWeek, data.fiscalWeek)));
+    if (existing.length > 0) {
+      const [updated] = await db.update(snapshotSchedules)
+        .set({ frequencyMinutes: data.frequencyMinutes, enabled: data.enabled, nextRun: data.nextRun })
+        .where(eq(snapshotSchedules.id, existing[0].id))
+        .returning();
+      return updated;
+    }
+    const [created] = await db.insert(snapshotSchedules).values(data).returning();
+    return created;
+  }
+
+  async deleteSnapshotSchedule(id: number, tenantId: number): Promise<void> {
+    await db.delete(snapshotSchedules).where(and(eq(snapshotSchedules.id, id), eq(snapshotSchedules.tenantId, tenantId)));
+  }
+
+  async updateSnapshotScheduleLastRun(id: number): Promise<void> {
+    await db.update(snapshotSchedules).set({ lastRun: new Date() }).where(eq(snapshotSchedules.id, id));
   }
 }
 

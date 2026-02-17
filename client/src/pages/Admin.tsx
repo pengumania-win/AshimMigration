@@ -68,6 +68,10 @@ import {
   Download,
   Star,
   RotateCcw,
+  CalendarClock,
+  Clock,
+  Power,
+  PowerOff,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -213,7 +217,7 @@ export default function Admin() {
       </div>
 
       <Tabs defaultValue="permissions" className="space-y-4">
-        <TabsList className="grid w-full grid-cols-5 lg:w-auto lg:inline-grid">
+        <TabsList className="grid w-full grid-cols-6 lg:w-auto lg:inline-grid">
           <TabsTrigger value="permissions" className="flex items-center gap-2" data-testid="tab-permissions">
             <Shield className="h-4 w-4" />
             <span className="hidden sm:inline">Permissions</span>
@@ -225,6 +229,10 @@ export default function Admin() {
           <TabsTrigger value="upload" className="flex items-center gap-2" data-testid="tab-upload">
             <FileUp className="h-4 w-4" />
             <span className="hidden sm:inline">Data Upload</span>
+          </TabsTrigger>
+          <TabsTrigger value="snapshots" className="flex items-center gap-2" data-testid="tab-snapshots">
+            <CalendarClock className="h-4 w-4" />
+            <span className="hidden sm:inline">Snapshots</span>
           </TabsTrigger>
           <TabsTrigger value="general" className="flex items-center gap-2" data-testid="tab-general">
             <Settings className="h-4 w-4" />
@@ -249,6 +257,11 @@ export default function Admin() {
         {/* DATA UPLOAD TAB */}
         <TabsContent value="upload" className="space-y-4">
           <DataUploadTab uploads={uploads} queryClient={queryClient} />
+        </TabsContent>
+
+        {/* SNAPSHOTS TAB */}
+        <TabsContent value="snapshots" className="space-y-4">
+          <SnapshotScheduleTab queryClient={queryClient} fiscalYearStart={tenant?.fiscalYearStart ?? "feb"} />
         </TabsContent>
 
         {/* GENERAL TAB */}
@@ -1494,5 +1507,349 @@ function ActivateUploadButton({ uploadId, fileName, queryClient }: { uploadId: n
       <RotateCcw className="h-3 w-3 mr-1" />
       Set as Active
     </Button>
+  );
+}
+
+const FREQUENCY_OPTIONS = [
+  { label: "Every 1 min", value: 1 },
+  { label: "Every 5 min", value: 5 },
+  { label: "Every 15 min", value: 15 },
+  { label: "Every 30 min", value: 30 },
+  { label: "Every 1 hour", value: 60 },
+  { label: "Every 2 hours", value: 120 },
+  { label: "Every 4 hours", value: 240 },
+  { label: "Every 6 hours", value: 360 },
+  { label: "Every 12 hours", value: 720 },
+  { label: "Once a day", value: 1440 },
+];
+
+function getFrequencyLabel(minutes: number) {
+  return FREQUENCY_OPTIONS.find(f => f.value === minutes)?.label || `Every ${minutes} min`;
+}
+
+function generateFiscalWeeks(fiscalYearStart: string): string[] {
+  const monthMap: Record<string, number> = {
+    jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+    jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  };
+  const startMonth = monthMap[fiscalYearStart] ?? 1;
+  const now = new Date();
+  const currentYear = now.getFullYear();
+
+  let fyStart = new Date(currentYear, startMonth, 1);
+  if (fyStart > now) {
+    fyStart = new Date(currentYear - 1, startMonth, 1);
+  }
+
+  const weeks: string[] = [];
+  const oneWeek = 7 * 24 * 60 * 60 * 1000;
+  let weekStart = new Date(fyStart);
+  for (let i = 1; i <= 52; i++) {
+    const weekEnd = new Date(weekStart.getTime() + oneWeek - 1);
+    const label = `FW${i.toString().padStart(2, "0")}`;
+    weeks.push(label);
+    weekStart = new Date(weekStart.getTime() + oneWeek);
+  }
+  return weeks;
+}
+
+function getCurrentFiscalWeek(fiscalYearStart: string): number {
+  const monthMap: Record<string, number> = {
+    jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+    jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+  };
+  const startMonth = monthMap[fiscalYearStart] ?? 1;
+  const now = new Date();
+  const currentYear = now.getFullYear();
+
+  let fyStart = new Date(currentYear, startMonth, 1);
+  if (fyStart > now) {
+    fyStart = new Date(currentYear - 1, startMonth, 1);
+  }
+
+  const diffMs = now.getTime() - fyStart.getTime();
+  const diffWeeks = Math.floor(diffMs / (7 * 24 * 60 * 60 * 1000));
+  return Math.min(Math.max(diffWeeks + 1, 1), 52);
+}
+
+interface SnapshotScheduleEntry {
+  id: number;
+  fiscalWeek: string;
+  frequencyMinutes: number;
+  enabled: boolean;
+  lastRun: string | null;
+  nextRun: string | null;
+}
+
+function SnapshotScheduleTab({ queryClient, fiscalYearStart }: { queryClient: any; fiscalYearStart: string }) {
+  const [bulkFrequency, setBulkFrequency] = useState("1440");
+  const [bulkFrom, setBulkFrom] = useState("1");
+  const [bulkTo, setBulkTo] = useState("52");
+
+  const { data: schedules = [], isLoading } = useQuery<SnapshotScheduleEntry[]>({
+    queryKey: ["/api/admin/snapshot-schedules"],
+  });
+
+  const upsertMutation = useMutation({
+    mutationFn: async (body: { fiscalWeek: string; frequencyMinutes: number; enabled: boolean }) => {
+      await apiRequest("POST", "/api/admin/snapshot-schedules", body);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/snapshot-schedules"] });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/admin/snapshot-schedules/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/snapshot-schedules"] });
+    },
+  });
+
+  const scheduleMap = React.useMemo(() => {
+    const m: Record<string, SnapshotScheduleEntry> = {};
+    schedules.forEach(s => { m[s.fiscalWeek] = s; });
+    return m;
+  }, [schedules]);
+
+  const fiscalWeeks = React.useMemo(() => generateFiscalWeeks(fiscalYearStart), [fiscalYearStart]);
+  const currentFW = getCurrentFiscalWeek(fiscalYearStart);
+
+  const handleToggle = (fw: string, schedule: SnapshotScheduleEntry | undefined) => {
+    if (schedule) {
+      upsertMutation.mutate({ fiscalWeek: fw, frequencyMinutes: schedule.frequencyMinutes, enabled: !schedule.enabled });
+    } else {
+      upsertMutation.mutate({ fiscalWeek: fw, frequencyMinutes: 1440, enabled: true });
+    }
+  };
+
+  const handleFrequencyChange = (fw: string, freq: number) => {
+    const existing = scheduleMap[fw];
+    upsertMutation.mutate({ fiscalWeek: fw, frequencyMinutes: freq, enabled: existing?.enabled !== false });
+  };
+
+  const handleBulkApply = () => {
+    const from = parseInt(bulkFrom);
+    const to = parseInt(bulkTo);
+    const freq = parseInt(bulkFrequency);
+    if (isNaN(from) || isNaN(to) || isNaN(freq)) return;
+    for (let i = from; i <= to; i++) {
+      const fw = `FW${i.toString().padStart(2, "0")}`;
+      upsertMutation.mutate({ fiscalWeek: fw, frequencyMinutes: freq, enabled: true });
+    }
+  };
+
+  const handleRemove = (id: number) => {
+    deleteMutation.mutate(id);
+  };
+
+  const activeCount = schedules.filter(s => s.enabled).length;
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CalendarClock className="h-5 w-5 text-primary" />
+            Snapshot Schedule Calendar
+          </CardTitle>
+          <CardDescription>
+            Configure automated snapshot frequency by fiscal week. Set how often snapshots are taken during each week of the fiscal year.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <Card className="border-dashed">
+            <CardContent className="pt-4">
+              <div className="flex flex-wrap items-end gap-4">
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium text-muted-foreground">From Week</Label>
+                  <Select value={bulkFrom} onValueChange={setBulkFrom}>
+                    <SelectTrigger className="w-[100px] h-9" data-testid="select-bulk-from">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: 52 }, (_, i) => (
+                        <SelectItem key={i + 1} value={String(i + 1)}>FW{(i + 1).toString().padStart(2, "0")}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium text-muted-foreground">To Week</Label>
+                  <Select value={bulkTo} onValueChange={setBulkTo}>
+                    <SelectTrigger className="w-[100px] h-9" data-testid="select-bulk-to">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: 52 }, (_, i) => (
+                        <SelectItem key={i + 1} value={String(i + 1)}>FW{(i + 1).toString().padStart(2, "0")}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium text-muted-foreground">Frequency</Label>
+                  <Select value={bulkFrequency} onValueChange={setBulkFrequency}>
+                    <SelectTrigger className="w-[160px] h-9" data-testid="select-bulk-frequency">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FREQUENCY_OPTIONS.map(f => (
+                        <SelectItem key={f.value} value={String(f.value)}>{f.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button size="sm" className="h-9 gap-1.5" onClick={handleBulkApply} disabled={upsertMutation.isPending} data-testid="btn-bulk-apply">
+                  {upsertMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
+                  Apply to Range
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground mt-2">
+                Quickly set snapshot frequency for a range of fiscal weeks. {activeCount} week{activeCount !== 1 ? "s" : ""} currently scheduled.
+              </p>
+            </CardContent>
+          </Card>
+
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-13 gap-2" data-testid="snapshot-calendar-grid">
+              {fiscalWeeks.map((fw, idx) => {
+                const weekNum = idx + 1;
+                const schedule = scheduleMap[fw];
+                const isCurrentWeek = weekNum === currentFW;
+                const isActive = schedule?.enabled === true;
+
+                return (
+                  <div
+                    key={fw}
+                    className={`relative rounded-lg border p-2 text-center transition-all cursor-pointer hover:shadow-sm ${
+                      isCurrentWeek ? "ring-2 ring-primary border-primary" : ""
+                    } ${isActive ? "bg-primary/5 border-primary/30" : "bg-muted/30 border-border/50"}`}
+                    data-testid={`snapshot-week-${fw}`}
+                  >
+                    <div className="text-[10px] font-bold text-muted-foreground mb-1">{fw}</div>
+                    {isActive ? (
+                      <>
+                        <div className="flex items-center justify-center mb-1">
+                          <Power className="h-3 w-3 text-green-500" />
+                        </div>
+                        <Select
+                          value={String(schedule.frequencyMinutes)}
+                          onValueChange={(v) => handleFrequencyChange(fw, parseInt(v))}
+                        >
+                          <SelectTrigger className="h-6 text-[9px] px-1 w-full" data-testid={`select-freq-${fw}`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {FREQUENCY_OPTIONS.map(f => (
+                              <SelectItem key={f.value} value={String(f.value)} className="text-xs">{f.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <div className="flex justify-center gap-1 mt-1">
+                          <button
+                            className="text-[9px] text-muted-foreground hover:text-destructive"
+                            onClick={(e) => { e.stopPropagation(); handleToggle(fw, schedule); }}
+                            data-testid={`btn-disable-${fw}`}
+                          >
+                            <PowerOff className="h-3 w-3" />
+                          </button>
+                          <button
+                            className="text-[9px] text-muted-foreground hover:text-destructive"
+                            onClick={(e) => { e.stopPropagation(); handleRemove(schedule.id); }}
+                            data-testid={`btn-remove-${fw}`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <button
+                        className="w-full py-1 text-[9px] text-muted-foreground/50 hover:text-primary"
+                        onClick={() => handleToggle(fw, schedule)}
+                        data-testid={`btn-enable-${fw}`}
+                      >
+                        {schedule ? (
+                          <PowerOff className="h-3.5 w-3.5 mx-auto" />
+                        ) : (
+                          <Plus className="h-3.5 w-3.5 mx-auto" />
+                        )}
+                      </button>
+                    )}
+                    {isCurrentWeek && (
+                      <div className="absolute -top-1.5 left-1/2 -translate-x-1/2 bg-primary text-primary-foreground text-[7px] px-1.5 rounded-full font-bold">
+                        NOW
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {schedules.filter(s => s.enabled).length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Active Schedules</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[100px]">Week</TableHead>
+                        <TableHead>Frequency</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Last Run</TableHead>
+                        <TableHead className="w-[80px]">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {schedules.filter(s => s.enabled).sort((a, b) => a.fiscalWeek.localeCompare(b.fiscalWeek)).map(s => (
+                        <TableRow key={s.id} data-testid={`row-schedule-${s.id}`}>
+                          <TableCell className="font-semibold">{s.fiscalWeek}</TableCell>
+                          <TableCell>
+                            <Badge variant="secondary" className="gap-1">
+                              <Clock className="h-3 w-3" />
+                              {getFrequencyLabel(s.frequencyMinutes)}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={s.enabled ? "default" : "outline"} className="gap-1">
+                              {s.enabled ? <Power className="h-3 w-3" /> : <PowerOff className="h-3 w-3" />}
+                              {s.enabled ? "Active" : "Paused"}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-sm text-muted-foreground">
+                            {s.lastRun ? new Date(s.lastRun).toLocaleString() : "Never"}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-7 p-0 text-destructive hover:text-destructive"
+                              onClick={() => handleRemove(s.id)}
+                              data-testid={`btn-delete-schedule-${s.id}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
