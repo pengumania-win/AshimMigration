@@ -46,6 +46,7 @@ import {
   Calendar,
   Send,
   CheckCircle2,
+  FileText,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -1490,10 +1491,108 @@ export default function ForecastBuilder() {
       </Dialog>
       </div>
       <div className="w-1/2">
-        <Card className="border-border/60 bg-muted/30" data-testid="panel-workspace">
-          <CardContent className="pt-6">
-            <h3 className="font-semibold text-sm">Workspace</h3>
-            <p className="text-xs text-muted-foreground mt-1">Coming soon</p>
+        <Card className="border-border/60 bg-muted/30" data-testid="panel-assumptions">
+          <CardContent className="pt-6 space-y-4">
+            <h3 className="font-semibold text-sm flex items-center gap-2">
+              <FileText className="size-4 text-primary" />
+              Forecast Assumptions
+            </h3>
+            {builderData ? (() => {
+              const ld = builderData.largeDeals;
+              const fl = builderData.flow;
+              const dsc = builderData.largeDsc;
+              const sdsc = builderData.smallDsc;
+              const convRate = fl.conversionRate ?? builderData.settings.flowConversionRate;
+              const flowPipeline = fl.openPipeline ?? 0;
+              const topLargeDeals = [...ld.accounts].sort((a, b) => Math.abs(b.totalForecast) - Math.abs(a.totalForecast)).slice(0, 5);
+              const handicappedDeals = [...ld.accounts, ...dsc.accounts, ...sdsc.accounts].filter(a => a.handicapAmount !== 0);
+              const flaggedDeals = [...ld.accounts, ...fl.accounts, ...dsc.accounts, ...sdsc.accounts].filter(a => a.isFlagged);
+              const totalHandicap = ld.handicapTotal + (dsc.handicapTotal ?? 0) + (sdsc.handicapTotal ?? 0);
+
+              return (
+                <div className="text-sm text-muted-foreground leading-relaxed space-y-3" data-testid="narrative-summary">
+                  <p>
+                    <span className="font-medium text-foreground">Total Forecast: {fmtShort(grandTotal)}</span>
+                    {" "}({fmtShort(grandClosed)} closed + {fmtShort(grandToGo)} to-go)
+                    {grandTotal !== 0 && (
+                      <span> — closed represents {Math.round((grandClosed / grandTotal) * 100)}% of the call.</span>
+                    )}
+                  </p>
+
+                  {topLargeDeals.length > 0 && (
+                    <div>
+                      <p className="font-medium text-foreground mb-1">Top Large Deals ({ld.accounts.length} total, {fmtShort(ldTotal)} forecast):</p>
+                      <ul className="list-disc list-inside space-y-0.5 text-xs">
+                        {topLargeDeals.map(d => (
+                          <li key={d.accountKey}>
+                            {d.name}: {fmtShort(d.totalForecast)}
+                            {d.handicapAmount !== 0 && <span className="text-amber-600"> (adj: {fmtShort(d.handicapAmount)})</span>}
+                            {d.isFlagged && <span className="text-red-500"> [flagged{d.flagNote ? `: ${d.flagNote}` : ""}]</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div>
+                    <p className="font-medium text-foreground mb-1">Flow ({fl.accounts.length} accounts, {fmtShort(flowTot)} forecast):</p>
+                    <p className="text-xs">
+                      Open pipeline of {fmtShort(flowPipeline)} at {convRate}% conversion rate = {fmtShort(fl.convertedToGo ?? 0)} to-go.
+                      {fl.buckets && fl.buckets.length > 0 && (
+                        <span> Buckets: {fl.buckets.map(b => `${b.label}: ${b.dealCount} deals (${fmtShort(b.totalAmount)})`).join(", ")}.</span>
+                      )}
+                    </p>
+                  </div>
+
+                  {(dsc.accounts.length > 0 || sdsc.accounts.length > 0) && (
+                    <div>
+                      <p className="font-medium text-foreground mb-1">DSC Adjustments:</p>
+                      <p className="text-xs">
+                        {dsc.accounts.length > 0 && `Large DSC: ${dsc.accounts.length} accounts totaling ${fmtShort(dscTotal)}. `}
+                        {sdsc.accounts.length > 0 && `Small DSC: ${sdsc.accounts.length} accounts totaling ${fmtShort(sdscTotal)}. `}
+                      </p>
+                    </div>
+                  )}
+
+                  {handicappedDeals.length > 0 && (
+                    <div>
+                      <p className="font-medium text-foreground mb-1">Handicaps Applied ({fmtShort(totalHandicap)} net adjustment):</p>
+                      <ul className="list-disc list-inside space-y-0.5 text-xs">
+                        {handicappedDeals.slice(0, 8).map(d => (
+                          <li key={d.accountKey}>
+                            {d.name}: {fmtShort(d.handicapAmount)} adjustment
+                          </li>
+                        ))}
+                        {handicappedDeals.length > 8 && <li>...and {handicappedDeals.length - 8} more</li>}
+                      </ul>
+                    </div>
+                  )}
+
+                  {flaggedDeals.length > 0 && (
+                    <div>
+                      <p className="font-medium text-foreground mb-1">Flagged Deals ({flaggedDeals.length}):</p>
+                      <ul className="list-disc list-inside space-y-0.5 text-xs">
+                        {flaggedDeals.slice(0, 5).map(d => (
+                          <li key={d.accountKey}>
+                            {d.name}: {fmtShort(d.totalForecast)}{d.flagNote ? ` — ${d.flagNote}` : ""}
+                          </li>
+                        ))}
+                        {flaggedDeals.length > 5 && <li>...and {flaggedDeals.length - 5} more</li>}
+                      </ul>
+                    </div>
+                  )}
+
+                  {submitSuccess && (
+                    <p className="text-emerald-600 font-medium text-xs flex items-center gap-1.5">
+                      <CheckCircle2 className="size-3.5" />
+                      Last submitted: {fmtShort(grandTotal)} as My Call {getSubmitLabel().replace("Submit as My Call", "")}
+                    </p>
+                  )}
+                </div>
+              );
+            })() : (
+              <p className="text-xs text-muted-foreground">Select a quarter to see forecast assumptions.</p>
+            )}
           </CardContent>
         </Card>
       </div>

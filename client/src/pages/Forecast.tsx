@@ -30,8 +30,6 @@ import {
   ChevronDown, 
   Users, 
   Download,
-  Save,
-  RotateCcw,
   Loader2,
   ArrowUp,
   ArrowDown,
@@ -543,19 +541,8 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
     return sortItems(item.children, sortField, sortDir, manualForecasts);
   }, [item.children, hasChildren, sortField, sortDir, manualForecasts]);
 
-  const handleStartEdit = () => {
-    setIsEditingCall(true);
-    setEditCallValue(String(Math.round(manualValue)));
-  };
-
-  const handleFinishEdit = () => {
-    const val = parseFloat(editCallValue.replace(/[^0-9.-]+/g, ""));
-    if (!isNaN(val)) {
-      onManualForecastChange(item.territoryId, val);
-      onBlurSave(item.territoryId);
-    }
-    setIsEditingCall(false);
-  };
+  const handleStartEdit = () => {};
+  const handleFinishEdit = () => {};
 
   return (
     <>
@@ -616,34 +603,14 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
           {formatCurrency(item.quota)}
         </TableCell>
 
-        <TableCell className="text-right p-2" onClick={(e) => e.stopPropagation()}>
+        <TableCell className="text-right p-2">
           <div className="flex flex-col items-end">
-            {viewMode === "account" ? (
-              <div
-                className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 tabular-nums text-muted-foreground"
-                data-testid={`input-forecast-${item.territoryId}`}
-              >
-                {formatCallValue(item.mathForecast)}
-              </div>
-            ) : isEditingCall ? (
-              <Input 
-                className="h-8 w-32 ml-auto text-right font-medium"
-                data-testid={`input-forecast-${item.territoryId}`}
-                value={editCallValue}
-                onChange={(e) => setEditCallValue(e.target.value)}
-                onBlur={handleFinishEdit}
-                onKeyDown={(e) => { if (e.key === "Enter") handleFinishEdit(); }}
-                autoFocus
-              />
-            ) : (
-              <div
-                className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 rounded-md border border-transparent hover:border-border cursor-text tabular-nums"
-                data-testid={`input-forecast-${item.territoryId}`}
-                onClick={handleStartEdit}
-              >
-                {formatCallValue(manualValue)}
-              </div>
-            )}
+            <div
+              className="h-8 w-32 ml-auto text-right font-medium flex items-center justify-end px-3 tabular-nums"
+              data-testid={`text-mycall-${item.territoryId}`}
+            >
+              {formatCallValue(displayCallValue)}
+            </div>
             {hasChildren && viewMode !== "account" && (
               <div className="text-[10px] text-muted-foreground tabular-nums pr-3 mt-0.5" data-testid={`text-child-calls-${item.territoryId}`}>
                 {formatCallValue(directChildrenCallTotal)}
@@ -1263,21 +1230,9 @@ export default function Forecast() {
             <ChevronsDownUp className="mr-2 h-4 w-4" />
             Collapse All
           </Button>
-          <Button variant="outline" onClick={handleReset} data-testid="button-reset">
-            <RotateCcw className="mr-2 h-4 w-4" />
-            Reset
-          </Button>
           <Button variant="outline" data-testid="button-export">
             <Download className="mr-2 h-4 w-4" />
             Export
-          </Button>
-          <Button onClick={handleSubmitAll} disabled={saveForecast.isPending} data-testid="button-submit-forecast">
-            {saveForecast.isPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="mr-2 h-4 w-4" />
-            )}
-            Submit Forecast
           </Button>
         </div>
       </div>
@@ -1566,7 +1521,7 @@ export default function Forecast() {
               <TableRow className="bg-muted/50 hover:bg-muted/50 text-xs uppercase tracking-wider">
                 <SortableHeader field="name" label="Territory" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="w-[220px] text-left" />
                 <SortableHeader field="quota" label="Quota" currentSort={sortField} currentDir={sortDir} onSort={handleSort} />
-                <TableHead className="text-right text-primary w-[140px]">My Call</TableHead>
+                <TableHead className="text-right text-primary w-[140px]" title="Submitted from Forecast Builder">My Call</TableHead>
                 <SortableHeader field="mathForecast" label="Math Forecast" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="font-bold text-primary" />
                 <SortableHeader field="closedWonBooked" label="Closed Won" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-700" />
                 <SortableHeader field="cwp" label="CWP" currentSort={sortField} currentDir={sortDir} onSort={handleSort} className="text-emerald-600" />
