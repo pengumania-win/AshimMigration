@@ -3564,6 +3564,20 @@ Guidelines:
 
           if (!filterFn(totalForecast)) continue;
 
+          const oppDetails = acctData.opps.map(o => ({
+            opportunityId: o.opportunityId,
+            name: o.name,
+            stage: o.stage,
+            forecastCategory: o.forecastCategory,
+            iArr: getOppIarr(o),
+            closeDate: o.closeDate,
+            ownerName: o.ownerName,
+            riskScore: o.riskScore,
+            nextStep: o.nextStep,
+            type: o.type,
+            dealType: o.dealType,
+            probability: o.probability,
+          }));
           accounts.push({
             accountKey,
             name: acctData.name,
@@ -3578,6 +3592,7 @@ Guidelines:
             pipeline,
             totalForecast,
             oppCount: acctData.opps.length,
+            opportunities: oppDetails,
           });
         }
         return accounts;
@@ -3909,6 +3924,87 @@ Guidelines:
     } catch (err) {
       console.error("Submit estimate error:", err);
       res.status(500).json({ message: "Failed to submit estimate" });
+    }
+  });
+
+  // ── Deal Workspace: Comments ──
+  app.get("/api/deal-workspace/comments/:accountKey", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const comments = await storage.getDealComments(tenantId, req.params.accountKey);
+      res.json(comments);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load comments" });
+    }
+  });
+
+  app.post("/api/deal-workspace/comments/:accountKey", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const user = await storage.getUser(userId);
+      const authorName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
+      const { content } = req.body;
+      if (!content || typeof content !== "string") return res.status(400).json({ message: "Content is required" });
+      const comment = await storage.createDealComment({
+        tenantId,
+        accountKey: req.params.accountKey,
+        content,
+        authorId: userId,
+        authorName,
+      });
+      res.json(comment);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to create comment" });
+    }
+  });
+
+  // ── Deal Workspace: Actions ──
+  app.get("/api/deal-workspace/actions/:accountKey", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const actions = await storage.getDealActions(tenantId, req.params.accountKey);
+      res.json(actions);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to load actions" });
+    }
+  });
+
+  app.post("/api/deal-workspace/actions/:accountKey", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const user = await storage.getUser(userId);
+      const createdByName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
+      const { title, assignedTo, dueDate } = req.body;
+      if (!title || !assignedTo) return res.status(400).json({ message: "Title and assignedTo are required" });
+      const action = await storage.createDealAction({
+        tenantId,
+        accountKey: req.params.accountKey,
+        title,
+        assignedTo,
+        dueDate: dueDate || null,
+        createdById: userId,
+        createdByName,
+      });
+      res.json(action);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to create action" });
+    }
+  });
+
+  app.patch("/api/deal-workspace/actions/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const id = parseInt(req.params.id);
+      const { status } = req.body;
+      const data: any = { status };
+      if (status === "completed") data.completedAt = new Date();
+      const updated = await storage.updateDealAction(id, tenantId, data);
+      if (!updated) return res.status(404).json({ message: "Action not found" });
+      res.json(updated);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to update action" });
     }
   });
 
