@@ -55,6 +55,7 @@ interface AssignmentEntry {
   assignedPersonEmail: string | null;
   notes: string | null;
   quarter: string | null;
+  status: string;
 }
 
 interface DealActionEntry {
@@ -78,6 +79,10 @@ interface DealCommentEntry {
   authorName: string;
   createdAt: string;
 }
+
+type DealActivityItem =
+  | { type: "action"; data: DealActionEntry }
+  | { type: "comment"; data: DealCommentEntry };
 
 interface NlpResult {
   summary: string;
@@ -119,12 +124,21 @@ export default function MyActions() {
 
   const isLoading = accountLoading || dealLoading;
 
-  const toggleActionMutation = useMutation({
+  const toggleDealActionMutation = useMutation({
     mutationFn: async ({ id, status }: { id: number; status: string }) => {
       await apiRequest("PATCH", `/api/deal-workspace/actions/${id}`, { status });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/deal-workspace/all"] });
+    },
+  });
+
+  const toggleAccountActionMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: number; status: string }) => {
+      await apiRequest("PATCH", `/api/account-assignments/${id}/status`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/account-assignments/my-actions"] });
     },
   });
 
@@ -174,40 +188,38 @@ export default function MyActions() {
     return result;
   }, [accountActions, filterFunction, filterPerson, searchQuery, sourceFilter]);
 
-  const filteredDealActions = useMemo(() => {
+  const filteredDealActivity = useMemo<DealActivityItem[]>(() => {
     if (sourceFilter === "account") return [];
-    let result = dealActions;
-    if (filterPerson !== "all") {
-      result = result.filter(a => a.assignedTo?.toLowerCase() === filterPerson.toLowerCase() || a.createdByName?.toLowerCase() === filterPerson.toLowerCase());
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(a =>
-        a.accountKey?.toLowerCase().includes(q) ||
-        a.assignedTo?.toLowerCase().includes(q) ||
-        a.title?.toLowerCase().includes(q) ||
-        a.createdByName?.toLowerCase().includes(q)
-      );
-    }
-    return result;
-  }, [dealActions, filterPerson, searchQuery, sourceFilter]);
+    let actions: DealActivityItem[] = dealActions
+      .filter(a => {
+        if (filterPerson !== "all" && a.assignedTo?.toLowerCase() !== filterPerson.toLowerCase() && a.createdByName?.toLowerCase() !== filterPerson.toLowerCase()) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          return a.accountKey?.toLowerCase().includes(q) || a.assignedTo?.toLowerCase().includes(q) || a.title?.toLowerCase().includes(q) || a.createdByName?.toLowerCase().includes(q);
+        }
+        return true;
+      })
+      .map(a => ({ type: "action" as const, data: a }));
 
-  const filteredDealComments = useMemo(() => {
-    if (sourceFilter === "account") return [];
-    let result = dealComments;
-    if (filterPerson !== "all") {
-      result = result.filter(c => c.authorName?.toLowerCase() === filterPerson.toLowerCase());
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(c =>
-        c.accountKey?.toLowerCase().includes(q) ||
-        c.authorName?.toLowerCase().includes(q) ||
-        c.content?.toLowerCase().includes(q)
-      );
-    }
-    return result;
-  }, [dealComments, filterPerson, searchQuery, sourceFilter]);
+    let comments: DealActivityItem[] = dealComments
+      .filter(c => {
+        if (filterPerson !== "all" && c.authorName?.toLowerCase() !== filterPerson.toLowerCase()) return false;
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          return c.accountKey?.toLowerCase().includes(q) || c.authorName?.toLowerCase().includes(q) || c.content?.toLowerCase().includes(q);
+        }
+        return true;
+      })
+      .map(c => ({ type: "comment" as const, data: c }));
+
+    const combined = [...actions, ...comments];
+    combined.sort((a, b) => {
+      const dateA = new Date(a.data.createdAt).getTime();
+      const dateB = new Date(b.data.createdAt).getTime();
+      return dateB - dateA;
+    });
+    return combined;
+  }, [dealActions, dealComments, filterPerson, searchQuery, sourceFilter]);
 
   const functionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -218,8 +230,7 @@ export default function MyActions() {
   }, [accountActions]);
 
   const totalAccountActions = accountActions.length;
-  const totalDealActions = dealActions.length;
-  const totalDealComments = dealComments.length;
+  const totalDealActivity = dealActions.length + dealComments.length;
 
   const runNlpSummary = async () => {
     setNlpLoading(true);
@@ -259,9 +270,9 @@ export default function MyActions() {
         <div className="flex items-center gap-3 flex-wrap">
           <div className="bg-muted rounded-lg p-0.5 flex" data-testid="toggle-source-filter">
             {([
-              { key: "all" as SourceFilter, label: "All", count: totalAccountActions + totalDealActions + totalDealComments },
+              { key: "all" as SourceFilter, label: "All", count: totalAccountActions + totalDealActivity },
               { key: "account" as SourceFilter, label: "Account", icon: Building2, count: totalAccountActions },
-              { key: "deal" as SourceFilter, label: "Deal", icon: Hammer, count: totalDealActions + totalDealComments },
+              { key: "deal" as SourceFilter, label: "Deal", icon: Hammer, count: totalDealActivity },
             ]).map(s => (
               <button
                 key={s.key}
@@ -458,6 +469,7 @@ export default function MyActions() {
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-[50px]">Status</TableHead>
                       <TableHead className="w-[200px]">Account</TableHead>
                       <TableHead className="w-[100px]">Function</TableHead>
                       <TableHead className="w-[140px]">Action</TableHead>
@@ -470,8 +482,20 @@ export default function MyActions() {
                     {filteredAccountActions.map((entry) => {
                       const fnConfig = getFnConfig(entry.functionType);
                       const Icon = fnConfig.icon;
+                      const isCompleted = entry.status === "completed";
                       return (
-                        <TableRow key={entry.id} data-testid={`row-account-action-${entry.id}`}>
+                        <TableRow key={entry.id} className={isCompleted ? "opacity-60" : ""} data-testid={`row-account-action-${entry.id}`}>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className={`h-6 w-6 p-0 ${isCompleted ? "text-green-600" : "text-muted-foreground hover:text-green-600"}`}
+                              onClick={() => toggleAccountActionMutation.mutate({ id: entry.id, status: isCompleted ? "open" : "completed" })}
+                              data-testid={`btn-toggle-account-action-${entry.id}`}
+                            >
+                              {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
+                            </Button>
+                          </TableCell>
                           <TableCell className="font-medium">{entry.accountName}</TableCell>
                           <TableCell>
                             <div className="flex items-center gap-1.5">
@@ -482,7 +506,7 @@ export default function MyActions() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant="secondary">{entry.action}</Badge>
+                            <Badge variant="secondary" className={isCompleted ? "line-through" : ""}>{entry.action}</Badge>
                           </TableCell>
                           <TableCell>
                             <div>
@@ -518,15 +542,15 @@ export default function MyActions() {
       )}
 
       {sourceFilter !== "account" && (
-        <Card data-testid="card-deal-actions">
+        <Card data-testid="card-deal-activity">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-2">
               <Hammer className="size-4 text-muted-foreground" />
-              <CardTitle className="text-base">Deal Actions</CardTitle>
-              <Badge variant="secondary" className="tabular-nums">{filteredDealActions.length}</Badge>
+              <CardTitle className="text-base">Deal Activity</CardTitle>
+              <Badge variant="secondary" className="tabular-nums">{filteredDealActivity.length}</Badge>
             </div>
             <CardDescription>
-              Action items created from Forecast Builder workspace
+              Actions and notes from Forecast Builder workspace
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -534,11 +558,11 @@ export default function MyActions() {
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
-            ) : filteredDealActions.length === 0 ? (
+            ) : filteredDealActivity.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 <Hammer className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                <p className="text-sm font-medium">No deal actions found</p>
-                <p className="text-xs">Create actions from the Forecast Builder workspace to see them here.</p>
+                <p className="text-sm font-medium">No deal activity found</p>
+                <p className="text-xs">Create actions or add comments from the Forecast Builder workspace to see them here.</p>
               </div>
             ) : (
               <div className="rounded-md border">
@@ -546,99 +570,75 @@ export default function MyActions() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-[50px]">Status</TableHead>
+                      <TableHead className="w-[70px]">Type</TableHead>
                       <TableHead className="w-[180px]">Account</TableHead>
-                      <TableHead>Action</TableHead>
-                      <TableHead className="w-[140px]">Assigned To</TableHead>
-                      <TableHead className="w-[100px]">Due Date</TableHead>
-                      <TableHead className="w-[130px]">Created By</TableHead>
-                      <TableHead className="w-[100px]">Created</TableHead>
+                      <TableHead>Detail</TableHead>
+                      <TableHead className="w-[140px]">Person</TableHead>
+                      <TableHead className="w-[100px]">Date</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredDealActions.map((action) => (
-                      <TableRow key={action.id} className={action.status === "completed" ? "opacity-60" : ""} data-testid={`row-deal-action-${action.id}`}>
-                        <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className={`h-6 w-6 p-0 ${action.status === "completed" ? "text-green-600" : "text-muted-foreground hover:text-green-600"}`}
-                            onClick={() => toggleActionMutation.mutate({ id: action.id, status: action.status === "completed" ? "open" : "completed" })}
-                            data-testid={`btn-toggle-deal-action-${action.id}`}
-                          >
-                            {action.status === "completed" ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
-                          </Button>
-                        </TableCell>
-                        <TableCell className="font-medium text-sm">{action.accountKey}</TableCell>
-                        <TableCell>
-                          <p className={`text-sm ${action.status === "completed" ? "line-through text-muted-foreground" : ""}`}>{action.title}</p>
-                        </TableCell>
-                        <TableCell>
-                          <span className="inline-flex items-center gap-1 text-sm"><User className="size-3 text-muted-foreground" />{action.assignedTo}</span>
-                        </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
-                          {action.dueDate ? (
-                            <span className="inline-flex items-center gap-1"><Clock className="size-3" />{fmtDate(action.dueDate)}</span>
-                          ) : "—"}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">{action.createdByName}</TableCell>
-                        <TableCell className="text-xs text-muted-foreground">{fmtDate(action.createdAt)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {sourceFilter !== "account" && (
-        <Card data-testid="card-deal-comments">
-          <CardHeader className="pb-3">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="size-4 text-muted-foreground" />
-              <CardTitle className="text-base">Deal Notes</CardTitle>
-              <Badge variant="secondary" className="tabular-nums">{filteredDealComments.length}</Badge>
-            </div>
-            <CardDescription>
-              Comments and notes from Forecast Builder workspace
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {isLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
-            ) : filteredDealComments.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground">
-                <MessageSquare className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                <p className="text-sm font-medium">No deal notes found</p>
-                <p className="text-xs">Add comments from the Forecast Builder workspace to see them here.</p>
-              </div>
-            ) : (
-              <div className="rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[180px]">Account</TableHead>
-                      <TableHead>Comment</TableHead>
-                      <TableHead className="w-[140px]">Author</TableHead>
-                      <TableHead className="w-[120px]">Date</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredDealComments.map((comment) => (
-                      <TableRow key={comment.id} data-testid={`row-deal-comment-${comment.id}`}>
-                        <TableCell className="font-medium text-sm">{comment.accountKey}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground max-w-[400px]">
-                          <p className="line-clamp-2">{comment.content}</p>
-                        </TableCell>
-                        <TableCell>
-                          <span className="inline-flex items-center gap-1 text-sm"><User className="size-3 text-primary" />{comment.authorName}</span>
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">{fmtDate(comment.createdAt)}</TableCell>
-                      </TableRow>
-                    ))}
+                    {filteredDealActivity.map((item) => {
+                      if (item.type === "action") {
+                        const action = item.data;
+                        const isCompleted = action.status === "completed";
+                        return (
+                          <TableRow key={`action-${action.id}`} className={isCompleted ? "opacity-60" : ""} data-testid={`row-deal-action-${action.id}`}>
+                            <TableCell>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className={`h-6 w-6 p-0 ${isCompleted ? "text-green-600" : "text-muted-foreground hover:text-green-600"}`}
+                                onClick={() => toggleDealActionMutation.mutate({ id: action.id, status: isCompleted ? "open" : "completed" })}
+                                data-testid={`btn-toggle-deal-action-${action.id}`}
+                              >
+                                {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
+                              </Button>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="text-[10px] gap-1 font-medium">
+                                <Hammer className="size-2.5" />
+                                Action
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="font-medium text-sm">{action.accountKey}</TableCell>
+                            <TableCell>
+                              <p className={`text-sm ${isCompleted ? "line-through text-muted-foreground" : ""}`}>{action.title}</p>
+                              {action.dueDate && (
+                                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground mt-0.5"><Clock className="size-2.5" />Due: {fmtDate(action.dueDate)}</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <span className="inline-flex items-center gap-1 text-sm"><User className="size-3 text-muted-foreground" />{action.assignedTo}</span>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">{fmtDate(action.createdAt)}</TableCell>
+                          </TableRow>
+                        );
+                      } else {
+                        const comment = item.data;
+                        return (
+                          <TableRow key={`comment-${comment.id}`} data-testid={`row-deal-comment-${comment.id}`}>
+                            <TableCell>
+                              <MessageSquare className="size-4 text-blue-500 ml-1" />
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="text-[10px] gap-1 font-medium text-blue-600 border-blue-200">
+                                <MessageSquare className="size-2.5" />
+                                Note
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="font-medium text-sm">{comment.accountKey}</TableCell>
+                            <TableCell>
+                              <p className="text-sm text-muted-foreground line-clamp-2">{comment.content}</p>
+                            </TableCell>
+                            <TableCell>
+                              <span className="inline-flex items-center gap-1 text-sm"><User className="size-3 text-primary" />{comment.authorName}</span>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">{fmtDate(comment.createdAt)}</TableCell>
+                          </TableRow>
+                        );
+                      }
+                    })}
                   </TableBody>
                 </Table>
               </div>

@@ -42,7 +42,7 @@ import {
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
-const db = drizzle(pool, { schema });
+export const db = drizzle(pool, { schema });
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;

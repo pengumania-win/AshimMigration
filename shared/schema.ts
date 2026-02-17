@@ -359,6 +359,7 @@ export const accountFunctionalAssignments = pgTable("account_functional_assignme
   assignedPersonEmail: text("assigned_person_email"),
   notes: text("notes"),
   quarter: text("quarter"),
+  status: text("status").notNull().default("open"),
   updatedAt: timestamp("updated_at").defaultNow(),
   updatedBy: integer("updated_by"),
 });

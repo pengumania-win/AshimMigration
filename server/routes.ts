@@ -1,12 +1,14 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
-import { storage } from "./storage";
+import { storage, db } from "./storage";
 import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { z } from "zod";
 import OpenAI from "openai";
+import { eq, and } from "drizzle-orm";
+import { accountFunctionalAssignments } from "@shared/schema";
 import { Resend } from "resend";
 
 const scryptAsync = promisify(scrypt);
@@ -4137,6 +4139,26 @@ Guidelines:
     } catch (err) {
       console.error("My actions error:", err);
       res.status(500).json({ message: "Failed to load your actions" });
+    }
+  });
+
+  app.patch("/api/account-assignments/:id/status", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const id = parseInt(req.params.id);
+      const { status } = req.body;
+      if (!status || !["open", "completed"].includes(status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+      const [updated] = await db.update(accountFunctionalAssignments)
+        .set({ status, updatedAt: new Date() })
+        .where(and(eq(accountFunctionalAssignments.id, id), eq(accountFunctionalAssignments.tenantId, tenantId)))
+        .returning();
+      if (!updated) return res.status(404).json({ message: "Not found" });
+      res.json(updated);
+    } catch (err) {
+      console.error("Update account action status error:", err);
+      res.status(500).json({ message: "Failed to update status" });
     }
   });
 
