@@ -85,9 +85,6 @@ export function EmployeeSearch({
               <span className="flex items-center gap-1.5">
                 <User className={cn("shrink-0", isSmall ? "size-3" : "size-3.5")} />
                 <span className="truncate">{value}</span>
-                {email && (
-                  <span className="text-muted-foreground truncate hidden sm:inline">({email})</span>
-                )}
               </span>
             ) : (
               placeholder
@@ -110,7 +107,7 @@ export function EmployeeSearch({
         <Command shouldFilter={false}>
           <CommandInput
             ref={inputRef}
-            placeholder="Type a name or email..."
+            placeholder="Type a name..."
             value={search}
             onValueChange={setSearch}
             className="h-9"
@@ -131,11 +128,9 @@ export function EmployeeSearch({
                     <User className="size-3.5 shrink-0 text-muted-foreground" />
                     <span className="font-medium text-sm truncate">{emp.fullName || "Unknown"}</span>
                   </div>
-                  <div className="flex items-center gap-2 ml-5.5 text-xs text-muted-foreground">
-                    {emp.emailPrimaryWork && <span className="truncate">{emp.emailPrimaryWork}</span>}
-                    {emp.workerId && <span className="shrink-0">#{emp.workerId}</span>}
-                    {emp.businessTitle && <span className="truncate hidden sm:inline">· {emp.businessTitle}</span>}
-                  </div>
+                  {emp.businessTitle && (
+                    <p className="ml-5.5 text-xs text-muted-foreground truncate">{emp.businessTitle}</p>
+                  )}
                 </div>
               </CommandItem>
             ))}
