@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, Fragment } from "react";
+import { useState, useMemo, useCallback, useEffect, Fragment } from "react";
 import { useLocation } from "wouter";
 import {
   Card,
@@ -448,7 +448,8 @@ export default function RubyAccounts() {
   const [savingRow, setSavingRow] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz" | "large_deals">("ruby");
   const [groupBy, setGroupBy] = useState<"parent" | "account">("parent");
-  const [selectedQuarter, setSelectedQuarter] = useState<string>(() => getCurrentQuarterValue());
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("all");
+  const [quarterSetFromTenant, setQuarterSetFromTenant] = useState(false);
   const [sortField, setSortField] = useState<RubySortField>("totalArr");
   const [sortDir, setSortDir] = useState<RubySortDir>("desc");
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadRubyVisibleFilters);
@@ -458,6 +459,14 @@ export default function RubyAccounts() {
   const { data: tenant } = useQuery<any>({ queryKey: ["/api/tenant"] });
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
+  const currentRubyQ = quarters.find(q => q.isCurrent);
+
+  useEffect(() => {
+    if (tenant && currentRubyQ && !quarterSetFromTenant) {
+      setSelectedQuarter(currentRubyQ.value);
+      setQuarterSetFromTenant(true);
+    }
+  }, [tenant, currentRubyQ, quarterSetFromTenant]);
 
   const activeQuarter = selectedQuarter || "all";
   const selectedQ = activeQuarter !== "all" ? quarters.find(q => q.value === activeQuarter) : null;

@@ -232,7 +232,16 @@ export default function ForecastBuilder() {
   const { data: tenant } = useQuery<any>({ queryKey: ["/api/tenant"] });
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
-  const [selectedQuarter, setSelectedQuarter] = useState<string>(() => getCurrentQuarterValue());
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [quarterSetFromTenant, setQuarterSetFromTenant] = useState(false);
+  const currentQ = quarters.find(q => q.isCurrent);
+
+  useEffect(() => {
+    if (tenant && currentQ && !quarterSetFromTenant) {
+      setSelectedQuarter(currentQ.value);
+      setQuarterSetFromTenant(true);
+    }
+  }, [tenant, currentQ, quarterSetFromTenant]);
 
   const [localDealThreshold, setLocalDealThreshold] = useState(100000);
   const [localDscThreshold, setLocalDscThreshold] = useState(100000);

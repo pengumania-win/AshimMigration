@@ -1021,8 +1021,16 @@ export default function Forecast() {
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
   const defaultQuarter = useMemo(() => quarters.find(q => q.isCurrent)?.value || quarters[0]?.value || "", [quarters]);
 
-  const [selectedQuarter, setSelectedQuarter] = useState<string>(() => getCurrentQuarterValue());
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [quarterSetFromTenant, setQuarterSetFromTenant] = useState(false);
   const [collapseKey, setCollapseKey] = useState(0);
+
+  useEffect(() => {
+    if (tenant && defaultQuarter && !quarterSetFromTenant) {
+      setSelectedQuarter(defaultQuarter);
+      setQuarterSetFromTenant(true);
+    }
+  }, [tenant, defaultQuarter, quarterSetFromTenant]);
 
   const activeQuarter = selectedQuarter || defaultQuarter;
   const isAllPeriods = activeQuarter === "ALL";

@@ -389,11 +389,20 @@ export default function ForecastBridge() {
 
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadBridgeVisibleFilters);
   const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
-  const [selectedQuarter, setSelectedQuarter] = useState<string>(() => getCurrentQuarterValue());
+  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [quarterSetFromTenant, setQuarterSetFromTenant] = useState(false);
 
   const { data: tenant } = useQuery<any>({ queryKey: ["/api/tenant"] });
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
+  const currentBridgeQ = quarters.find(q => q.isCurrent);
+
+  useEffect(() => {
+    if (tenant && currentBridgeQ && !quarterSetFromTenant) {
+      setSelectedQuarter(currentBridgeQ.value);
+      setQuarterSetFromTenant(true);
+    }
+  }, [tenant, currentBridgeQ, quarterSetFromTenant]);
 
   const { data: snapshots, isLoading: snapshotsLoading } = useQuery({
     queryKey: ["/api/forecast/snapshots"],
