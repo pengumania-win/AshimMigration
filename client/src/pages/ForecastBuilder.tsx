@@ -801,7 +801,7 @@ export default function ForecastBuilder() {
           <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
           <p className="text-muted-foreground text-sm mt-0.5">Build your intelligent forecast with methodology and adjustments</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <div className="bg-muted rounded-lg p-0.5 flex" data-testid="toggle-view-mode">
             <button
               className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "deal_type" ? "bg-background shadow-sm" : ""}`}
@@ -830,6 +830,21 @@ export default function ForecastBuilder() {
               ))}
             </SelectContent>
           </Select>
+          {builderData?.filters && (
+            <>
+              <div className="w-px h-6 bg-border/60" />
+              <Filter className="size-3.5 text-muted-foreground" />
+              {renderFilterSelect("Geo", builderData.filters.geos, geoFilter, setGeoFilter)}
+              {renderFilterSelect("Area", builderData.filters.areas, areaFilter, setAreaFilter)}
+              {renderFilterSelect("Region", builderData.filters.regions, regionFilter, setRegionFilter)}
+              {hasActiveFilters && (
+                <Button variant="ghost" size="sm" className="h-8 text-xs gap-1" onClick={() => { setGeoFilter([]); setAreaFilter([]); setRegionFilter([]); }} data-testid="btn-clear-filters">
+                  <X className="size-3" /> Clear
+                </Button>
+              )}
+            </>
+          )}
+          <div className="w-px h-6 bg-border/60" />
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setSettingsOpen(true)} data-testid="btn-builder-settings">
             <Settings2 className="size-3.5" /> Thresholds
           </Button>
@@ -838,20 +853,6 @@ export default function ForecastBuilder() {
           </Button>
         </div>
       </div>
-
-      {builderData?.filters && (
-        <div className="flex items-center gap-2 flex-wrap" data-testid="builder-filters">
-          <Filter className="size-3.5 text-muted-foreground" />
-          {renderFilterSelect("Geo", builderData.filters.geos, geoFilter, setGeoFilter)}
-          {renderFilterSelect("Area", builderData.filters.areas, areaFilter, setAreaFilter)}
-          {renderFilterSelect("Region", builderData.filters.regions, regionFilter, setRegionFilter)}
-          {hasActiveFilters && (
-            <Button variant="ghost" size="sm" className="h-8 text-xs gap-1" onClick={() => { setGeoFilter([]); setAreaFilter([]); setRegionFilter([]); }} data-testid="btn-clear-filters">
-              <X className="size-3" /> Clear
-            </Button>
-          )}
-        </div>
-      )}
 
       {isLoading ? (
         <div className="flex items-center justify-center py-20">
@@ -1884,20 +1885,23 @@ export default function ForecastBuilder() {
               </Button>
             </div>
             <div className="flex border-b shrink-0">
-              {(["details", "notes"] as const).map(tab => (
+              {(["details", "notes"] as const).map(tab => {
+                const tabLabel = tab === "notes" ? "Notes / Actions" : "Details";
+                return (
                 <button
                   key={tab}
-                  className={`flex-1 py-2 text-xs font-medium capitalize border-b-2 transition-colors ${workspaceTab === tab ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                  className={`flex-1 py-2 text-xs font-medium border-b-2 transition-colors ${workspaceTab === tab ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                   onClick={() => setWorkspaceTab(tab)}
                   data-testid={`ws-tab-${tab}`}
                 >
                   <span className="inline-flex items-center gap-1">
                     {tab === "details" && <FileText className="size-3" />}
                     {tab === "notes" && <><MessageSquare className="size-3" />{(wsComments.length + wsActions.filter(a => a.status === "open").length) > 0 && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{wsComments.length + wsActions.filter(a => a.status === "open").length}</Badge>}</>}
-                    {tab}
+                    {tabLabel}
                   </span>
                 </button>
-              ))}
+                );
+              })}
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {workspaceTab === "details" && (
