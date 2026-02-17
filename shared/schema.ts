@@ -654,3 +654,35 @@ export const snapshotSchedules = pgTable("snapshot_schedules", {
 export const insertSnapshotScheduleSchema = createInsertSchema(snapshotSchedules).omit({ id: true });
 export type SnapshotSchedule = typeof snapshotSchedules.$inferSelect;
 export type InsertSnapshotSchedule = z.infer<typeof insertSnapshotScheduleSchema>;
+
+export const dealComments = pgTable("deal_comments", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  accountKey: text("account_key").notNull(),
+  content: text("content").notNull(),
+  authorId: integer("author_id").notNull(),
+  authorName: text("author_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertDealCommentSchema = createInsertSchema(dealComments).omit({ id: true });
+export type DealComment = typeof dealComments.$inferSelect;
+export type InsertDealComment = z.infer<typeof insertDealCommentSchema>;
+
+export const dealActions = pgTable("deal_actions", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  accountKey: text("account_key").notNull(),
+  title: text("title").notNull(),
+  assignedTo: text("assigned_to").notNull(),
+  status: text("status").notNull().default("open"),
+  dueDate: text("due_date"),
+  createdById: integer("created_by_id").notNull(),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+});
+
+export const insertDealActionSchema = createInsertSchema(dealActions).omit({ id: true });
+export type DealAction = typeof dealActions.$inferSelect;
+export type InsertDealAction = z.infer<typeof insertDealActionSchema>;

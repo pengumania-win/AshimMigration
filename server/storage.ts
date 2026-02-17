@@ -30,13 +30,15 @@ import {
   type OpportunitySnapshot, type InsertOpportunitySnapshot,
   type AccountArrData, type InsertAccountArrData,
   type SnapshotSchedule, type InsertSnapshotSchedule,
+  type DealComment, type InsertDealComment,
+  type DealAction, type InsertDealAction,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
   forecastBuilderAdjustments, forecastBuilderSettings, accountFunctionalAssignments,
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
   historicalCloseData, historicalQuarterCurve, opportunitySnapshots, accountArrData,
-  snapshotSchedules,
+  snapshotSchedules, dealComments, dealActions,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -147,6 +149,11 @@ export interface IStorage {
   upsertSnapshotSchedule(data: InsertSnapshotSchedule): Promise<SnapshotSchedule>;
   deleteSnapshotSchedule(id: number, tenantId: number): Promise<void>;
   updateSnapshotScheduleLastRun(id: number): Promise<void>;
+  getDealComments(tenantId: number, accountKey: string): Promise<DealComment[]>;
+  createDealComment(comment: InsertDealComment): Promise<DealComment>;
+  getDealActions(tenantId: number, accountKey: string): Promise<DealAction[]>;
+  createDealAction(action: InsertDealAction): Promise<DealAction>;
+  updateDealAction(id: number, tenantId: number, data: Partial<DealAction>): Promise<DealAction | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1045,6 +1052,36 @@ export class DatabaseStorage implements IStorage {
 
   async updateSnapshotScheduleLastRun(id: number): Promise<void> {
     await db.update(snapshotSchedules).set({ lastRun: new Date() }).where(eq(snapshotSchedules.id, id));
+  }
+
+  async getDealComments(tenantId: number, accountKey: string): Promise<DealComment[]> {
+    return db.select().from(dealComments)
+      .where(and(eq(dealComments.tenantId, tenantId), eq(dealComments.accountKey, accountKey)))
+      .orderBy(sql`created_at DESC`);
+  }
+
+  async createDealComment(comment: InsertDealComment): Promise<DealComment> {
+    const [created] = await db.insert(dealComments).values(comment).returning();
+    return created;
+  }
+
+  async getDealActions(tenantId: number, accountKey: string): Promise<DealAction[]> {
+    return db.select().from(dealActions)
+      .where(and(eq(dealActions.tenantId, tenantId), eq(dealActions.accountKey, accountKey)))
+      .orderBy(sql`created_at DESC`);
+  }
+
+  async createDealAction(action: InsertDealAction): Promise<DealAction> {
+    const [created] = await db.insert(dealActions).values(action).returning();
+    return created;
+  }
+
+  async updateDealAction(id: number, tenantId: number, data: Partial<DealAction>): Promise<DealAction | undefined> {
+    const [updated] = await db.update(dealActions)
+      .set(data)
+      .where(and(eq(dealActions.id, id), eq(dealActions.tenantId, tenantId)))
+      .returning();
+    return updated;
   }
 }
 
