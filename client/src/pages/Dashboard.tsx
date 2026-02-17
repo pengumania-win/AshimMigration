@@ -192,7 +192,10 @@ export default function Dashboard() {
         throw new Error(errData.message || "Failed to generate summary");
       }
       const arrayBuffer = await response.arrayBuffer();
-      const contentType = response.headers.get("content-type") || "audio/wav";
+      if (arrayBuffer.byteLength === 0) {
+        throw new Error("Empty audio response");
+      }
+      const contentType = response.headers.get("content-type") || "audio/mpeg";
       const blob = new Blob([arrayBuffer], { type: contentType });
       const url = URL.createObjectURL(blob);
       const audio = new Audio(url);
