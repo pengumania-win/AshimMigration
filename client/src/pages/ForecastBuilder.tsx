@@ -1675,40 +1675,32 @@ export default function ForecastBuilder() {
                           <tr className="border-b border-border/40">
                             <th className="text-left py-1 px-2 font-medium text-muted-foreground">{groupLabel}</th>
                             <th className="text-right py-1 px-2 font-medium text-muted-foreground">Closed</th>
-                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">To Go</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">LDs</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">Flow</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">LDSC</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">SDSC</th>
                             <th className="text-right py-1 px-2 font-medium text-muted-foreground">Forecast</th>
                             <th className="text-right py-1 px-2 font-medium text-muted-foreground">Deals</th>
+                            <th className="text-right py-1 px-2 font-medium text-muted-foreground">TG</th>
                             <th className="text-right py-1 px-2 font-medium text-muted-foreground">Flags</th>
                           </tr>
                         </thead>
                         <tbody>
                           {territories.map(r => (
-                            <React.Fragment key={r.name}>
-                              <tr className="border-b border-border/20 hover:bg-muted/40">
-                                <td className="py-1 px-2 font-medium text-foreground truncate max-w-[140px]">{r.name}</td>
-                                <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.closed)}</td>
-                                <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.toGo)}</td>
-                                <td className="py-1 px-2 text-right tabular-nums font-medium text-foreground">{fmtShort(r.forecast)}</td>
-                                <td className="py-1 px-2 text-right tabular-nums">{r.deals}</td>
-                                <td className="py-1 px-2 text-right tabular-nums">
-                                  {r.flagged > 0 ? <span className="text-red-500">{r.flagged}</span> : <span className="text-muted-foreground/50">—</span>}
-                                </td>
-                              </tr>
-                              <tr className="border-b border-border/10">
-                                <td colSpan={6} className="py-0.5 px-2 text-[10px] text-muted-foreground">
-                                  {(() => {
-                                    const parts: string[] = [];
-                                    if (r.ldCount > 0) parts.push(`LD: ${r.ldCount} (${fmtShort(r.ldForecast)}, TG ${fmtShort(r.ldToGo)})`);
-                                    if (r.flowCount > 0) parts.push(`Flow: ${r.flowCount} (${fmtShort(r.flowForecast)}, TG ${fmtShort(r.flowToGo)})`);
-                                    if (r.dscCount > 0) parts.push(`Lg DSC: ${r.dscCount} (${fmtShort(r.dscForecast)}, TG ${fmtShort(r.dscToGo)})`);
-                                    if (r.sdscCount > 0) parts.push(`Sm DSC: ${r.sdscCount} (${fmtShort(r.sdscForecast)}, TG ${fmtShort(r.sdscToGo)})`);
-                                    if (r.forecast !== 0) parts.push(`${Math.round((r.closed / r.forecast) * 100)}% closed`);
-                                    if (r.topDeal) parts.push(`Top: ${r.topDeal} ${fmtShort(r.topDealAmt)}`);
-                                    return parts.join(" · ");
-                                  })()}
-                                </td>
-                              </tr>
-                            </React.Fragment>
+                            <tr key={r.name} className="border-b border-border/20 hover:bg-muted/40">
+                              <td className="py-1 px-2 font-medium text-foreground truncate max-w-[140px]">{r.name}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.closed)}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{r.ldToGo !== 0 ? fmtShort(r.ldToGo) : <span className="text-muted-foreground/50">—</span>}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{r.flowToGo !== 0 ? fmtShort(r.flowToGo) : <span className="text-muted-foreground/50">—</span>}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{r.dscToGo !== 0 ? fmtShort(r.dscToGo) : <span className="text-muted-foreground/50">—</span>}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{r.sdscToGo !== 0 ? fmtShort(r.sdscToGo) : <span className="text-muted-foreground/50">—</span>}</td>
+                              <td className="py-1 px-2 text-right tabular-nums font-medium text-foreground">{fmtShort(r.forecast)}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{r.deals}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.toGo)}</td>
+                              <td className="py-1 px-2 text-right tabular-nums">
+                                {r.flagged > 0 ? <span className="text-red-500">{r.flagged}</span> : <span className="text-muted-foreground/50">—</span>}
+                              </td>
+                            </tr>
                           ))}
                         </tbody>
                       </table>
