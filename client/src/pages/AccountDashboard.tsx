@@ -459,7 +459,14 @@ function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
             {assignment!.notes && (
               <div>
                 <p className="text-xs text-muted-foreground">Notes</p>
-                <p className="text-sm text-muted-foreground line-clamp-2" data-testid={`text-dashboard-notes-${fn.key}`}>{assignment!.notes}</p>
+                {assignment!.notes.length > 200 ? (
+                  <details className="mt-1">
+                    <summary className="text-xs text-primary cursor-pointer font-medium">View draft ({Math.ceil(assignment!.notes.length / 100)} lines)</summary>
+                    <pre className="text-xs text-muted-foreground whitespace-pre-wrap mt-1 max-h-[300px] overflow-y-auto bg-muted/30 rounded p-2" data-testid={`text-dashboard-notes-${fn.key}`}>{assignment!.notes}</pre>
+                  </details>
+                ) : (
+                  <p className="text-sm text-muted-foreground line-clamp-2" data-testid={`text-dashboard-notes-${fn.key}`}>{assignment!.notes}</p>
+                )}
               </div>
             )}
           </div>
@@ -683,6 +690,7 @@ export default function AccountDashboard() {
         area={data.area}
         arr={data.totalArr}
         owners={data.assignments?.map((a: any) => `${a.assignedPersonName || ""} (${a.functionType})`).filter(Boolean).join(", ") || ""}
+        onFunctionSaved={handleAssignmentSaved}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -777,7 +785,7 @@ export default function AccountDashboard() {
 }
 
 function AgentActionsPanel({
-  accountKey, accountName, territory, geo, area, arr, owners,
+  accountKey, accountName, territory, geo, area, arr, owners, onFunctionSaved,
 }: {
   accountKey: string;
   accountName: string;
@@ -786,6 +794,7 @@ function AgentActionsPanel({
   area: string;
   arr: number;
   owners: string;
+  onFunctionSaved?: () => void;
 }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -826,7 +835,12 @@ function AgentActionsPanel({
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/agent-actions/runs", "account", accountKey] });
       setSelectedRun(data);
-      toast({ title: "Agent action completed", description: "Output is ready to view." });
+      if (data.savedToFunction === "cs") {
+        toast({ title: "Agent action completed", description: "Email draft saved to Customer Success card." });
+        onFunctionSaved?.();
+      } else {
+        toast({ title: "Agent action completed", description: "Output is ready to view." });
+      }
     },
     onError: (error: any) => {
       toast({ title: "Agent action failed", description: error.message || "Something went wrong", variant: "destructive" });

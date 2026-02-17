@@ -5111,7 +5111,26 @@ Return your response as JSON with this structure:
         createdByName: userName,
       });
 
-      res.json(run);
+      if (targetType === "account" && template.category === "onboarding") {
+        try {
+          await storage.upsertAccountFunctionalAssignment({
+            tenantId,
+            accountKey: targetKey,
+            accountName: targetName,
+            functionType: "cs",
+            action: "Follow Up",
+            assignedPersonName: userName,
+            assignedPersonEmail: null,
+            notes: outputText,
+            quarter: null,
+            updatedBy: userId,
+          });
+        } catch (saveErr) {
+          console.error("Failed to auto-save agent output to CSM card:", saveErr);
+        }
+      }
+
+      res.json({ ...run, savedToFunction: targetType === "account" && template.category === "onboarding" ? "cs" : null });
     } catch (err) {
       console.error("Execute agent action error:", err);
       res.status(500).json({ message: "Failed to execute agent action" });
