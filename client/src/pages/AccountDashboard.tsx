@@ -600,6 +600,27 @@ export default function AccountDashboard() {
         ))}
       </div>
 
+      <Card className="border-primary/20" data-testid="assignment-chat-card">
+        <CardHeader className="pb-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="size-5 text-primary" />
+            <div>
+              <CardTitle>AI Assistant</CardTitle>
+              <CardDescription>Create actions using natural language</CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          <AssignmentChat
+            accountKey={accountKey}
+            accountName={data.accountName}
+            assignmentMap={assignmentMap}
+            onSaved={handleAssignmentSaved}
+            embedded
+          />
+        </CardContent>
+      </Card>
+
       <Card data-testid="account-actions-card">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
@@ -830,81 +851,54 @@ export default function AccountDashboard() {
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Opportunities ({data.opportunities.length})</CardTitle>
-              <CardDescription>All deals associated with this account</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {data.opportunities.length === 0 ? (
-                <p className="text-center py-8 text-sm text-muted-foreground/50">No opportunities found</p>
-              ) : (
-                <div className="rounded-md border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead className="text-right w-[110px]">iARR</TableHead>
-                        <TableHead className="w-[110px]">Stage</TableHead>
-                        <TableHead className="w-[110px]">Category</TableHead>
-                        <TableHead className="w-[100px]">Status</TableHead>
+      <Card>
+        <CardHeader>
+          <CardTitle>Opportunities ({data.opportunities.length})</CardTitle>
+          <CardDescription>All deals associated with this account</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {data.opportunities.length === 0 ? (
+            <p className="text-center py-8 text-sm text-muted-foreground/50">No opportunities found</p>
+          ) : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead className="text-right w-[110px]">iARR</TableHead>
+                    <TableHead className="w-[110px]">Stage</TableHead>
+                    <TableHead className="w-[110px]">Category</TableHead>
+                    <TableHead className="w-[100px]">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.opportunities.map(opp => {
+                    const isClosed = (opp.status || "").toLowerCase().includes("closed") || (opp.forecastCategory || "").toLowerCase().includes("closed");
+                    return (
+                      <TableRow key={opp.id} data-testid={`row-opp-${opp.id}`}>
+                        <TableCell>
+                          <div>
+                            <p className="text-sm font-medium">{opp.name}</p>
+                            <p className="text-xs text-muted-foreground">{opp.accountName}</p>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(opp.iArr)}</TableCell>
+                        <TableCell><Badge variant="outline" className="text-xs">{opp.stage}</Badge></TableCell>
+                        <TableCell>
+                          <Badge variant={isClosed ? "default" : "secondary"} className="text-xs">{opp.forecastCategory}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <span className={`text-xs font-medium ${isClosed ? "text-green-600" : "text-blue-600"}`}>{opp.status || "Open"}</span>
+                        </TableCell>
                       </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {data.opportunities.map(opp => {
-                        const isClosed = (opp.status || "").toLowerCase().includes("closed") || (opp.forecastCategory || "").toLowerCase().includes("closed");
-                        return (
-                          <TableRow key={opp.id} data-testid={`row-opp-${opp.id}`}>
-                            <TableCell>
-                              <div>
-                                <p className="text-sm font-medium">{opp.name}</p>
-                                <p className="text-xs text-muted-foreground">{opp.accountName}</p>
-                              </div>
-                            </TableCell>
-                            <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(opp.iArr)}</TableCell>
-                            <TableCell><Badge variant="outline" className="text-xs">{opp.stage}</Badge></TableCell>
-                            <TableCell>
-                              <Badge variant={isClosed ? "default" : "secondary"} className="text-xs">{opp.forecastCategory}</Badge>
-                            </TableCell>
-                            <TableCell>
-                              <span className={`text-xs font-medium ${isClosed ? "text-green-600" : "text-blue-600"}`}>{opp.status || "Open"}</span>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card className="border-primary/20" data-testid="assignment-chat-card">
-            <CardHeader className="pb-2">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-5 text-primary" />
-                <div>
-                  <CardTitle>AI Assistant</CardTitle>
-                  <CardDescription>Create actions using natural language</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <AssignmentChat
-                accountKey={accountKey}
-                accountName={data.accountName}
-                assignmentMap={assignmentMap}
-                onSaved={handleAssignmentSaved}
-                embedded
-              />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Dialog open={!!selectedRun} onOpenChange={() => setSelectedRun(null)}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
