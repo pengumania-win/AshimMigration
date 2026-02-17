@@ -308,6 +308,9 @@ const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Total Professional Service": "totalProfessionalService",
   "Total List Price Professional Service": "totalListPriceProfessionalService",
   "Next Steps": "nextStep",
+  "Opportunity Owner: Full Name": "opportunityOwnerFullName",
+  "Opportunity Owner: Email": "opportunityOwnerEmail",
+  "Opportunity Owner: Role: Name": "opportunityOwnerRoleName",
 };
 
 function normalizeHeader(h: string): string {

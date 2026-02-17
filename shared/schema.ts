@@ -185,6 +185,9 @@ export const opportunities = pgTable("opportunities", {
   upsidePotential: real("upside_potential"),
   opportunityCurrency: text("opportunity_currency"),
   mustWin: text("must_win"),
+  opportunityOwnerFullName: text("opportunity_owner_full_name"),
+  opportunityOwnerEmail: text("opportunity_owner_email"),
+  opportunityOwnerRoleName: text("opportunity_owner_role_name"),
 });
 
 export const forecastEntries = pgTable("forecast_entries", {
