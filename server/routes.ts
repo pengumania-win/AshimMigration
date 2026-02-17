@@ -3701,49 +3701,32 @@ Guidelines:
         if (Math.abs(n) >= 1_000) return `$${(n / 1_000).toFixed(0)}K`;
         return `$${n.toFixed(0)}`;
       };
-      const bucket25 = dealThreshold * 0.25;
       const bucket50 = dealThreshold * 0.50;
-      const flowBuckets = [
-        { label: `< ${fmt2(bucket25)}`, min: -Infinity, max: bucket25, dealCount: 0, totalAmount: 0, closedDealCount: 0, closedAmount: 0 },
-        { label: `${fmt2(bucket25)} - ${fmt2(bucket50)}`, min: bucket25, max: bucket50, dealCount: 0, totalAmount: 0, closedDealCount: 0, closedAmount: 0 },
-        { label: `> ${fmt2(bucket50)}`, min: bucket50, max: Infinity, dealCount: 0, totalAmount: 0, closedDealCount: 0, closedAmount: 0 },
-      ];
 
-      const flowAccountKeys = new Set(flowAccounts.map(a => a.accountKey));
-      for (const [accountKey, acctData] of accountMap.entries()) {
-        if (!flowAccountKeys.has(accountKey)) continue;
-        for (const opp of acctData.opps) {
-          const amt = Math.abs(getOppIarr(opp));
-          const isCWB = opp.stage === "Closed Won Booked";
-          const isCWP = opp.stage === "Closed Won Pending";
-          if (!isCWB && !isCWP && isOpen(opp.stage) && opp.forecastCategory !== "Omitted") {
-            for (const b of flowBuckets) {
-              if (amt >= b.min && amt < b.max) {
-                b.dealCount++;
-                b.totalAmount += amt;
-                break;
-              }
-            }
-          } else if (isCWB || isCWP) {
-            for (const b of flowBuckets) {
-              if (amt >= b.min && amt < b.max) {
-                b.closedDealCount++;
-                b.closedAmount += getOppIarr(opp);
-                break;
-              }
-            }
-          }
+      const flowSubgroups = {
+        below50: { accounts: [] as any[], pipeline: 0, convertedToGo: 0, closedAmount: 0, dealCount: 0 },
+        above50: { accounts: [] as any[], pipeline: 0, convertedToGo: 0, closedAmount: 0, dealCount: 0 },
+      };
+
+      for (const acct of flowSummary.accounts) {
+        const absForecast = Math.abs(acct.totalForecast);
+        const effectivePipeline = acct.flowPipelineOverride != null ? acct.flowPipelineOverride : acct.pipeline;
+        const effectiveRate = acct.flowConversionOverride != null ? acct.flowConversionOverride : flowConversionRate;
+        const forecast = acct.flowForecast ?? (effectivePipeline * (effectiveRate / 100));
+        if (absForecast < bucket50) {
+          flowSubgroups.below50.accounts.push(acct);
+          flowSubgroups.below50.pipeline += acct.pipeline;
+          flowSubgroups.below50.convertedToGo += forecast;
+          flowSubgroups.below50.closedAmount += acct.closed;
+          flowSubgroups.below50.dealCount += acct.oppCount;
+        } else {
+          flowSubgroups.above50.accounts.push(acct);
+          flowSubgroups.above50.pipeline += acct.pipeline;
+          flowSubgroups.above50.convertedToGo += forecast;
+          flowSubgroups.above50.closedAmount += acct.closed;
+          flowSubgroups.above50.dealCount += acct.oppCount;
         }
       }
-
-      const flowBucketsWithRate = flowBuckets.map(b => ({
-        label: b.label,
-        dealCount: b.dealCount,
-        totalAmount: b.totalAmount,
-        closedAmount: b.closedAmount,
-        conversionRate: (b.dealCount + b.closedDealCount) > 0 ? Math.round((b.closedDealCount / (b.dealCount + b.closedDealCount)) * 100) : 0,
-        convertedToGo: b.totalAmount * (flowConversionRate / 100),
-      }));
 
       res.json({
         settings: {
@@ -3767,7 +3750,28 @@ Guidelines:
           convertedToGo: flowConvertedToGo,
           toGoPerDayNeeded: daysRemaining > 0 ? flowConvertedToGo / daysRemaining : 0,
           runRatePerDay: daysElapsed > 0 ? flowSummary.totalClosed / daysElapsed : 0,
-          buckets: flowBucketsWithRate,
+          subgroups: {
+            below50: {
+              label: `< ${fmt2(bucket50)}`,
+              threshold: bucket50,
+              accountCount: flowSubgroups.below50.accounts.length,
+              accounts: flowSubgroups.below50.accounts,
+              pipeline: flowSubgroups.below50.pipeline,
+              convertedToGo: flowSubgroups.below50.convertedToGo,
+              closedAmount: flowSubgroups.below50.closedAmount,
+              dealCount: flowSubgroups.below50.dealCount,
+            },
+            above50: {
+              label: `≥ ${fmt2(bucket50)}`,
+              threshold: bucket50,
+              accountCount: flowSubgroups.above50.accounts.length,
+              accounts: flowSubgroups.above50.accounts,
+              pipeline: flowSubgroups.above50.pipeline,
+              convertedToGo: flowSubgroups.above50.convertedToGo,
+              closedAmount: flowSubgroups.above50.closedAmount,
+              dealCount: flowSubgroups.above50.dealCount,
+            },
+          },
         },
         largeDsc: summarize(largeDscAccounts, "large_dsc"),
         smallDsc: summarize(smallDscAccounts, "small_dsc"),

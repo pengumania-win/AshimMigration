@@ -184,13 +184,15 @@ interface DealActionItem {
   completedAt: string | null;
 }
 
-interface FlowBucket {
+interface FlowSubgroup {
   label: string;
-  dealCount: number;
-  totalAmount: number;
-  closedAmount: number;
-  conversionRate: number;
+  threshold: number;
+  accountCount: number;
+  accounts: AccountRow[];
+  pipeline: number;
   convertedToGo: number;
+  closedAmount: number;
+  dealCount: number;
 }
 
 interface CategorySummary {
@@ -207,7 +209,7 @@ interface CategorySummary {
   convertedToGo?: number;
   toGoPerDayNeeded?: number;
   runRatePerDay?: number;
-  buckets?: FlowBucket[];
+  subgroups?: { below50: FlowSubgroup; above50: FlowSubgroup };
 }
 
 interface BuilderData {
@@ -254,6 +256,7 @@ export default function ForecastBuilder() {
     ld: false, flow: false, dsc: false, sdsc: false,
     ld_closed: false, ld_togo: false,
     flow_closed: false, flow_togo: false,
+    flow_below50: false, flow_above50: false,
     dsc_closed: false, dsc_togo: false,
     sdsc_closed: false, sdsc_togo: false,
     togo_closed: false, togo_ld: false, togo_flow: false, togo_dsc: false, togo_sdsc: false,
@@ -274,6 +277,11 @@ export default function ForecastBuilder() {
   const [flowHandicapPct, setFlowHandicapPct] = useState(0);
   const [editingFlowHandicap, setEditingFlowHandicap] = useState(false);
   const [flowHandicapInput, setFlowHandicapInput] = useState("");
+  const [flowBelow50HandicapPct, setFlowBelow50HandicapPct] = useState(0);
+  const [flowAbove50HandicapPct, setFlowAbove50HandicapPct] = useState(0);
+  const [editingFlowBelow50Handicap, setEditingFlowBelow50Handicap] = useState(false);
+  const [editingFlowAbove50Handicap, setEditingFlowAbove50Handicap] = useState(false);
+  const [flowSubHandicapInput, setFlowSubHandicapInput] = useState("");
 
   const filterParams = useMemo(() => {
     const p: string[] = [];
@@ -568,9 +576,13 @@ export default function ForecastBuilder() {
   const flowCWB = builderData?.flow?.totalCWB ?? 0;
   const flowCWP = builderData?.flow?.totalCWP ?? 0;
   const flowClosed = builderData?.flow?.totalClosed ?? 0;
+  const flowBelow50Raw = builderData?.flow?.subgroups?.below50?.convertedToGo ?? 0;
+  const flowAbove50Raw = builderData?.flow?.subgroups?.above50?.convertedToGo ?? 0;
+  const flowBelow50Adj = flowBelow50Raw * (1 + flowBelow50HandicapPct / 100);
+  const flowAbove50Adj = flowAbove50Raw * (1 + flowAbove50HandicapPct / 100);
   const flowToGoRaw = builderData?.flow?.convertedToGo ?? builderData?.flow?.adjustedToGo ?? 0;
   const flowHandicapAmt = flowToGoRaw * (flowHandicapPct / 100);
-  const flowToGo = flowToGoRaw + flowHandicapAmt;
+  const flowToGo = flowBelow50Adj + flowAbove50Adj;
   const flowTot = flowClosed + flowToGo;
   const dscCWB = builderData?.largeDsc?.totalCWB ?? 0;
   const dscCWP = builderData?.largeDsc?.totalCWP ?? 0;
@@ -1059,40 +1071,11 @@ export default function ForecastBuilder() {
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowCWB)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowCWP)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums" onClick={e => e.stopPropagation()}>
-                      {editingFlowHandicap ? (
-                        <span className="inline-flex items-center gap-0.5 justify-end">
-                          <Input
-                            type="text"
-                            className="h-5 w-14 text-xs text-right tabular-nums"
-                            value={flowHandicapInput}
-                            onChange={e => setFlowHandicapInput(e.target.value)}
-                            onKeyDown={e => {
-                              if (e.key === "Enter") {
-                                const val = parseFloat(flowHandicapInput);
-                                if (!isNaN(val)) setFlowHandicapPct(val);
-                                setEditingFlowHandicap(false);
-                              }
-                              if (e.key === "Escape") setEditingFlowHandicap(false);
-                            }}
-                            onBlur={() => {
-                              const val = parseFloat(flowHandicapInput);
-                              if (!isNaN(val)) setFlowHandicapPct(val);
-                              setEditingFlowHandicap(false);
-                            }}
-                            autoFocus
-                            data-testid="input-flow-handicap"
-                          />
-                          <span className="text-xs">%</span>
-                        </span>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold" data-testid="text-flow-handicap">
+                      {(flowBelow50HandicapPct !== 0 || flowAbove50HandicapPct !== 0) ? (
+                        <span className="text-amber-600 text-xs">{flowBelow50HandicapPct}% / {flowAbove50HandicapPct}%</span>
                       ) : (
-                        <span
-                          className={`cursor-pointer hover:underline font-semibold ${flowHandicapPct !== 0 ? "text-amber-600" : "text-muted-foreground"}`}
-                          onClick={() => { setFlowHandicapInput(String(flowHandicapPct)); setEditingFlowHandicap(true); }}
-                          data-testid="text-flow-handicap"
-                        >
-                          {flowHandicapPct !== 0 ? `${flowHandicapPct > 0 ? "+" : ""}${flowHandicapPct}%` : "—"}
-                        </span>
+                        <span className="text-muted-foreground">—</span>
                       )}
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowTot)}</td>
@@ -1145,19 +1128,107 @@ export default function ForecastBuilder() {
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">
-                          {flowHandicapPct !== 0 ? (
-                            <span className="text-amber-600">{flowHandicapPct > 0 ? "+" : ""}{flowHandicapPct}%</span>
-                          ) : (
-                            <span className="text-blue-600">{localConversionRate}%</span>
-                          )}
+                          <span className="text-blue-600">{localConversionRate}%</span>
                         </td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowToGo)}</td>
                       </tr>
-                      {expanded.flow_togo && (
+                      {expanded.flow_togo && builderData.flow.subgroups && (
                         <>
-                          <FlowSortHeaders />
-                          <FlowAccountRows accounts={builderData.flow.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} />
-                          <FlowBucketRows buckets={builderData.flow.buckets ?? []} />
+                          {/* ── Below 50% subgroup ── */}
+                          <tr
+                            className="border-b border-border/20 bg-blue-500/[0.03] cursor-pointer hover:bg-blue-500/[0.06]"
+                            onClick={() => toggle("flow_below50")}
+                            data-testid="row-flow-below50"
+                          >
+                            <td className="py-1 px-3 pl-12">
+                              <div className="flex items-center gap-2">
+                                {expanded.flow_below50 ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                                <span className="font-medium text-xs">{builderData.flow.subgroups.below50.label}</span>
+                                <Badge variant="secondary" className="text-[10px]">{builderData.flow.subgroups.below50.accountCount}</Badge>
+                              </div>
+                            </td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs">{fmtComma(builderData.flow.subgroups.below50.pipeline)}</td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs">
+                              {editingFlowBelow50Handicap ? (
+                                <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowBelow50HandicapPct(v); setEditingFlowBelow50Handicap(false); }}>
+                                  <input
+                                    className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5"
+                                    value={flowSubHandicapInput}
+                                    onChange={e => setFlowSubHandicapInput(e.target.value)}
+                                    onBlur={() => { const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowBelow50HandicapPct(v); setEditingFlowBelow50Handicap(false); }}
+                                    autoFocus
+                                    data-testid="input-flow-below50-handicap"
+                                  />
+                                  <span className="text-[10px] ml-0.5">%</span>
+                                </form>
+                              ) : (
+                                <span
+                                  className={`cursor-pointer hover:underline ${flowBelow50HandicapPct !== 0 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`}
+                                  onClick={(e) => { e.stopPropagation(); setFlowSubHandicapInput(String(flowBelow50HandicapPct)); setEditingFlowBelow50Handicap(true); }}
+                                  data-testid="text-flow-below50-handicap"
+                                >
+                                  {flowBelow50HandicapPct !== 0 ? `${flowBelow50HandicapPct > 0 ? "+" : ""}${flowBelow50HandicapPct}%` : "—"}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs font-semibold">{fmtComma(flowBelow50Adj)}</td>
+                          </tr>
+                          {expanded.flow_below50 && (
+                            <>
+                              <FlowSortHeaders />
+                              <FlowAccountRows accounts={builderData.flow.subgroups.below50.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} />
+                            </>
+                          )}
+
+                          {/* ── Above 50% subgroup ── */}
+                          <tr
+                            className="border-b border-border/20 bg-blue-500/[0.03] cursor-pointer hover:bg-blue-500/[0.06]"
+                            onClick={() => toggle("flow_above50")}
+                            data-testid="row-flow-above50"
+                          >
+                            <td className="py-1 px-3 pl-12">
+                              <div className="flex items-center gap-2">
+                                {expanded.flow_above50 ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                                <span className="font-medium text-xs">{builderData.flow.subgroups.above50.label}</span>
+                                <Badge variant="secondary" className="text-[10px]">{builderData.flow.subgroups.above50.accountCount}</Badge>
+                              </div>
+                            </td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs">{fmtComma(builderData.flow.subgroups.above50.pipeline)}</td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs">
+                              {editingFlowAbove50Handicap ? (
+                                <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowAbove50HandicapPct(v); setEditingFlowAbove50Handicap(false); }}>
+                                  <input
+                                    className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5"
+                                    value={flowSubHandicapInput}
+                                    onChange={e => setFlowSubHandicapInput(e.target.value)}
+                                    onBlur={() => { const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowAbove50HandicapPct(v); setEditingFlowAbove50Handicap(false); }}
+                                    autoFocus
+                                    data-testid="input-flow-above50-handicap"
+                                  />
+                                  <span className="text-[10px] ml-0.5">%</span>
+                                </form>
+                              ) : (
+                                <span
+                                  className={`cursor-pointer hover:underline ${flowAbove50HandicapPct !== 0 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`}
+                                  onClick={(e) => { e.stopPropagation(); setFlowSubHandicapInput(String(flowAbove50HandicapPct)); setEditingFlowAbove50Handicap(true); }}
+                                  data-testid="text-flow-above50-handicap"
+                                >
+                                  {flowAbove50HandicapPct !== 0 ? `${flowAbove50HandicapPct > 0 ? "+" : ""}${flowAbove50HandicapPct}%` : "—"}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-1 px-3 text-right tabular-nums text-xs font-semibold">{fmtComma(flowAbove50Adj)}</td>
+                          </tr>
+                          {expanded.flow_above50 && (
+                            <>
+                              <FlowSortHeaders />
+                              <FlowAccountRows accounts={builderData.flow.subgroups.above50.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} />
+                            </>
+                          )}
                         </>
                       )}
                     </>
@@ -1474,11 +1545,78 @@ export default function ForecastBuilder() {
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">{localConversionRate}%</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowToGo)}</td>
                   </tr>
-                  {expanded.togo_flow && (
+                  {expanded.togo_flow && builderData.flow.subgroups && (
                     <>
-                      <FlowSortHeaders />
-                      <FlowAccountRows accounts={builderData.flow.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} hideClosed />
-                      <FlowBucketRows buckets={builderData.flow.buckets ?? []} />
+                      <tr
+                        className="border-b border-border/20 bg-blue-500/[0.03] cursor-pointer hover:bg-blue-500/[0.06]"
+                        onClick={() => toggle("flow_below50")}
+                        data-testid="row-togo-flow-below50"
+                      >
+                        <td className="py-1 px-3 pl-10">
+                          <div className="flex items-center gap-2">
+                            {expanded.flow_below50 ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                            <span className="font-medium text-xs">{builderData.flow.subgroups.below50.label}</span>
+                            <Badge variant="secondary" className="text-[10px]">{builderData.flow.subgroups.below50.accountCount}</Badge>
+                          </div>
+                        </td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs">{fmtComma(builderData.flow.subgroups.below50.pipeline)}</td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs">
+                          {editingFlowBelow50Handicap ? (
+                            <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowBelow50HandicapPct(v); setEditingFlowBelow50Handicap(false); }}>
+                              <input className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5" value={flowSubHandicapInput} onChange={e => setFlowSubHandicapInput(e.target.value)} onBlur={() => { const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowBelow50HandicapPct(v); setEditingFlowBelow50Handicap(false); }} autoFocus />
+                              <span className="text-[10px] ml-0.5">%</span>
+                            </form>
+                          ) : (
+                            <span className={`cursor-pointer hover:underline ${flowBelow50HandicapPct !== 0 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`} onClick={(e) => { e.stopPropagation(); setFlowSubHandicapInput(String(flowBelow50HandicapPct)); setEditingFlowBelow50Handicap(true); }}>
+                              {flowBelow50HandicapPct !== 0 ? `${flowBelow50HandicapPct > 0 ? "+" : ""}${flowBelow50HandicapPct}%` : "—"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs font-semibold">{fmtComma(flowBelow50Adj)}</td>
+                      </tr>
+                      {expanded.flow_below50 && (
+                        <>
+                          <FlowSortHeaders />
+                          <FlowAccountRows accounts={builderData.flow.subgroups.below50.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} hideClosed />
+                        </>
+                      )}
+                      <tr
+                        className="border-b border-border/20 bg-blue-500/[0.03] cursor-pointer hover:bg-blue-500/[0.06]"
+                        onClick={() => toggle("flow_above50")}
+                        data-testid="row-togo-flow-above50"
+                      >
+                        <td className="py-1 px-3 pl-10">
+                          <div className="flex items-center gap-2">
+                            {expanded.flow_above50 ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+                            <span className="font-medium text-xs">{builderData.flow.subgroups.above50.label}</span>
+                            <Badge variant="secondary" className="text-[10px]">{builderData.flow.subgroups.above50.accountCount}</Badge>
+                          </div>
+                        </td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs">{fmtComma(builderData.flow.subgroups.above50.pipeline)}</td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs">
+                          {editingFlowAbove50Handicap ? (
+                            <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowAbove50HandicapPct(v); setEditingFlowAbove50Handicap(false); }}>
+                              <input className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5" value={flowSubHandicapInput} onChange={e => setFlowSubHandicapInput(e.target.value)} onBlur={() => { const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowAbove50HandicapPct(v); setEditingFlowAbove50Handicap(false); }} autoFocus />
+                              <span className="text-[10px] ml-0.5">%</span>
+                            </form>
+                          ) : (
+                            <span className={`cursor-pointer hover:underline ${flowAbove50HandicapPct !== 0 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`} onClick={(e) => { e.stopPropagation(); setFlowSubHandicapInput(String(flowAbove50HandicapPct)); setEditingFlowAbove50Handicap(true); }}>
+                              {flowAbove50HandicapPct !== 0 ? `${flowAbove50HandicapPct > 0 ? "+" : ""}${flowAbove50HandicapPct}%` : "—"}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-1 px-3 text-right tabular-nums text-xs font-semibold">{fmtComma(flowAbove50Adj)}</td>
+                      </tr>
+                      {expanded.flow_above50 && (
+                        <>
+                          <FlowSortHeaders />
+                          <FlowAccountRows accounts={builderData.flow.subgroups.above50.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} hideClosed />
+                        </>
+                      )}
                     </>
                   )}
 
