@@ -173,7 +173,16 @@ export default function ForecastBuilder() {
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
   const currentQ = quarters.find(q => q.isCurrent);
-  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [selectedQuarter, setSelectedQuarter] = useState<string>(() => {
+    const fyStart = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
+    const now = new Date();
+    const cm = now.getMonth();
+    const cy = now.getFullYear();
+    const fy = cm >= fyStart ? (fyStart === 0 ? cy : cy + 1) : (fyStart === 0 ? cy : cy);
+    const monthsSince = cm >= fyStart ? cm - fyStart : 12 - fyStart + cm;
+    const q = Math.floor(monthsSince / 3) + 1;
+    return `Q${q}-FY${fy}`;
+  });
 
   useEffect(() => {
     if (currentQ && !selectedQuarter) {
@@ -1704,6 +1713,111 @@ export default function ForecastBuilder() {
                           ))}
                         </tbody>
                       </table>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-border/40 pt-3 mt-1">
+                    <h3 className="font-semibold text-xs flex items-center gap-1.5 mb-2">
+                      <FileText className="size-3.5 text-primary" />
+                      Key Deals & Insights
+                    </h3>
+                    <div className="space-y-1.5 text-[11px] text-muted-foreground leading-relaxed">
+                      {(() => {
+                        const allAccts = [...catAccounts.ld, ...catAccounts.flow, ...catAccounts.dsc, ...catAccounts.sdsc];
+                        const totalForecast = allAccts.reduce((s, a) => s + a.totalForecast, 0);
+                        const totalClosed = allAccts.reduce((s, a) => s + a.closed, 0);
+                        const totalToGo = totalForecast - totalClosed;
+                        const totalPipeline = allAccts.reduce((s, a) => s + a.pipeline, 0);
+                        const flaggedAccts = allAccts.filter(a => a.isFlagged);
+                        const topLDs = [...catAccounts.ld].sort((a, b) => Math.abs(b.totalForecast) - Math.abs(a.totalForecast)).slice(0, 5);
+                        const topDSC = [...catAccounts.dsc, ...catAccounts.sdsc].sort((a, b) => a.totalForecast - b.totalForecast).slice(0, 3);
+                        const commitAccts = allAccts.filter(a => a.commit > 0).sort((a, b) => b.commit - a.commit);
+                        const topCommit = commitAccts.slice(0, 3);
+                        const closedPct = totalForecast !== 0 ? Math.round((totalClosed / totalForecast) * 100) : 0;
+                        const ldConcentration = catAccounts.ld.length > 0 ? (topLDs.slice(0, 3).reduce((s, a) => s + a.totalForecast, 0) / (catAccounts.ld.reduce((s, a) => s + a.totalForecast, 0) || 1) * 100) : 0;
+
+                        const insights: React.ReactNode[] = [];
+
+                        insights.push(
+                          <p key="overview">
+                            <span className="font-medium text-foreground">Overview:</span> {fmtShort(totalClosed)} closed ({closedPct}% of forecast), {fmtShort(totalToGo)} to go across {allAccts.length} accounts. Total pipeline: {fmtShort(totalPipeline)}.
+                          </p>
+                        );
+
+                        if (topLDs.length > 0) {
+                          insights.push(
+                            <p key="top-ld">
+                              <span className="font-medium text-foreground">Top Large Deals:</span>{" "}
+                              {topLDs.map((a, i) => (
+                                <span key={a.accountKey}>{i > 0 ? ", " : ""}{a.name} ({fmtShort(a.totalForecast)})</span>
+                              ))}
+                              {ldConcentration > 40 && <span className="text-amber-600"> — top 3 represent {Math.round(ldConcentration)}% of LD forecast (concentration risk)</span>}
+                            </p>
+                          );
+                        }
+
+                        if (topCommit.length > 0) {
+                          insights.push(
+                            <p key="commit">
+                              <span className="font-medium text-foreground">Largest Commits:</span>{" "}
+                              {topCommit.map((a, i) => (
+                                <span key={a.accountKey}>{i > 0 ? ", " : ""}{a.name} ({fmtShort(a.commit)})</span>
+                              ))}
+                            </p>
+                          );
+                        }
+
+                        if (topDSC.length > 0) {
+                          insights.push(
+                            <p key="dsc-risk">
+                              <span className="font-medium text-foreground">Largest DSC Risk:</span>{" "}
+                              {topDSC.map((a, i) => (
+                                <span key={a.accountKey}>{i > 0 ? ", " : ""}<span className="text-red-500">{a.name} ({fmtShort(a.totalForecast)})</span></span>
+                              ))}
+                            </p>
+                          );
+                        }
+
+                        if (flaggedAccts.length > 0) {
+                          insights.push(
+                            <p key="flags">
+                              <span className="font-medium text-foreground">Flagged ({flaggedAccts.length}):</span>{" "}
+                              {flaggedAccts.slice(0, 5).map((a, i) => (
+                                <span key={a.accountKey}>{i > 0 ? ", " : ""}{a.name}{a.flagNote ? ` — "${a.flagNote}"` : ""}</span>
+                              ))}
+                              {flaggedAccts.length > 5 && <span> and {flaggedAccts.length - 5} more</span>}
+                            </p>
+                          );
+                        }
+
+                        const bestTerritory = territories[0];
+                        const worstTerritory = territories.length > 1 ? territories[territories.length - 1] : null;
+                        if (bestTerritory) {
+                          insights.push(
+                            <p key="territory-insight">
+                              <span className="font-medium text-foreground">{groupLabel} Insight:</span>{" "}
+                              Largest forecast: {bestTerritory.name} ({fmtShort(bestTerritory.forecast)}, {bestTerritory.deals} deals)
+                              {worstTerritory && worstTerritory.name !== bestTerritory.name && (
+                                <span>. Smallest: {worstTerritory.name} ({fmtShort(worstTerritory.forecast)})</span>
+                              )}
+                            </p>
+                          );
+                        }
+
+                        if (builderData?.quarterTiming) {
+                          const qt = builderData.quarterTiming;
+                          const dailyRate = qt.daysElapsed > 0 ? totalClosed / qt.daysElapsed : 0;
+                          const projectedAtRate = totalClosed + dailyRate * qt.daysRemaining;
+                          insights.push(
+                            <p key="pace">
+                              <span className="font-medium text-foreground">Pace:</span>{" "}
+                              {fmtShort(dailyRate)}/day over {qt.daysElapsed}d elapsed. At current rate, projected close: {fmtShort(projectedAtRate)} by quarter end ({qt.daysRemaining}d remaining).
+                            </p>
+                          );
+                        }
+
+                        return insights;
+                      })()}
                     </div>
                   </div>
                 </>
