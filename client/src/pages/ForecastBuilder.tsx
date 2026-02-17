@@ -503,7 +503,7 @@ export default function ForecastBuilder() {
     </tr>
   );
 
-  const AccountRows = ({ accounts, cat, showHandicap = true }: { accounts: AccountRow[]; cat: string; showHandicap?: boolean }) => (
+  const AccountRows = ({ accounts, cat, showHandicap = true, hideClosed = false, hideToGo = false }: { accounts: AccountRow[]; cat: string; showHandicap?: boolean; hideClosed?: boolean; hideToGo?: boolean }) => (
     <>
       {sortAccounts(accounts, cat).map(acct => {
         const toGo = acct.commit + acct.probable;
@@ -524,11 +524,11 @@ export default function ForecastBuilder() {
                 )}
               </div>
             </td>
-            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.closedWonBooked)}</td>
-            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.cwp)}</td>
-            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(toGo)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{hideClosed ? "—" : fmtComma(acct.closedWonBooked)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{hideClosed ? "—" : fmtComma(acct.cwp)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{hideToGo ? "—" : fmtComma(toGo)}</td>
             <td className="py-1.5 px-3 text-right tabular-nums">
-              {showHandicap ? (
+              {hideToGo ? <span className="text-muted-foreground/30">—</span> : showHandicap ? (
                 isEditing ? (
                   <div className="flex items-center gap-1 justify-end">
                     <Input
@@ -552,7 +552,7 @@ export default function ForecastBuilder() {
               ) : <span className="text-muted-foreground/30">—</span>}
             </td>
             <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">
-              {fmtComma(acct.closed + toGo + acct.handicapAmount)}
+              {hideToGo ? fmtComma(acct.closed) : hideClosed ? fmtComma(toGo + acct.handicapAmount) : fmtComma(acct.closed + toGo + acct.handicapAmount)}
             </td>
           </tr>
         );
@@ -560,7 +560,7 @@ export default function ForecastBuilder() {
     </>
   );
 
-  const FlowAccountRows = ({ accounts }: { accounts: AccountRow[] }) => (
+  const FlowAccountRows = ({ accounts, hideClosed = false }: { accounts: AccountRow[]; hideClosed?: boolean }) => (
     <>
       {sortAccounts(accounts, 'flow', true).map(acct => {
         const isEditing = editingFlowOverride?.key === acct.accountKey;
@@ -578,8 +578,8 @@ export default function ForecastBuilder() {
                 <span className="text-[10px] text-muted-foreground/60 tabular-nums">pipe: {fmtShort(acct.pipeline)}</span>
               </div>
             </td>
-            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.closedWonBooked)}</td>
-            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.cwp)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{hideClosed ? "—" : fmtComma(acct.closedWonBooked)}</td>
+            <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{hideClosed ? "—" : fmtComma(acct.cwp)}</td>
             <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(acct.pipeline)}</td>
             <td className="py-1.5 px-3 text-right tabular-nums">
               {isEditing ? (
@@ -640,7 +640,7 @@ export default function ForecastBuilder() {
               )}
             </td>
             <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">
-              {fmtComma(acct.closed + forecast)}
+              {hideClosed ? fmtComma(forecast) : fmtComma(acct.closed + forecast)}
             </td>
           </tr>
         );
@@ -1190,6 +1190,7 @@ export default function ForecastBuilder() {
                         ]}
                         cat="large_deals"
                         showHandicap={false}
+                        hideToGo
                       />
                     </>
                   )}
@@ -1223,7 +1224,7 @@ export default function ForecastBuilder() {
                   {expanded.togo_ld && (
                     <>
                       <AccountSortHeaders cat="large_deals" />
-                      <AccountRows accounts={builderData.largeDeals.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_deals" />
+                      <AccountRows accounts={builderData.largeDeals.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_deals" hideClosed />
                     </>
                   )}
 
@@ -1274,7 +1275,7 @@ export default function ForecastBuilder() {
                   {expanded.togo_flow && (
                     <>
                       <FlowSortHeaders />
-                      <FlowAccountRows accounts={builderData.flow.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} />
+                      <FlowAccountRows accounts={builderData.flow.accounts.filter(a => a.pipeline !== 0 || (a.flowForecast ?? 0) !== 0)} hideClosed />
                       <FlowBucketRows buckets={builderData.flow.buckets ?? []} />
                     </>
                   )}
@@ -1308,7 +1309,7 @@ export default function ForecastBuilder() {
                   {expanded.togo_dsc && (
                     <>
                       <AccountSortHeaders cat="large_dsc" />
-                      <AccountRows accounts={builderData.largeDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_dsc" />
+                      <AccountRows accounts={builderData.largeDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="large_dsc" hideClosed />
                     </>
                   )}
 
@@ -1341,7 +1342,7 @@ export default function ForecastBuilder() {
                   {expanded.togo_sdsc && (
                     <>
                       <AccountSortHeaders cat="small_dsc" />
-                      <AccountRows accounts={builderData.smallDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="small_dsc" />
+                      <AccountRows accounts={builderData.smallDsc.accounts.filter(a => (a.commit + a.probable) !== 0 || a.handicapAmount !== 0)} cat="small_dsc" hideClosed />
                     </>
                   )}
 
