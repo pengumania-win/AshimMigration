@@ -2211,6 +2211,7 @@ export async function registerRoutes(
       if (!upload) return res.status(404).json({ message: "Upload not found" });
       if (upload.status !== "completed") return res.status(400).json({ message: "Only completed uploads can be activated" });
 
+      let dataRestored = false;
       if (upload.dataType === "opportunities") {
         let snapshotId = upload.snapshotId;
         if (!snapshotId) {
@@ -2218,38 +2219,43 @@ export async function registerRoutes(
           const matchingSnapshot = snapshots.find((s: any) => s.uploadId === uploadId);
           if (matchingSnapshot) snapshotId = matchingSnapshot.id;
         }
-        if (!snapshotId) return res.status(400).json({ message: "No snapshot found for this upload. Cannot restore." });
-
-        const snapshot = await storage.getOpportunitySnapshot(snapshotId, tenantId);
-        if (!snapshot || !snapshot.data) return res.status(400).json({ message: "Snapshot data not found" });
-
-        const snapshotOpps = snapshot.data as any[];
-        if (snapshotOpps.length === 0) return res.status(400).json({ message: "Snapshot contains no data" });
-
-        await storage.deleteOpportunitiesByTenant(tenantId);
-        await withDbRetry(() => storage.bulkUpsertOpportunities(
-          snapshotOpps.map((o: any) => ({ ...o, tenantId }))
-        ), "restore opportunities from snapshot");
+        if (snapshotId) {
+          const snapshot = await storage.getOpportunitySnapshot(snapshotId, tenantId);
+          if (snapshot && snapshot.data) {
+            const snapshotOpps = snapshot.data as any[];
+            if (snapshotOpps.length > 0) {
+              await storage.deleteOpportunitiesByTenant(tenantId);
+              await withDbRetry(() => storage.bulkUpsertOpportunities(
+                snapshotOpps.map((o: any) => ({ ...o, tenantId }))
+              ), "restore opportunities from snapshot");
+              dataRestored = true;
+            }
+          }
+        }
       } else if (upload.dataType === "account_arr") {
         const snapshotId = upload.snapshotId;
-        if (!snapshotId) return res.status(400).json({ message: "No snapshot found for this Account ARR upload. Cannot restore." });
-
-        const snapshot = await storage.getOpportunitySnapshot(snapshotId, tenantId);
-        if (!snapshot || !snapshot.data) return res.status(400).json({ message: "Account ARR snapshot data not found" });
-
-        const snapshotData = snapshot.data as any[];
-        await storage.deleteAccountArrDataByTenant(tenantId);
-        if (snapshotData.length > 0) {
-          await storage.bulkInsertAccountArrData(
-            snapshotData.map((r: any) => ({ ...r, tenantId }))
-          );
+        if (snapshotId) {
+          const snapshot = await storage.getOpportunitySnapshot(snapshotId, tenantId);
+          if (snapshot && snapshot.data) {
+            const snapshotData = snapshot.data as any[];
+            await storage.deleteAccountArrDataByTenant(tenantId);
+            if (snapshotData.length > 0) {
+              await storage.bulkInsertAccountArrData(
+                snapshotData.map((r: any) => ({ ...r, tenantId }))
+              );
+            }
+            dataRestored = true;
+          }
         }
       }
 
       await storage.deactivateUploadsByType(tenantId, upload.dataType);
       await storage.activateUpload(uploadId, tenantId);
 
-      res.json({ success: true, message: `Upload "${upload.fileName}" is now active` });
+      const msg = dataRestored
+        ? `Upload "${upload.fileName}" is now active. Data restored from snapshot.`
+        : `Upload "${upload.fileName}" is now marked as active. No snapshot was available to restore data — the current data in the system remains unchanged.`;
+      res.json({ success: true, message: msg, dataRestored });
     } catch (err: any) {
       console.error("Activate upload error:", err);
       res.status(500).json({ message: "Failed to activate upload" });
