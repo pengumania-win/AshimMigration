@@ -209,6 +209,9 @@ export default function ForecastBuilder() {
   const [convRateInput, setConvRateInput] = useState("");
   const [editingFlowOverride, setEditingFlowOverride] = useState<{ key: string; mode: "conv" | "pipe" } | null>(null);
   const [flowOverrideValue, setFlowOverrideValue] = useState("");
+  const [flowHandicapPct, setFlowHandicapPct] = useState(0);
+  const [editingFlowHandicap, setEditingFlowHandicap] = useState(false);
+  const [flowHandicapInput, setFlowHandicapInput] = useState("");
 
   const filterParams = useMemo(() => {
     const p: string[] = [];
@@ -467,7 +470,9 @@ export default function ForecastBuilder() {
   const flowCWB = builderData?.flow?.totalCWB ?? 0;
   const flowCWP = builderData?.flow?.totalCWP ?? 0;
   const flowClosed = builderData?.flow?.totalClosed ?? 0;
-  const flowToGo = builderData?.flow?.convertedToGo ?? builderData?.flow?.adjustedToGo ?? 0;
+  const flowToGoRaw = builderData?.flow?.convertedToGo ?? builderData?.flow?.adjustedToGo ?? 0;
+  const flowHandicapAmt = flowToGoRaw * (flowHandicapPct / 100);
+  const flowToGo = flowToGoRaw + flowHandicapAmt;
   const flowTot = flowClosed + flowToGo;
   const dscCWB = builderData?.largeDsc?.totalCWB ?? 0;
   const dscCWP = builderData?.largeDsc?.totalCWP ?? 0;
@@ -955,7 +960,42 @@ export default function ForecastBuilder() {
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowCWB)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowCWP)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">{localConversionRate}%</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums" onClick={e => e.stopPropagation()}>
+                      {editingFlowHandicap ? (
+                        <span className="inline-flex items-center gap-0.5 justify-end">
+                          <Input
+                            type="text"
+                            className="h-5 w-14 text-xs text-right tabular-nums"
+                            value={flowHandicapInput}
+                            onChange={e => setFlowHandicapInput(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === "Enter") {
+                                const val = parseFloat(flowHandicapInput);
+                                if (!isNaN(val)) setFlowHandicapPct(val);
+                                setEditingFlowHandicap(false);
+                              }
+                              if (e.key === "Escape") setEditingFlowHandicap(false);
+                            }}
+                            onBlur={() => {
+                              const val = parseFloat(flowHandicapInput);
+                              if (!isNaN(val)) setFlowHandicapPct(val);
+                              setEditingFlowHandicap(false);
+                            }}
+                            autoFocus
+                            data-testid="input-flow-handicap"
+                          />
+                          <span className="text-xs">%</span>
+                        </span>
+                      ) : (
+                        <span
+                          className={`cursor-pointer hover:underline font-semibold ${flowHandicapPct !== 0 ? "text-amber-600" : "text-muted-foreground"}`}
+                          onClick={() => { setFlowHandicapInput(String(flowHandicapPct)); setEditingFlowHandicap(true); }}
+                          data-testid="text-flow-handicap"
+                        >
+                          {flowHandicapPct !== 0 ? `${flowHandicapPct > 0 ? "+" : ""}${flowHandicapPct}%` : "—"}
+                        </span>
+                      )}
+                    </td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowTot)}</td>
                   </tr>
 
@@ -1005,7 +1045,13 @@ export default function ForecastBuilder() {
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
-                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm text-blue-600">{localConversionRate}%</td>
+                        <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">
+                          {flowHandicapPct !== 0 ? (
+                            <span className="text-amber-600">{flowHandicapPct > 0 ? "+" : ""}{flowHandicapPct}%</span>
+                          ) : (
+                            <span className="text-blue-600">{localConversionRate}%</span>
+                          )}
+                        </td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowToGo)}</td>
                       </tr>
                       {expanded.flow_togo && (
@@ -1532,7 +1578,8 @@ export default function ForecastBuilder() {
                   )}
 
                   <p>
-                    <span className="font-medium text-foreground">Flow</span> ({fl.accounts.length} accts, {fmtShort(flowTot)}): {fmtShort(flowPipeline)} pipeline × {convRate}% = {fmtShort(fl.convertedToGo ?? 0)} to-go
+                    <span className="font-medium text-foreground">Flow</span> ({fl.accounts.length} accts, {fmtShort(flowTot)}): {fmtShort(flowPipeline)} pipeline × {convRate}% = {fmtShort(flowToGoRaw)} to-go
+                    {flowHandicapPct !== 0 && <span className="text-amber-600"> {flowHandicapPct > 0 ? "+" : ""}{flowHandicapPct}% handicap ({fmtShort(flowHandicapAmt)})</span>}
                     {fl.buckets && fl.buckets.length > 0 && (
                       <span>. {fl.buckets.map(b => `${b.label}: ${b.dealCount} (${fmtShort(b.totalAmount)})`).join(", ")}</span>
                     )}
@@ -1574,25 +1621,37 @@ export default function ForecastBuilder() {
             )}
 
             {builderData && (() => {
-              const allAccounts = [
-                ...builderData.largeDeals.accounts,
-                ...builderData.flow.accounts,
-                ...builderData.largeDsc.accounts,
-                ...builderData.smallDsc.accounts,
-              ];
+              const catAccounts = {
+                ld: builderData.largeDeals.accounts,
+                flow: builderData.flow.accounts,
+                dsc: builderData.largeDsc.accounts,
+                sdsc: builderData.smallDsc.accounts,
+              };
+              const allAccounts = [...catAccounts.ld, ...catAccounts.flow, ...catAccounts.dsc, ...catAccounts.sdsc];
               const groupLevel = regionFilter.length > 0 ? "region" : areaFilter.length > 0 ? "region" : geoFilter.length > 0 ? "area" : "geo";
               const groupLabel = regionFilter.length > 0 ? "Region" : areaFilter.length > 0 ? "Region" : geoFilter.length > 0 ? "Area" : "Geo";
-              const territoryMap = new Map<string, { closed: number; toGo: number; forecast: number; deals: number; flagged: number }>();
-              allAccounts.forEach(a => {
-                const key = groupLevel === "geo" ? (a.geo || "Unassigned") : groupLevel === "area" ? (a.area || a.geo || "Unassigned") : (a.region || a.area || "Unassigned");
-                const existing = territoryMap.get(key) || { closed: 0, toGo: 0, forecast: 0, deals: 0, flagged: 0 };
+              const getKey = (a: AccountRow) => groupLevel === "geo" ? (a.geo || "Unassigned") : groupLevel === "area" ? (a.area || a.geo || "Unassigned") : (a.region || a.area || "Unassigned");
+
+              const territoryMap = new Map<string, { closed: number; toGo: number; forecast: number; deals: number; flagged: number; ldCount: number; ldForecast: number; flowCount: number; flowForecast: number; dscCount: number; dscForecast: number; topDeal: string; topDealAmt: number }>();
+              const addToTerritory = (a: AccountRow, cat: string) => {
+                const key = getKey(a);
+                const existing = territoryMap.get(key) || { closed: 0, toGo: 0, forecast: 0, deals: 0, flagged: 0, ldCount: 0, ldForecast: 0, flowCount: 0, flowForecast: 0, dscCount: 0, dscForecast: 0, topDeal: "", topDealAmt: 0 };
                 existing.closed += a.closed;
                 existing.toGo += (a.commit + a.probable + (a.handicapAmount || 0));
                 existing.forecast += a.totalForecast;
                 existing.deals += a.oppCount;
                 existing.flagged += a.isFlagged ? 1 : 0;
+                if (cat === "ld") { existing.ldCount++; existing.ldForecast += a.totalForecast; }
+                else if (cat === "flow") { existing.flowCount++; existing.flowForecast += a.totalForecast; }
+                else { existing.dscCount++; existing.dscForecast += a.totalForecast; }
+                if (Math.abs(a.totalForecast) > Math.abs(existing.topDealAmt)) { existing.topDeal = a.name; existing.topDealAmt = a.totalForecast; }
                 territoryMap.set(key, existing);
-              });
+              };
+              catAccounts.ld.forEach(a => addToTerritory(a, "ld"));
+              catAccounts.flow.forEach(a => addToTerritory(a, "flow"));
+              catAccounts.dsc.forEach(a => addToTerritory(a, "dsc"));
+              catAccounts.sdsc.forEach(a => addToTerritory(a, "dsc"));
+
               const territories = Array.from(territoryMap.entries())
                 .map(([name, d]) => ({ name, ...d }))
                 .sort((a, b) => Math.abs(b.forecast) - Math.abs(a.forecast));
@@ -1620,16 +1679,29 @@ export default function ForecastBuilder() {
                         </thead>
                         <tbody>
                           {territories.map(r => (
-                            <tr key={r.name} className="border-b border-border/20 hover:bg-muted/40">
-                              <td className="py-1 px-2 font-medium text-foreground truncate max-w-[140px]">{r.name}</td>
-                              <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.closed)}</td>
-                              <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.toGo)}</td>
-                              <td className="py-1 px-2 text-right tabular-nums font-medium text-foreground">{fmtShort(r.forecast)}</td>
-                              <td className="py-1 px-2 text-right tabular-nums">{r.deals}</td>
-                              <td className="py-1 px-2 text-right tabular-nums">
-                                {r.flagged > 0 ? <span className="text-red-500">{r.flagged}</span> : <span className="text-muted-foreground/50">—</span>}
-                              </td>
-                            </tr>
+                            <React.Fragment key={r.name}>
+                              <tr className="border-b border-border/20 hover:bg-muted/40">
+                                <td className="py-1 px-2 font-medium text-foreground truncate max-w-[140px]">{r.name}</td>
+                                <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.closed)}</td>
+                                <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.toGo)}</td>
+                                <td className="py-1 px-2 text-right tabular-nums font-medium text-foreground">{fmtShort(r.forecast)}</td>
+                                <td className="py-1 px-2 text-right tabular-nums">{r.deals}</td>
+                                <td className="py-1 px-2 text-right tabular-nums">
+                                  {r.flagged > 0 ? <span className="text-red-500">{r.flagged}</span> : <span className="text-muted-foreground/50">—</span>}
+                                </td>
+                              </tr>
+                              <tr className="border-b border-border/10">
+                                <td colSpan={6} className="py-0.5 px-2 text-[10px] text-muted-foreground">
+                                  {r.ldCount > 0 && <span>LD: {r.ldCount} ({fmtShort(r.ldForecast)})</span>}
+                                  {r.ldCount > 0 && r.flowCount > 0 && <span> · </span>}
+                                  {r.flowCount > 0 && <span>Flow: {r.flowCount} ({fmtShort(r.flowForecast)})</span>}
+                                  {(r.ldCount > 0 || r.flowCount > 0) && r.dscCount > 0 && <span> · </span>}
+                                  {r.dscCount > 0 && <span>DSC: {r.dscCount} ({fmtShort(r.dscForecast)})</span>}
+                                  {r.forecast !== 0 && <span> · {Math.round((r.closed / r.forecast) * 100)}% closed</span>}
+                                  {r.topDeal && <span> · Top: {r.topDeal} {fmtShort(r.topDealAmt)}</span>}
+                                </td>
+                              </tr>
+                            </React.Fragment>
                           ))}
                         </tbody>
                       </table>
