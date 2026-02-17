@@ -279,7 +279,7 @@ function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved, embed
         <div className={embedded ? "overflow-hidden" : "mt-2 border border-primary/20 shadow-md overflow-hidden rounded-lg"} data-testid="chat-panel">
           <div
             ref={scrollRef}
-            className="h-[320px] overflow-y-auto p-3 space-y-3 bg-muted/20"
+            className="h-[160px] overflow-y-auto p-3 space-y-3 bg-muted/20"
             data-testid="chat-messages"
           >
             {messages.map((msg, i) => (
