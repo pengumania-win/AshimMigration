@@ -1878,6 +1878,7 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("general");
+  const [agentType, setAgentType] = useState<"account" | "territory">("account");
   const [promptInstructions, setPromptInstructions] = useState("");
 
   const { data: templates = [], isLoading } = useQuery<any[]>({
@@ -1938,6 +1939,7 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
     setName("");
     setDescription("");
     setCategory("general");
+    setAgentType("account");
     setPromptInstructions("");
   };
 
@@ -1946,12 +1948,13 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
     setName(t.name);
     setDescription(t.description || "");
     setCategory(t.category || "general");
+    setAgentType(t.agentType || "account");
     setPromptInstructions(t.promptInstructions);
     setShowForm(true);
   };
 
   const handleSave = () => {
-    const data = { name, description, category, promptInstructions };
+    const data = { name, description, category, agentType, promptInstructions };
     if (editingId) {
       updateMutation.mutate({ id: editingId, data });
     } else {
@@ -1965,6 +1968,7 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
     renewal: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
     risk: "bg-red-500/10 text-red-600 dark:text-red-400",
     general: "bg-slate-500/10 text-slate-600 dark:text-slate-400",
+    acceleration: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
   };
 
   return (
@@ -1998,7 +2002,7 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-3 gap-4">
                   <div className="space-y-2">
                     <Label>Action Name</Label>
                     <Input
@@ -2007,6 +2011,18 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                       placeholder="e.g., Onboarding Welcome Email"
                       data-testid="input-agent-name"
                     />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Agent Type</Label>
+                    <Select value={agentType} onValueChange={v => setAgentType(v as any)}>
+                      <SelectTrigger data-testid="select-agent-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="account">Account (single account)</SelectItem>
+                        <SelectItem value="territory">Territory (cross-account)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="space-y-2">
                     <Label>Category</Label>
@@ -2020,6 +2036,7 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                         <SelectItem value="outreach">Outreach</SelectItem>
                         <SelectItem value="renewal">Renewal</SelectItem>
                         <SelectItem value="risk">Risk Management</SelectItem>
+                        <SelectItem value="acceleration">Sales Acceleration</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -2084,6 +2101,9 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                         <div className="flex items-center gap-2 mb-1">
                           <Zap className="h-4 w-4 text-primary" />
                           <span className="font-semibold">{t.name}</span>
+                          <Badge variant="outline" className={`text-xs ${t.agentType === "territory" ? "border-indigo-300 text-indigo-600 dark:text-indigo-400" : "border-slate-300 text-slate-600 dark:text-slate-400"}`}>
+                            {t.agentType === "territory" ? "Territory" : "Account"}
+                          </Badge>
                           <Badge className={`text-xs ${categoryColors[t.category] || categoryColors.general}`}>
                             {t.category}
                           </Badge>

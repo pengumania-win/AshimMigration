@@ -3145,7 +3145,17 @@ export async function registerRoutes(
           };
         });
 
-      res.json({ threshold, topazThreshold, dealThreshold, accounts: rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts });
+      const allAccounts = mergedAccounts
+        .sort((a, b) => b.totalArr - a.totalArr)
+        .map(a => {
+          const inRuby = rubyAccounts.find(r => r.ultimateParentIdLong === a.ultimateParentIdLong);
+          const inEmerald = emeraldAccounts.find(r => r.ultimateParentIdLong === a.ultimateParentIdLong);
+          const inTopaz = topazAccounts.find(r => r.ultimateParentIdLong === a.ultimateParentIdLong);
+          const tier = inRuby ? "ruby" : inEmerald ? "emerald" : inTopaz ? "topaz" : "none";
+          return mapAccount(a, tier as any);
+        });
+
+      res.json({ threshold, topazThreshold, dealThreshold, accounts: rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts, allAccounts });
     } catch (err) {
       console.error("Ruby accounts error:", err);
       res.status(500).json({ message: "Failed to load ruby accounts" });
@@ -5404,6 +5414,85 @@ Return your response as JSON with this structure:
     } catch (err) {
       console.error("Execute agent action error:", err);
       res.status(500).json({ message: "Failed to execute agent action" });
+    }
+  });
+
+  app.post("/api/agent-actions/execute-territory", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = (req as any).user?.id || req.session.userId;
+      const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "System";
+      const { templateId, accounts } = req.body;
+      if (!templateId || !accounts || !Array.isArray(accounts) || accounts.length === 0) {
+        return res.status(400).json({ message: "templateId and accounts array are required" });
+      }
+      const template = await storage.getAgentActionTemplate(templateId, tenantId);
+      if (!template) return res.status(404).json({ message: "Template not found" });
+      if (!template.isActive) return res.status(400).json({ message: "Template is inactive" });
+      if (template.agentType !== "territory") return res.status(400).json({ message: "Template is not a territory agent" });
+
+      const fmtD = (v: number) => `$${(v || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+      const accountSummaries = accounts.map((a: any) => {
+        let summary = `- ${a.name} (ID: ${a.id}): $ARR=${fmtD(a.totalArr)}, Pipeline=${fmtD(a.pipelineSum)}, Tier=${a.tier || "none"}`;
+        if (a.products) {
+          const p = a.products;
+          const parts = [];
+          if (p.rpaUnattended) parts.push(`RPA Unattended=$${p.rpaUnattended.toLocaleString()}`);
+          if (p.rpaUser) parts.push(`RPA User=$${p.rpaUser.toLocaleString()}`);
+          if (p.ai) parts.push(`AI=$${p.ai.toLocaleString()}`);
+          if (p.applicationTesting) parts.push(`App Testing=$${p.applicationTesting.toLocaleString()}`);
+          if (p.support) parts.push(`Support=$${p.support.toLocaleString()}`);
+          if (p.other) parts.push(`Other=$${p.other.toLocaleString()}`);
+          if (parts.length > 0) summary += ` | Products: ${parts.join(", ")}`;
+        }
+        if (a.csm) summary += ` | CSM: ${a.csm}`;
+        if (a.ae) summary += ` | AE: ${a.ae}`;
+        if (a.geo) summary += ` | Geo: ${a.geo}`;
+        if (a.area) summary += ` | Area: ${a.area}`;
+        return summary;
+      }).join("\n");
+
+      let prompt = template.promptInstructions;
+      prompt = prompt.replace(/\{\{accounts\}\}/g, accountSummaries);
+      prompt = prompt.replace(/\{\{accountCount\}\}/g, String(accounts.length));
+      prompt = prompt.replace(/\{\{totalArr\}\}/g, fmtD(accounts.reduce((s: number, a: any) => s + (a.totalArr || 0), 0)));
+      prompt = prompt.replace(/\{\{totalPipeline\}\}/g, fmtD(accounts.reduce((s: number, a: any) => s + (a.pipelineSum || 0), 0)));
+      prompt = prompt.replace(/\{\{[^}]+\}\}/g, 'N/A');
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: "You are a senior revenue intelligence analyst and sales strategist. Generate actionable, specific, and measurable recommendations for enterprise sales managers. Format your output as a professional execution plan email that a VP of Sales could send to their team." },
+          { role: "user", content: prompt },
+        ],
+        max_tokens: 4000,
+        temperature: 0.7,
+      });
+
+      const outputText = completion.choices[0]?.message?.content || "No output generated.";
+
+      const run = await storage.createAgentActionRun({
+        tenantId,
+        templateId,
+        templateName: template.name,
+        targetType: "territory",
+        targetKey: `territory_${accounts.length}_accounts`,
+        targetName: `${accounts.length} accounts`,
+        contextJson: { accountCount: accounts.length, accountNames: accounts.map((a: any) => a.name).slice(0, 20) },
+        outputText,
+        status: "completed",
+        createdById: userId!,
+        createdByName: userName,
+      });
+
+      res.json(run);
+    } catch (err) {
+      console.error("Execute territory agent action error:", err);
+      res.status(500).json({ message: "Failed to execute territory agent action" });
     }
   });
 

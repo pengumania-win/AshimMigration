@@ -38,6 +38,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Gem,
   Save,
   Loader2,
@@ -67,9 +73,13 @@ import {
   Shield,
   Wrench,
   Crown,
+  Bot,
+  Zap,
+  Clipboard,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 interface ProductBreakdown {
   rpaUnattended: number;
@@ -456,7 +466,7 @@ export default function RubyAccounts() {
   const [editingRow, setEditingRow] = useState<string | null>(null);
   const [editValues, setEditValues] = useState<Record<string, { csm: string; actionPlan: string; status: string }>>({});
   const [savingRow, setSavingRow] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz" | "large_deals" | "all">("ruby");
+  const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz" | "large_deals" | "all">("all");
   const [accountSearch, setAccountSearch] = useState("");
   const [groupBy, setGroupBy] = useState<"parent" | "account">("parent");
   const [selectedQuarter, setSelectedQuarter] = useState<string>("all");
@@ -466,6 +476,10 @@ export default function RubyAccounts() {
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadRubyVisibleFilters);
   const [activeFilters, setActiveFilters] = useState<Record<string, string[]>>({});
   const [expandedAccounts, setExpandedAccounts] = useState<Set<string>>(new Set());
+  const [agentOutputDialogOpen, setAgentOutputDialogOpen] = useState(false);
+  const [agentOutput, setAgentOutput] = useState<{ title: string; output: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
 
   const { data: tenant } = useQuery<any>({ queryKey: ["/api/tenant"] });
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
@@ -486,7 +500,7 @@ export default function RubyAccounts() {
     ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end, groupBy }]
     : ["/api/ruby/accounts", { groupBy }];
 
-  const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; dealThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[]; largeDealsAccounts: AccountEntry[] }>({
+  const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; dealThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[]; largeDealsAccounts: AccountEntry[]; allAccounts: AccountEntry[] }>({
     queryKey,
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -531,6 +545,60 @@ export default function RubyAccounts() {
     mutationFn: async (body: any) => apiRequest("POST", "/api/account-assignments", body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/account-assignments"] }),
   });
+
+  const { data: agentTemplates = [] } = useQuery<any[]>({
+    queryKey: ["/api/agent-actions/templates"],
+  });
+
+  const territoryAgents = useMemo(() =>
+    agentTemplates.filter((t: any) => t.agentType === "territory" && t.isActive),
+    [agentTemplates]
+  );
+
+  const territoryAgentMutation = useMutation({
+    mutationFn: async ({ templateId, accounts }: { templateId: number; accounts: any[] }) => {
+      const res = await apiRequest("POST", "/api/agent-actions/execute-territory", {
+        templateId,
+        accounts: accounts.map(a => ({
+          id: a.ultimateParentIdLong,
+          name: a.ultimateParentName,
+          totalArr: a.totalArr,
+          pipelineSum: a.pipelineSum,
+          tier: a.tier,
+          products: a.products,
+          csm: a.csm,
+          ae: a.ae,
+          geo: a.geo,
+          area: a.area,
+        })),
+      });
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      setAgentOutput({ title: data.templateName || "Agent Output", output: data.outputText });
+      setAgentOutputDialogOpen(true);
+      toast({ title: "Agent completed", description: `Analyzed ${data.targetName}` });
+    },
+    onError: (e: any) => {
+      toast({ title: "Agent failed", description: e.message, variant: "destructive" });
+    },
+  });
+
+  const handleRunTerritoryAgent = (templateId: number) => {
+    if (displayAccounts.length === 0) {
+      toast({ title: "No accounts", description: "No accounts are currently displayed to analyze.", variant: "destructive" });
+      return;
+    }
+    territoryAgentMutation.mutate({ templateId, accounts: displayAccounts.slice(0, 50) });
+  };
+
+  const handleCopyAgentOutput = () => {
+    if (agentOutput?.output) {
+      navigator.clipboard.writeText(agentOutput.output);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  };
 
   const handleEdit = (account: AccountEntry) => {
     setEditingRow(account.ultimateParentIdLong);
@@ -580,15 +648,7 @@ export default function RubyAccounts() {
   const topazThreshold = data?.topazThreshold ?? 100000;
   const dealThreshold = data?.dealThreshold ?? 100000;
 
-  const allAccounts = useMemo(() => {
-    const combined = [...rubyAccounts, ...emeraldAccounts, ...topazAccounts, ...largeDealsAccounts];
-    const seen = new Set<string>();
-    return combined.filter(a => {
-      if (seen.has(a.ultimateParentIdLong)) return false;
-      seen.add(a.ultimateParentIdLong);
-      return true;
-    });
-  }, [rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts]);
+  const allAccounts = data?.allAccounts ?? [];
 
   const filterOptionValues = useMemo(() => {
     const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : activeTab === "all" ? allAccounts : topazAccounts;
@@ -737,6 +797,50 @@ export default function RubyAccounts() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        {(() => {
+          const viewOptions = [
+            { value: "all" as const, label: "All Accounts", count: filteredAll.length, icon: Users, iconBg: "bg-slate-100", iconColor: "text-slate-600", labelColor: "text-slate-700", ringColor: "ring-slate-500" },
+            { value: "large_deals" as const, label: "Large Deals", count: filteredLargeDeals.length, icon: TrendingUp, iconBg: "bg-indigo-100", iconColor: "text-indigo-600", labelColor: "text-indigo-700", ringColor: "ring-indigo-500" },
+          ];
+          const currentView = viewOptions.find(v => v.value === activeTab) || viewOptions[0];
+          const isActive = activeTab === "all" || activeTab === "large_deals";
+          const viewArr = activeTab === "large_deals" ? filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0) : filteredAll.reduce((s, a) => s + a.totalArr, 0);
+          const viewPipeline = activeTab === "large_deals" ? filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0) : filteredAll.reduce((s, a) => s + a.pipelineSum, 0);
+          const ViewIcon = currentView.icon;
+          return (
+            <Card className={`transition-all ${isActive ? `ring-2 ${currentView.ringColor} shadow-md` : "border-dashed cursor-pointer hover:shadow-md hover:border-muted-foreground/30"}`} data-testid="button-tab-dynamic">
+              <CardContent className="pt-5 pb-4">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className={`p-2 rounded-lg ${currentView.iconBg}`}><ViewIcon className={`h-5 w-5 ${currentView.iconColor}`} /></div>
+                  <div className="flex-1">
+                    <Select value={activeTab === "large_deals" || activeTab === "all" ? activeTab : "all"} onValueChange={v => setActiveTab(v as any)}>
+                      <SelectTrigger className="border-0 p-0 h-auto shadow-none font-semibold text-sm" data-testid="select-dynamic-view">
+                        <p className={`text-sm font-semibold ${currentView.labelColor}`}>{currentView.label}</p>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {viewOptions.map(opt => (
+                          <SelectItem key={opt.value} value={opt.value}>{opt.label} ({opt.count})</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">{activeTab === "large_deals" ? `Forecast >= ${formatCurrency(dealThreshold)}` : "All account tiers"}</p>
+                  </div>
+                  <Badge variant="secondary" className="text-sm font-bold">{currentView.count}</Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="bg-muted/50 rounded-md px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">{activeTab === "large_deals" ? "Forecast" : "$ARR"}</p>
+                    <p className="text-sm font-bold tabular-nums">{formatCurrency(viewArr)}</p>
+                  </div>
+                  <div className="bg-muted/50 rounded-md px-3 py-2">
+                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Pipeline</p>
+                    <p className="text-sm font-bold tabular-nums">{formatCurrency(viewPipeline)}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })()}
         {[
           { key: "ruby" as const, label: "Ruby", desc: "Negative pipeline", icon: Gem, ringColor: "ring-rose-500", iconBg: "bg-rose-100", iconColor: "text-rose-600", labelColor: "text-rose-700", count: filteredRuby.length, arr: filteredRuby.reduce((s, a) => s + a.totalArr, 0), iarr: filteredRuby.reduce((s, a) => s + a.pipelineSum, 0) },
           { key: "emerald" as const, label: "Emerald", desc: "Positive pipeline", icon: Diamond, ringColor: "ring-emerald-500", iconBg: "bg-emerald-100", iconColor: "text-emerald-600", labelColor: "text-emerald-700", count: filteredEmerald.length, arr: filteredEmerald.reduce((s, a) => s + a.totalArr, 0), iarr: filteredEmerald.reduce((s, a) => s + a.pipelineSum, 0) },
@@ -768,65 +872,73 @@ export default function RubyAccounts() {
             </Card>
           );
         })}
-        {(() => {
-          const dynamicTab = activeTab === "large_deals"
-            ? { label: "Large Deals", desc: `Forecast >= ${formatCurrency(dealThreshold)}`, icon: TrendingUp, ringColor: "ring-indigo-500", iconBg: "bg-indigo-100", iconColor: "text-indigo-600", labelColor: "text-indigo-700", count: filteredLargeDeals.length, arr: filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0), iarr: filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0) }
-            : activeTab === "all"
-            ? { label: "All Accounts", desc: "Combined view", icon: Users, ringColor: "ring-slate-500", iconBg: "bg-slate-100", iconColor: "text-slate-600", labelColor: "text-slate-700", count: filteredAll.length, arr: filteredAll.reduce((s, a) => s + a.totalArr, 0), iarr: filteredAll.reduce((s, a) => s + a.pipelineSum, 0) }
-            : null;
-          if (!dynamicTab) return (
-            <Card className="border-dashed cursor-pointer hover:shadow-md hover:border-muted-foreground/30 transition-all" data-testid="button-tab-dynamic">
-              <CardContent className="pt-5 pb-4">
-                <Select value={activeTab} onValueChange={v => setActiveTab(v as any)}>
-                  <SelectTrigger className="border-0 p-0 h-auto shadow-none font-semibold text-sm w-full" data-testid="select-dynamic-view">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-indigo-100"><TrendingUp className="h-5 w-5 text-indigo-600" /></div>
-                      <div className="text-left"><p className="text-sm font-semibold text-indigo-700">More Views</p><p className="text-xs text-muted-foreground">Select a view</p></div>
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="large_deals">Large Deals ({filteredLargeDeals.length})</SelectItem>
-                    <SelectItem value="all">All Accounts ({filteredAll.length})</SelectItem>
-                  </SelectContent>
-                </Select>
-              </CardContent>
-            </Card>
-          );
-          const DynIcon = dynamicTab.icon;
-          return (
-            <Card className={`ring-2 ${dynamicTab.ringColor} shadow-md transition-all`} data-testid={`button-tab-dynamic`}>
-              <CardContent className="pt-5 pb-4">
-                <div className="flex items-center gap-3 mb-3">
-                  <div className={`p-2 rounded-lg ${dynamicTab.iconBg}`}><DynIcon className={`h-5 w-5 ${dynamicTab.iconColor}`} /></div>
-                  <div className="flex-1">
-                    <Select value={activeTab} onValueChange={v => setActiveTab(v as any)}>
-                      <SelectTrigger className="border-0 p-0 h-auto shadow-none font-semibold text-sm" data-testid="select-dynamic-view">
-                        <p className={`text-sm font-semibold ${dynamicTab.labelColor}`}>{dynamicTab.label}</p>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="large_deals">Large Deals ({filteredLargeDeals.length})</SelectItem>
-                        <SelectItem value="all">All Accounts ({filteredAll.length})</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground">{dynamicTab.desc}</p>
-                  </div>
-                  <Badge variant="secondary" className="text-sm font-bold">{dynamicTab.count}</Badge>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-muted/50 rounded-md px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">{activeTab === "large_deals" ? "Forecast" : "$ARR"}</p>
-                    <p className="text-sm font-bold tabular-nums">{formatCurrency(dynamicTab.arr)}</p>
-                  </div>
-                  <div className="bg-muted/50 rounded-md px-3 py-2">
-                    <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Pipeline</p>
-                    <p className="text-sm font-bold tabular-nums">{formatCurrency(dynamicTab.iarr)}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })()}
       </div>
+
+      {territoryAgents.length > 0 && (
+        <Card className="border-indigo-200 dark:border-indigo-800/50 bg-gradient-to-r from-indigo-50/50 to-slate-50/50 dark:from-indigo-950/20 dark:to-slate-950/20">
+          <CardContent className="py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-indigo-100 dark:bg-indigo-900/40">
+                  <Bot className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-indigo-700 dark:text-indigo-300">Territory Agent Library</p>
+                  <p className="text-xs text-muted-foreground">Run AI agents across {displayAccounts.length} visible accounts</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {territoryAgentMutation.isPending && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Analyzing accounts...</span>
+                  </div>
+                )}
+                {territoryAgents.map((agent: any) => (
+                  <Button
+                    key={agent.id}
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 border-indigo-200 dark:border-indigo-700 hover:bg-indigo-100 dark:hover:bg-indigo-900/40"
+                    onClick={() => handleRunTerritoryAgent(agent.id)}
+                    disabled={territoryAgentMutation.isPending || displayAccounts.length === 0}
+                    data-testid={`btn-run-territory-agent-${agent.id}`}
+                  >
+                    <Zap className="h-3.5 w-3.5 text-indigo-600" />
+                    {agent.name}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Dialog open={agentOutputDialogOpen} onOpenChange={setAgentOutputDialogOpen}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Bot className="h-5 w-5 text-indigo-600" />
+              {agentOutput?.title || "Agent Output"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="relative">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="absolute top-2 right-2 h-8 gap-1.5"
+              onClick={handleCopyAgentOutput}
+              data-testid="btn-copy-agent-output"
+            >
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Clipboard className="h-3.5 w-3.5" />}
+              {copied ? "Copied" : "Copy"}
+            </Button>
+            <div className="bg-muted/50 rounded-lg p-4 mt-2">
+              <pre className="whitespace-pre-wrap text-sm font-mono leading-relaxed">{agentOutput?.output}</pre>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardHeader>

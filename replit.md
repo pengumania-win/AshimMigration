@@ -66,6 +66,12 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-17: Added `accountProductData` table (accountUltimateParentName, ultimateParentAccountId, total4qArr, rpaUnattended, rpaUser, ai, applicationTesting, support, other). "Product Info" upload option in Admin Center. Joined to accounts by ultimateParentAccountId.
 - 2026-02-17: Account Management table now shows product type columns (RPA Unattended, RPA User, AI, App Test, Support, Other) instead of Territory column. Total 4Q ARR not repeated since $ARR column already shows it.
 
+- 2026-02-17: Account Management: "More Views" card moved to first position (card 1), defaults to "All Accounts" on page load. Ruby/Emerald/Topaz remain as cards 2-4.
+- 2026-02-17: Fixed account vs parent toggle totals: backend now returns `allAccounts` array (all merged accounts) instead of frontend building it from subsets. Ensures totals match regardless of groupBy mode.
+- 2026-02-17: Added `agentType` field to agentActionTemplates schema ("account" | "territory"). Admin Center Agent Actions tab shows type selector and badge. Territory agents run across multiple accounts, Account agents run on single accounts.
+- 2026-02-17: Added "Sales Acceleration Plan" seeded territory agent: reviews product portfolio and pipeline data, generates execution plan email with product adoption gaps, pipeline building actions, risk mitigation, and weekly cadence.
+- 2026-02-17: Added Territory Agent Library box on Account Management page: shows territory agents as action buttons, runs them across visible accounts via POST /api/agent-actions/execute-territory. Output displayed in dialog with copy-to-clipboard.
+
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
 - **OpenAI**: Utilized for AI-powered NLP theme summarization in account functional assignments (specifically gpt-5.1). Also used for voice executive summary on dashboard (gpt-audio, nova voice).

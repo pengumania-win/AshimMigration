@@ -717,6 +717,7 @@ export const agentActionTemplates = pgTable("agent_action_templates", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   category: text("category").notNull().default("general"),
+  agentType: text("agent_type").notNull().default("account"),
   promptInstructions: text("prompt_instructions").notNull(),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
