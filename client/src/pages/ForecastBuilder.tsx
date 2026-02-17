@@ -1930,36 +1930,54 @@ export default function ForecastBuilder() {
                   )}
                   <div>
                     <h4 className="text-xs font-semibold mb-1.5 flex items-center gap-1"><FileText className="size-3" /> Opportunities ({selectedAccount.opportunities?.length || 0})</h4>
-                    <div className="space-y-1.5">
-                      {(selectedAccount.opportunities || [])
-                        .sort((a, b) => Math.abs(b.iArr) - Math.abs(a.iArr))
-                        .map(opp => (
-                        <div key={opp.opportunityId} className="bg-muted/30 rounded-lg p-2 border border-border/30" data-testid={`ws-opp-${opp.opportunityId}`}>
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="text-xs font-medium truncate">{opp.name}</p>
-                              <p className="text-[10px] text-muted-foreground">
-                                {opp.stage} {opp.forecastCategory && `· ${opp.forecastCategory}`}
-                              </p>
-                            </div>
-                            <span className={`text-xs font-semibold tabular-nums shrink-0 ${opp.iArr < 0 ? "text-red-500" : "text-green-600"}`}>
-                              {fmtShort(opp.iArr)}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-3 mt-1 text-[10px] text-muted-foreground">
-                            {opp.ownerName && <span className="inline-flex items-center gap-0.5"><User className="size-2.5" />{opp.ownerName}</span>}
-                            {opp.closeDate && <span className="inline-flex items-center gap-0.5"><Calendar className="size-2.5" />{opp.closeDate}</span>}
-                            {opp.probability != null && <span>{Math.round(opp.probability)}%</span>}
-                            {opp.riskScore > 0 && <span className="text-amber-500">Risk: {opp.riskScore}</span>}
-                          </div>
-                          {opp.nextStep && <p className="text-[10px] text-muted-foreground/70 mt-1 italic">Next: {opp.nextStep}</p>}
-                        </div>
-                      ))}
-                      {(!selectedAccount.opportunities || selectedAccount.opportunities.length === 0) && (
+                    {(selectedAccount.opportunities && selectedAccount.opportunities.length > 0) ? (
+                      <div className="border border-border/30 rounded-lg overflow-hidden">
+                        <table className="w-full text-[11px]">
+                          <thead>
+                            <tr className="bg-muted/50 text-muted-foreground">
+                              <th className="py-1.5 px-2 text-left font-medium">Opportunity</th>
+                              <th className="py-1.5 px-2 text-left font-medium">Stage</th>
+                              <th className="py-1.5 px-2 text-left font-medium">Forecast Cat.</th>
+                              <th className="py-1.5 px-2 text-right font-medium">iARR</th>
+                              <th className="py-1.5 px-2 text-left font-medium">Owner</th>
+                              <th className="py-1.5 px-2 text-left font-medium">Close</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(selectedAccount.opportunities || [])
+                              .sort((a, b) => Math.abs(b.iArr) - Math.abs(a.iArr))
+                              .map(opp => (
+                              <tr key={opp.opportunityId} className="border-t border-border/20 hover:bg-accent/20" data-testid={`ws-opp-${opp.opportunityId}`}>
+                                <td className="py-1.5 px-2">
+                                  <p className="font-medium truncate max-w-[140px]" title={opp.name}>{opp.name}</p>
+                                  {opp.nextStep && <p className="text-[9px] text-muted-foreground/60 italic truncate max-w-[140px]">Next: {opp.nextStep}</p>}
+                                </td>
+                                <td className="py-1.5 px-2 text-muted-foreground whitespace-nowrap">{opp.stage || "—"}</td>
+                                <td className="py-1.5 px-2 whitespace-nowrap">
+                                  {opp.forecastCategory ? (
+                                    <Badge variant="outline" className={`text-[9px] h-4 px-1 font-normal ${
+                                      opp.forecastCategory.toLowerCase().includes("commit") ? "border-green-500/50 text-green-600" :
+                                      opp.forecastCategory.toLowerCase().includes("closed") ? "border-blue-500/50 text-blue-600" :
+                                      opp.forecastCategory.toLowerCase().includes("probable") || opp.forecastCategory.toLowerCase().includes("best") ? "border-amber-500/50 text-amber-600" :
+                                      opp.forecastCategory.toLowerCase().includes("upside") ? "border-purple-500/50 text-purple-600" :
+                                      "border-muted-foreground/30 text-muted-foreground"
+                                    }`}>{opp.forecastCategory}</Badge>
+                                  ) : <span className="text-muted-foreground/40">—</span>}
+                                </td>
+                                <td className={`py-1.5 px-2 text-right tabular-nums font-semibold ${opp.iArr < 0 ? "text-red-500" : "text-green-600"}`}>
+                                  {fmtShort(opp.iArr)}
+                                </td>
+                                <td className="py-1.5 px-2 text-muted-foreground truncate max-w-[80px]" title={opp.ownerName || ""}>{opp.ownerName || "—"}</td>
+                                <td className="py-1.5 px-2 text-muted-foreground whitespace-nowrap">{opp.closeDate || "—"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
                         <p className="text-xs text-muted-foreground/50 text-center py-4">No opportunity details available</p>
                       )}
                     </div>
-                  </div>
                 </>
               )}
               {workspaceTab === "comments" && (
