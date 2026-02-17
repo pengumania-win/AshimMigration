@@ -3851,8 +3851,7 @@ Guidelines:
   app.get("/api/account-assignments/my-actions", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = (req as any).user.tenantId;
-      const userEmail = (req as any).user.email;
-      const assignments = await storage.getAccountFunctionalAssignmentsByPerson(tenantId, userEmail);
+      const assignments = await storage.getAccountFunctionalAssignments(tenantId);
       res.json(assignments);
     } catch (err) {
       console.error("My actions error:", err);

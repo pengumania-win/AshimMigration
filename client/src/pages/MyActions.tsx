@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -31,6 +33,8 @@ import {
   Sparkles,
   ChevronDown,
   ChevronRight,
+  Search,
+  ExternalLink,
 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -64,7 +68,10 @@ const FUNCTION_TYPES = [
 ];
 
 export default function MyActions() {
+  const [, navigate] = useLocation();
   const [filterFunction, setFilterFunction] = useState<string>("all");
+  const [filterPerson, setFilterPerson] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [nlpResult, setNlpResult] = useState<NlpResult | null>(null);
   const [nlpLoading, setNlpLoading] = useState(false);
   const [expandedThemes, setExpandedThemes] = useState(false);
@@ -73,21 +80,49 @@ export default function MyActions() {
     queryKey: ["/api/account-assignments/my-actions"],
   });
 
+  const withActions = useMemo(() => {
+    return (assignments || []).filter(a => a.action && a.action !== "" && a.action !== "No Action");
+  }, [assignments]);
+
+  const uniquePersons = useMemo(() => {
+    const persons = new Map<string, string>();
+    withActions.forEach(a => {
+      if (a.assignedPersonName) {
+        persons.set(a.assignedPersonName.toLowerCase(), a.assignedPersonName);
+      }
+    });
+    return Array.from(persons.values()).sort();
+  }, [withActions]);
+
   const filtered = useMemo(() => {
-    if (!assignments) return [];
-    if (filterFunction === "all") return assignments.filter(a => a.action && a.action !== "");
-    return assignments.filter(a => a.functionType === filterFunction && a.action && a.action !== "");
-  }, [assignments, filterFunction]);
+    let result = withActions;
+    if (filterFunction !== "all") {
+      result = result.filter(a => a.functionType === filterFunction);
+    }
+    if (filterPerson !== "all") {
+      result = result.filter(a => a.assignedPersonName?.toLowerCase() === filterPerson.toLowerCase());
+    }
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(a =>
+        a.accountName?.toLowerCase().includes(q) ||
+        a.assignedPersonName?.toLowerCase().includes(q) ||
+        a.action?.toLowerCase().includes(q) ||
+        a.notes?.toLowerCase().includes(q)
+      );
+    }
+    return result;
+  }, [withActions, filterFunction, filterPerson, searchQuery]);
 
   const functionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    (assignments || []).filter(a => a.action && a.action !== "").forEach(a => {
+    withActions.forEach(a => {
       counts[a.functionType] = (counts[a.functionType] || 0) + 1;
     });
     return counts;
-  }, [assignments]);
+  }, [withActions]);
 
-  const totalActions = Object.values(functionCounts).reduce((s, c) => s + c, 0);
+  const totalActions = withActions.length;
 
   const runNlpSummary = async () => {
     setNlpLoading(true);
@@ -116,12 +151,22 @@ export default function MyActions() {
             My Actions
           </h1>
           <p className="text-muted-foreground text-sm mt-0.5">
-            Accounts where you are assigned as a functional owner
+            All functional owner assignments and actions across accounts
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search accounts, people..."
+              className="h-9 w-[200px] pl-8 text-sm"
+              data-testid="input-search-actions"
+            />
+          </div>
           <Select value={filterFunction} onValueChange={setFilterFunction}>
-            <SelectTrigger className="w-[200px] h-9" data-testid="select-function-filter">
+            <SelectTrigger className="w-[170px] h-9" data-testid="select-function-filter">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -134,6 +179,17 @@ export default function MyActions() {
                     {functionCounts[fn.key] ? ` (${functionCounts[fn.key]})` : ""}
                   </span>
                 </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={filterPerson} onValueChange={setFilterPerson}>
+            <SelectTrigger className="w-[180px] h-9" data-testid="select-person-filter">
+              <SelectValue placeholder="Filter by person" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All People</SelectItem>
+              {uniquePersons.map(p => (
+                <SelectItem key={p} value={p.toLowerCase()}>{p}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -249,10 +305,10 @@ export default function MyActions() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Your Assigned Actions</CardTitle>
+          <CardTitle>Actions & Assignments</CardTitle>
           <CardDescription>
             {filtered.length === 0
-              ? "No actions assigned to you yet."
+              ? "No actions found."
               : `${filtered.length} action${filtered.length > 1 ? "s" : ""} across ${new Set(filtered.map(a => a.accountKey)).size} account${new Set(filtered.map(a => a.accountKey)).size > 1 ? "s" : ""}`}
           </CardDescription>
         </CardHeader>
@@ -265,7 +321,7 @@ export default function MyActions() {
             <div className="text-center py-12 text-muted-foreground">
               <ClipboardList className="h-12 w-12 mx-auto mb-4 opacity-30" />
               <p className="text-lg font-medium">No Actions Yet</p>
-              <p className="text-sm">You haven't been assigned to any accounts. Ask your team lead to add you via the Account Management page.</p>
+              <p className="text-sm">Assign functional owners via Account Management to see them here.</p>
             </div>
           ) : (
             <div className="rounded-md border">
@@ -275,7 +331,9 @@ export default function MyActions() {
                     <TableHead className="w-[200px]">Account</TableHead>
                     <TableHead className="w-[100px]">Function</TableHead>
                     <TableHead className="w-[140px]">Action</TableHead>
+                    <TableHead className="w-[160px]">Assigned To</TableHead>
                     <TableHead>Notes</TableHead>
+                    <TableHead className="w-[50px]"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -296,8 +354,27 @@ export default function MyActions() {
                         <TableCell>
                           <Badge variant="secondary">{entry.action}</Badge>
                         </TableCell>
-                        <TableCell className="text-sm text-muted-foreground">
+                        <TableCell>
+                          <div>
+                            <p className="text-sm font-medium">{entry.assignedPersonName || "—"}</p>
+                            {entry.assignedPersonEmail && (
+                              <p className="text-xs text-muted-foreground">{entry.assignedPersonEmail}</p>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-sm text-muted-foreground max-w-[300px] truncate">
                           {entry.notes || "—"}
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 w-7 p-0"
+                            onClick={() => navigate(`/app/account?key=${encodeURIComponent(entry.accountKey)}`)}
+                            data-testid={`btn-goto-account-${entry.id}`}
+                          >
+                            <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                          </Button>
                         </TableCell>
                       </TableRow>
                     );
