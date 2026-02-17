@@ -5441,16 +5441,20 @@ Return your response as JSON with this structure:
       const template = templateId ? await storage.getAgentActionTemplate(templateId, tenantId) : null;
       const templateName = template?.name || "AI & App Testing Expansion";
 
-      const qualifyingAccounts = accounts.filter((a: any) => {
+      const allQualifying = accounts.filter((a: any) => {
         if (!a.products || !a.totalArr || a.totalArr <= 0) return false;
         const aiPercent = ((a.products.ai || 0) / a.totalArr) * 100;
         const appTestPercent = ((a.products.applicationTesting || 0) / a.totalArr) * 100;
         return aiPercent < 1 && appTestPercent < 1;
       });
 
-      if (qualifyingAccounts.length === 0) {
+      if (allQualifying.length === 0) {
         return res.json({ items: [], message: "No accounts qualify (all have AI or App Testing >= 1% of ARR)" });
       }
+
+      allQualifying.sort((a: any, b: any) => (b.totalArr || 0) - (a.totalArr || 0));
+      const BATCH_SIZE = 15;
+      const qualifyingAccounts = allQualifying.slice(0, BATCH_SIZE);
 
       const openai = new OpenAI({
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
