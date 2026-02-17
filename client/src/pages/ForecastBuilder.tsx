@@ -277,11 +277,11 @@ export default function ForecastBuilder() {
   const [flowHandicapPct, setFlowHandicapPct] = useState(0);
   const [editingFlowHandicap, setEditingFlowHandicap] = useState(false);
   const [flowHandicapInput, setFlowHandicapInput] = useState("");
-  const [flowBelow50HandicapPct, setFlowBelow50HandicapPct] = useState(0);
-  const [flowAbove50HandicapPct, setFlowAbove50HandicapPct] = useState(0);
-  const [editingFlowBelow50Handicap, setEditingFlowBelow50Handicap] = useState(false);
-  const [editingFlowAbove50Handicap, setEditingFlowAbove50Handicap] = useState(false);
-  const [flowSubHandicapInput, setFlowSubHandicapInput] = useState("");
+  const [flowBelow50ConvRate, setFlowBelow50ConvRate] = useState<number | null>(null);
+  const [flowAbove50ConvRate, setFlowAbove50ConvRate] = useState<number | null>(null);
+  const [editingFlowBelow50Conv, setEditingFlowBelow50Conv] = useState(false);
+  const [editingFlowAbove50Conv, setEditingFlowAbove50Conv] = useState(false);
+  const [flowSubConvInput, setFlowSubConvInput] = useState("");
 
   const filterParams = useMemo(() => {
     const p: string[] = [];
@@ -576,12 +576,12 @@ export default function ForecastBuilder() {
   const flowCWB = builderData?.flow?.totalCWB ?? 0;
   const flowCWP = builderData?.flow?.totalCWP ?? 0;
   const flowClosed = builderData?.flow?.totalClosed ?? 0;
-  const flowBelow50Raw = builderData?.flow?.subgroups?.below50?.convertedToGo ?? 0;
-  const flowAbove50Raw = builderData?.flow?.subgroups?.above50?.convertedToGo ?? 0;
-  const flowBelow50Adj = flowBelow50Raw * (1 + flowBelow50HandicapPct / 100);
-  const flowAbove50Adj = flowAbove50Raw * (1 + flowAbove50HandicapPct / 100);
-  const flowToGoRaw = builderData?.flow?.convertedToGo ?? builderData?.flow?.adjustedToGo ?? 0;
-  const flowHandicapAmt = flowToGoRaw * (flowHandicapPct / 100);
+  const flowBelow50Pipeline = builderData?.flow?.subgroups?.below50?.pipeline ?? 0;
+  const flowAbove50Pipeline = builderData?.flow?.subgroups?.above50?.pipeline ?? 0;
+  const effectiveBelow50Rate = flowBelow50ConvRate ?? localConversionRate;
+  const effectiveAbove50Rate = flowAbove50ConvRate ?? localConversionRate;
+  const flowBelow50Adj = flowBelow50Pipeline * (effectiveBelow50Rate / 100);
+  const flowAbove50Adj = flowAbove50Pipeline * (effectiveAbove50Rate / 100);
   const flowToGo = flowBelow50Adj + flowAbove50Adj;
   const flowTot = flowClosed + flowToGo;
   const dscCWB = builderData?.largeDsc?.totalCWB ?? 0;
@@ -799,25 +799,6 @@ export default function ForecastBuilder() {
           </tr>
         );
       })}
-    </>
-  );
-
-  const FlowBucketRows = ({ buckets }: { buckets: FlowBucket[] }) => (
-    <>
-      {buckets.map((b, i) => (
-        <tr key={i} className="border-b border-border/20 hover:bg-accent/20 text-sm" data-testid={`row-bucket-${i}`}>
-          <td className="py-1.5 px-3 pl-12">
-            <span className="text-muted-foreground">{b.label}</span>
-            <Badge variant="secondary" className="ml-2 text-[10px] tabular-nums">{b.dealCount} deals</Badge>
-            <Badge variant="outline" className="ml-1 text-[10px] tabular-nums">{b.conversionRate}% conv</Badge>
-          </td>
-          <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
-          <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
-          <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(b.totalAmount)}</td>
-          <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
-          <td className="py-1.5 px-3 text-right tabular-nums text-muted-foreground">{fmtComma(b.convertedToGo)}</td>
-        </tr>
-      ))}
     </>
   );
 
@@ -1076,7 +1057,7 @@ export default function ForecastBuilder() {
                         const pipe = builderData.flow.openPipeline ?? 0;
                         const wtdPct = pipe !== 0 ? (flowToGo / pipe * 100) : 0;
                         return (
-                          <span className={(flowBelow50HandicapPct !== 0 || flowAbove50HandicapPct !== 0) ? "text-amber-600" : "text-blue-600"}>
+                          <span className={(flowBelow50ConvRate !== null || flowAbove50ConvRate !== null) ? "text-amber-600" : "text-blue-600"}>
                             {wtdPct.toFixed(1)}%
                           </span>
                         );
@@ -1135,7 +1116,7 @@ export default function ForecastBuilder() {
                           {(() => {
                             const pipe = builderData.flow.openPipeline ?? 0;
                             const wtd = pipe !== 0 ? (flowToGo / pipe * 100) : 0;
-                            return <span className={(flowBelow50HandicapPct !== 0 || flowAbove50HandicapPct !== 0) ? "text-amber-600" : "text-blue-600"}>{wtd.toFixed(1)}%</span>;
+                            return <span className={(flowBelow50ConvRate !== null || flowAbove50ConvRate !== null) ? "text-amber-600" : "text-blue-600"}>{wtd.toFixed(1)}%</span>;
                           })()}
                         </td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowToGo)}</td>
@@ -1159,13 +1140,13 @@ export default function ForecastBuilder() {
                             <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
                             <td className="py-1 px-3 text-right tabular-nums text-xs">{fmtComma(builderData.flow.subgroups.below50.pipeline)}</td>
                             <td className="py-1 px-3 text-right tabular-nums text-xs">
-                              {editingFlowBelow50Handicap ? (
-                                <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowBelow50HandicapPct(v); setEditingFlowBelow50Handicap(false); }}>
+                              {editingFlowBelow50Conv ? (
+                                <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubConvInput); if (!isNaN(v)) setFlowBelow50ConvRate(v); setEditingFlowBelow50Conv(false); }}>
                                   <input
                                     className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5"
-                                    value={flowSubHandicapInput}
-                                    onChange={e => setFlowSubHandicapInput(e.target.value)}
-                                    onBlur={() => { const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowBelow50HandicapPct(v); setEditingFlowBelow50Handicap(false); }}
+                                    value={flowSubConvInput}
+                                    onChange={e => setFlowSubConvInput(e.target.value)}
+                                    onBlur={() => { const v = parseFloat(flowSubConvInput); if (!isNaN(v)) setFlowBelow50ConvRate(v); setEditingFlowBelow50Conv(false); }}
                                     autoFocus
                                     data-testid="input-flow-below50-handicap"
                                   />
@@ -1173,11 +1154,11 @@ export default function ForecastBuilder() {
                                 </form>
                               ) : (
                                 <span
-                                  className={`cursor-pointer hover:underline ${flowBelow50HandicapPct !== 0 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`}
-                                  onClick={(e) => { e.stopPropagation(); setFlowSubHandicapInput(String(flowBelow50HandicapPct)); setEditingFlowBelow50Handicap(true); }}
-                                  data-testid="text-flow-below50-handicap"
+                                  className={`cursor-pointer hover:underline font-semibold ${flowBelow50ConvRate !== null ? "text-amber-600" : "text-blue-600"}`}
+                                  onClick={(e) => { e.stopPropagation(); setFlowSubConvInput(String(effectiveBelow50Rate)); setEditingFlowBelow50Conv(true); }}
+                                  data-testid="text-flow-below50-conv"
                                 >
-                                  {flowBelow50HandicapPct !== 0 ? `${flowBelow50HandicapPct > 0 ? "+" : ""}${flowBelow50HandicapPct}%` : "—"}
+                                  {effectiveBelow50Rate}%
                                 </span>
                               )}
                             </td>
@@ -1207,13 +1188,13 @@ export default function ForecastBuilder() {
                             <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
                             <td className="py-1 px-3 text-right tabular-nums text-xs">{fmtComma(builderData.flow.subgroups.above50.pipeline)}</td>
                             <td className="py-1 px-3 text-right tabular-nums text-xs">
-                              {editingFlowAbove50Handicap ? (
-                                <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowAbove50HandicapPct(v); setEditingFlowAbove50Handicap(false); }}>
+                              {editingFlowAbove50Conv ? (
+                                <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubConvInput); if (!isNaN(v)) setFlowAbove50ConvRate(v); setEditingFlowAbove50Conv(false); }}>
                                   <input
                                     className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5"
-                                    value={flowSubHandicapInput}
-                                    onChange={e => setFlowSubHandicapInput(e.target.value)}
-                                    onBlur={() => { const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowAbove50HandicapPct(v); setEditingFlowAbove50Handicap(false); }}
+                                    value={flowSubConvInput}
+                                    onChange={e => setFlowSubConvInput(e.target.value)}
+                                    onBlur={() => { const v = parseFloat(flowSubConvInput); if (!isNaN(v)) setFlowAbove50ConvRate(v); setEditingFlowAbove50Conv(false); }}
                                     autoFocus
                                     data-testid="input-flow-above50-handicap"
                                   />
@@ -1221,11 +1202,11 @@ export default function ForecastBuilder() {
                                 </form>
                               ) : (
                                 <span
-                                  className={`cursor-pointer hover:underline ${flowAbove50HandicapPct !== 0 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`}
-                                  onClick={(e) => { e.stopPropagation(); setFlowSubHandicapInput(String(flowAbove50HandicapPct)); setEditingFlowAbove50Handicap(true); }}
-                                  data-testid="text-flow-above50-handicap"
+                                  className={`cursor-pointer hover:underline font-semibold ${flowAbove50ConvRate !== null ? "text-amber-600" : "text-blue-600"}`}
+                                  onClick={(e) => { e.stopPropagation(); setFlowSubConvInput(String(effectiveAbove50Rate)); setEditingFlowAbove50Conv(true); }}
+                                  data-testid="text-flow-above50-conv"
                                 >
-                                  {flowAbove50HandicapPct !== 0 ? `${flowAbove50HandicapPct > 0 ? "+" : ""}${flowAbove50HandicapPct}%` : "—"}
+                                  {effectiveAbove50Rate}%
                                 </span>
                               )}
                             </td>
@@ -1554,7 +1535,7 @@ export default function ForecastBuilder() {
                       {(() => {
                         const pipe = builderData.flow.openPipeline ?? 0;
                         const wtd = pipe !== 0 ? (flowToGo / pipe * 100) : 0;
-                        return <span className={(flowBelow50HandicapPct !== 0 || flowAbove50HandicapPct !== 0) ? "text-amber-600" : "text-blue-600"}>{wtd.toFixed(1)}%</span>;
+                        return <span className={(flowBelow50ConvRate !== null || flowAbove50ConvRate !== null) ? "text-amber-600" : "text-blue-600"}>{wtd.toFixed(1)}%</span>;
                       })()}
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowToGo)}</td>
@@ -1577,14 +1558,14 @@ export default function ForecastBuilder() {
                         <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
                         <td className="py-1 px-3 text-right tabular-nums text-xs">{fmtComma(builderData.flow.subgroups.below50.pipeline)}</td>
                         <td className="py-1 px-3 text-right tabular-nums text-xs">
-                          {editingFlowBelow50Handicap ? (
-                            <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowBelow50HandicapPct(v); setEditingFlowBelow50Handicap(false); }}>
-                              <input className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5" value={flowSubHandicapInput} onChange={e => setFlowSubHandicapInput(e.target.value)} onBlur={() => { const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowBelow50HandicapPct(v); setEditingFlowBelow50Handicap(false); }} autoFocus />
+                          {editingFlowBelow50Conv ? (
+                            <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubConvInput); if (!isNaN(v)) setFlowBelow50ConvRate(v); setEditingFlowBelow50Conv(false); }}>
+                              <input className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5" value={flowSubConvInput} onChange={e => setFlowSubConvInput(e.target.value)} onBlur={() => { const v = parseFloat(flowSubConvInput); if (!isNaN(v)) setFlowBelow50ConvRate(v); setEditingFlowBelow50Conv(false); }} autoFocus />
                               <span className="text-[10px] ml-0.5">%</span>
                             </form>
                           ) : (
-                            <span className={`cursor-pointer hover:underline ${flowBelow50HandicapPct !== 0 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`} onClick={(e) => { e.stopPropagation(); setFlowSubHandicapInput(String(flowBelow50HandicapPct)); setEditingFlowBelow50Handicap(true); }}>
-                              {flowBelow50HandicapPct !== 0 ? `${flowBelow50HandicapPct > 0 ? "+" : ""}${flowBelow50HandicapPct}%` : "—"}
+                            <span className={`cursor-pointer hover:underline font-semibold ${flowBelow50ConvRate !== null ? "text-amber-600" : "text-blue-600"}`} onClick={(e) => { e.stopPropagation(); setFlowSubConvInput(String(effectiveBelow50Rate)); setEditingFlowBelow50Conv(true); }}>
+                              {effectiveBelow50Rate}%
                             </span>
                           )}
                         </td>
@@ -1612,14 +1593,14 @@ export default function ForecastBuilder() {
                         <td className="py-1 px-3 text-right tabular-nums text-xs text-muted-foreground">—</td>
                         <td className="py-1 px-3 text-right tabular-nums text-xs">{fmtComma(builderData.flow.subgroups.above50.pipeline)}</td>
                         <td className="py-1 px-3 text-right tabular-nums text-xs">
-                          {editingFlowAbove50Handicap ? (
-                            <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowAbove50HandicapPct(v); setEditingFlowAbove50Handicap(false); }}>
-                              <input className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5" value={flowSubHandicapInput} onChange={e => setFlowSubHandicapInput(e.target.value)} onBlur={() => { const v = parseFloat(flowSubHandicapInput); if (!isNaN(v)) setFlowAbove50HandicapPct(v); setEditingFlowAbove50Handicap(false); }} autoFocus />
+                          {editingFlowAbove50Conv ? (
+                            <form className="inline" onSubmit={(e) => { e.preventDefault(); const v = parseFloat(flowSubConvInput); if (!isNaN(v)) setFlowAbove50ConvRate(v); setEditingFlowAbove50Conv(false); }}>
+                              <input className="w-14 text-right text-xs bg-background border rounded px-1 py-0.5" value={flowSubConvInput} onChange={e => setFlowSubConvInput(e.target.value)} onBlur={() => { const v = parseFloat(flowSubConvInput); if (!isNaN(v)) setFlowAbove50ConvRate(v); setEditingFlowAbove50Conv(false); }} autoFocus />
                               <span className="text-[10px] ml-0.5">%</span>
                             </form>
                           ) : (
-                            <span className={`cursor-pointer hover:underline ${flowAbove50HandicapPct !== 0 ? "text-amber-600 font-semibold" : "text-muted-foreground"}`} onClick={(e) => { e.stopPropagation(); setFlowSubHandicapInput(String(flowAbove50HandicapPct)); setEditingFlowAbove50Handicap(true); }}>
-                              {flowAbove50HandicapPct !== 0 ? `${flowAbove50HandicapPct > 0 ? "+" : ""}${flowAbove50HandicapPct}%` : "—"}
+                            <span className={`cursor-pointer hover:underline font-semibold ${flowAbove50ConvRate !== null ? "text-amber-600" : "text-blue-600"}`} onClick={(e) => { e.stopPropagation(); setFlowSubConvInput(String(effectiveAbove50Rate)); setEditingFlowAbove50Conv(true); }}>
+                              {effectiveAbove50Rate}%
                             </span>
                           )}
                         </td>
@@ -1880,10 +1861,9 @@ export default function ForecastBuilder() {
                     )}
 
                     <p>
-                      <span className="font-medium text-foreground">Flow</span> ({fl.accounts.length} accts, {fmtShort(flowTot)}): {fmtShort(flowPipeline)} pipeline × {convRate}% = {fmtShort(flowToGoRaw)} to-go
-                      {flowHandicapPct !== 0 && <span className="text-amber-600"> {flowHandicapPct > 0 ? "+" : ""}{flowHandicapPct}% handicap ({fmtShort(flowHandicapAmt)})</span>}
-                      {fl.buckets && fl.buckets.length > 0 && (
-                        <span>. {fl.buckets.map(b => `${b.label}: ${b.dealCount} (${fmtShort(b.totalAmount)})`).join(", ")}</span>
+                      <span className="font-medium text-foreground">Flow</span> ({fl.accounts.length} accts, {fmtShort(flowTot)}): {fmtShort(builderData?.flow?.openPipeline ?? 0)} pipeline → {fmtShort(flowToGo)} to-go
+                      {(flowBelow50ConvRate !== null || flowAbove50ConvRate !== null) && (
+                        <span className="text-amber-600"> (custom rates: {effectiveBelow50Rate}% / {effectiveAbove50Rate}%)</span>
                       )}
                     </p>
 
