@@ -614,7 +614,12 @@ export async function registerRoutes(
         .sort((a, b) => b.riskScore - a.riskScore)
         .slice(0, 3);
 
-      const fmt = (v: number) => `$${(v / 1000).toFixed(0)}K`;
+      const fmt = (v: number) => {
+        const abs = Math.abs(v);
+        if (abs >= 1000000) return `$${(v / 1000000).toFixed(1)} million`;
+        if (abs >= 1000) return `$${(v / 1000).toFixed(0)} thousand`;
+        return `$${v.toFixed(0)}`;
+      };
       const topDealsText = topDeals.length > 0
         ? topDeals.map(d => `${d.name} with ${d.customerName} at ${fmt(getAmount(d))}, tagged ${d.forecastCategory}`).join(". ")
         : "No key deals in pipeline";
