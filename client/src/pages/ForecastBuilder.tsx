@@ -262,9 +262,18 @@ export default function ForecastBuilder() {
     togo_closed: false, togo_ld: false, togo_flow: false, togo_dsc: false, togo_sdsc: false,
   });
 
-  const [geoFilter, setGeoFilter] = useState<string[]>([]);
-  const [areaFilter, setAreaFilter] = useState<string[]>([]);
-  const [regionFilter, setRegionFilter] = useState<string[]>([]);
+  const [geoFilter, setGeoFilter] = useState<string[]>(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.get("geo") ? [p.get("geo")!] : [];
+  });
+  const [areaFilter, setAreaFilter] = useState<string[]>(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.get("area") ? [p.get("area")!] : [];
+  });
+  const [regionFilter, setRegionFilter] = useState<string[]>(() => {
+    const p = new URLSearchParams(window.location.search);
+    return p.get("region") ? [p.get("region")!] : [];
+  });
 
   const [builderSort, setBuilderSort] = useState<{ cat: string; field: string; dir: 'asc' | 'desc' } | null>(null);
 

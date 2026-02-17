@@ -613,7 +613,20 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                   variant="ghost"
                   size="icon"
                   className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-primary"
-                  onClick={(e) => { e.stopPropagation(); setLocation("/app/builder"); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const tid = item.territoryId || "";
+                    const params = new URLSearchParams();
+                    if (tid.startsWith("geo-")) {
+                      params.set("geo", item.name);
+                    } else if (tid.startsWith("area-")) {
+                      params.set("area", item.name);
+                    } else if (tid.startsWith("region-")) {
+                      params.set("region", item.name);
+                    }
+                    const qs = params.toString();
+                    setLocation(`/app/builder${qs ? `?${qs}` : ""}`);
+                  }}
                   title="Open Forecast Builder"
                   data-testid={`button-builder-${item.territoryId}`}
                 >
