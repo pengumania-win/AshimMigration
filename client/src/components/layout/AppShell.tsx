@@ -201,6 +201,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
+      <div className="h-[68px] shrink-0" />
       <ClosedDealTicker />
     </div>
   );
@@ -226,14 +227,14 @@ function ClosedDealTicker() {
 
   if (deals.length === 0) {
     return (
-      <div className="shrink-0 h-[68px] bg-foreground text-background overflow-hidden relative z-50 flex items-center justify-center" data-testid="ticker-bar">
+      <div className="fixed bottom-0 left-0 right-0 h-[68px] bg-foreground text-background overflow-hidden z-50 flex items-center justify-center" data-testid="ticker-bar">
         <span className="text-[12px] text-background/60 font-medium">No closed deals in the last {tf || "7d"}</span>
       </div>
     );
   }
 
   return (
-    <div className="shrink-0 h-[68px] bg-foreground text-background overflow-hidden relative z-50 flex items-center" data-testid="ticker-bar">
+    <div className="fixed bottom-0 left-0 right-0 h-[68px] bg-foreground text-background overflow-hidden z-50 flex items-center" data-testid="ticker-bar">
       <div className="absolute left-0 top-0 bottom-0 w-20 bg-gradient-to-r from-foreground to-transparent z-10 pointer-events-none" />
       <div className="absolute right-0 top-0 bottom-0 w-20 bg-gradient-to-l from-foreground to-transparent z-10 pointer-events-none" />
 
