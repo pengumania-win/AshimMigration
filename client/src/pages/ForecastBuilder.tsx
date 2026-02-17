@@ -707,8 +707,8 @@ export default function ForecastBuilder() {
   );
 
   return (
-    <div className="space-y-4" data-testid="page-forecast-builder">
-      <div className="space-y-4">
+    <div className="flex gap-4" data-testid="page-forecast-builder">
+      <div className="w-1/2 space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
@@ -1490,11 +1490,11 @@ export default function ForecastBuilder() {
         </DialogContent>
       </Dialog>
       </div>
-      <div>
+      <div className="w-1/2 space-y-4">
         <Card className="border-border/60 bg-muted/30" data-testid="panel-assumptions">
-          <CardContent className="pt-6 space-y-4">
-            <h3 className="font-semibold text-sm flex items-center gap-2">
-              <FileText className="size-4 text-primary" />
+          <CardContent className="pt-4 pb-3 space-y-2">
+            <h3 className="font-semibold text-xs flex items-center gap-1.5">
+              <FileText className="size-3.5 text-primary" />
               Forecast Assumptions
             </h3>
             {builderData ? (() => {
@@ -1510,82 +1510,61 @@ export default function ForecastBuilder() {
               const totalHandicap = ld.handicapTotal + (dsc.handicapTotal ?? 0) + (sdsc.handicapTotal ?? 0);
 
               return (
-                <div className="text-sm text-muted-foreground leading-relaxed space-y-3" data-testid="narrative-summary">
+                <div className="text-xs text-muted-foreground leading-relaxed space-y-1.5" data-testid="narrative-summary">
                   <p>
-                    <span className="font-medium text-foreground">Total Forecast: {fmtShort(grandTotal)}</span>
-                    {" "}({fmtShort(grandClosed)} closed + {fmtShort(grandToGo)} to-go)
-                    {grandTotal !== 0 && (
-                      <span> — closed represents {Math.round((grandClosed / grandTotal) * 100)}% of the call.</span>
-                    )}
+                    <span className="font-medium text-foreground">Total: {fmtShort(grandTotal)}</span>
+                    {" "}({fmtShort(grandClosed)} closed + {fmtShort(grandToGo)} to-go
+                    {grandTotal !== 0 && <>, {Math.round((grandClosed / grandTotal) * 100)}% closed</>})
                   </p>
 
                   {topLargeDeals.length > 0 && (
-                    <div>
-                      <p className="font-medium text-foreground mb-1">Top Large Deals ({ld.accounts.length} total, {fmtShort(ldTotal)} forecast):</p>
-                      <ul className="list-disc list-inside space-y-0.5 text-xs">
-                        {topLargeDeals.map(d => (
-                          <li key={d.accountKey}>
-                            {d.name}: {fmtShort(d.totalForecast)}
-                            {d.handicapAmount !== 0 && <span className="text-amber-600"> (adj: {fmtShort(d.handicapAmount)})</span>}
-                            {d.isFlagged && <span className="text-red-500"> [flagged{d.flagNote ? `: ${d.flagNote}` : ""}]</span>}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                    <p>
+                      <span className="font-medium text-foreground">Large Deals</span> ({ld.accounts.length}, {fmtShort(ldTotal)}): {topLargeDeals.map(d => {
+                        const parts = [<React.Fragment key={d.accountKey}>{d.name} {fmtShort(d.totalForecast)}</React.Fragment>];
+                        if (d.handicapAmount !== 0) parts.push(<span key={`${d.accountKey}-adj`} className="text-amber-600"> adj {fmtShort(d.handicapAmount)}</span>);
+                        if (d.isFlagged) parts.push(<span key={`${d.accountKey}-flag`} className="text-red-500"> !</span>);
+                        return parts;
+                      }).reduce((acc: React.ReactNode[], parts, i) => {
+                        if (i > 0) acc.push(<span key={`sep-${i}`}>, </span>);
+                        return [...acc, ...parts];
+                      }, [])}
+                    </p>
                   )}
 
-                  <div>
-                    <p className="font-medium text-foreground mb-1">Flow ({fl.accounts.length} accounts, {fmtShort(flowTot)} forecast):</p>
-                    <p className="text-xs">
-                      Open pipeline of {fmtShort(flowPipeline)} at {convRate}% conversion rate = {fmtShort(fl.convertedToGo ?? 0)} to-go.
-                      {fl.buckets && fl.buckets.length > 0 && (
-                        <span> Buckets: {fl.buckets.map(b => `${b.label}: ${b.dealCount} deals (${fmtShort(b.totalAmount)})`).join(", ")}.</span>
-                      )}
-                    </p>
-                  </div>
+                  <p>
+                    <span className="font-medium text-foreground">Flow</span> ({fl.accounts.length} accts, {fmtShort(flowTot)}): {fmtShort(flowPipeline)} pipeline × {convRate}% = {fmtShort(fl.convertedToGo ?? 0)} to-go
+                    {fl.buckets && fl.buckets.length > 0 && (
+                      <span>. {fl.buckets.map(b => `${b.label}: ${b.dealCount} (${fmtShort(b.totalAmount)})`).join(", ")}</span>
+                    )}
+                  </p>
 
                   {(dsc.accounts.length > 0 || sdsc.accounts.length > 0) && (
-                    <div>
-                      <p className="font-medium text-foreground mb-1">DSC Adjustments:</p>
-                      <p className="text-xs">
-                        {dsc.accounts.length > 0 && `Large DSC: ${dsc.accounts.length} accounts totaling ${fmtShort(dscTotal)}. `}
-                        {sdsc.accounts.length > 0 && `Small DSC: ${sdsc.accounts.length} accounts totaling ${fmtShort(sdscTotal)}. `}
-                      </p>
-                    </div>
+                    <p>
+                      <span className="font-medium text-foreground">DSC:</span>{" "}
+                      {dsc.accounts.length > 0 && `Large ${dsc.accounts.length} accts ${fmtShort(dscTotal)}`}
+                      {dsc.accounts.length > 0 && sdsc.accounts.length > 0 && ", "}
+                      {sdsc.accounts.length > 0 && `Small ${sdsc.accounts.length} accts ${fmtShort(sdscTotal)}`}
+                    </p>
                   )}
 
                   {handicappedDeals.length > 0 && (
-                    <div>
-                      <p className="font-medium text-foreground mb-1">Handicaps Applied ({fmtShort(totalHandicap)} net adjustment):</p>
-                      <ul className="list-disc list-inside space-y-0.5 text-xs">
-                        {handicappedDeals.slice(0, 8).map(d => (
-                          <li key={d.accountKey}>
-                            {d.name}: {fmtShort(d.handicapAmount)} adjustment
-                          </li>
-                        ))}
-                        {handicappedDeals.length > 8 && <li>...and {handicappedDeals.length - 8} more</li>}
-                      </ul>
-                    </div>
+                    <p>
+                      <span className="font-medium text-foreground">Handicaps</span> ({fmtShort(totalHandicap)} net): {handicappedDeals.slice(0, 6).map(d => `${d.name} ${fmtShort(d.handicapAmount)}`).join(", ")}
+                      {handicappedDeals.length > 6 && ` +${handicappedDeals.length - 6} more`}
+                    </p>
                   )}
 
                   {flaggedDeals.length > 0 && (
-                    <div>
-                      <p className="font-medium text-foreground mb-1">Flagged Deals ({flaggedDeals.length}):</p>
-                      <ul className="list-disc list-inside space-y-0.5 text-xs">
-                        {flaggedDeals.slice(0, 5).map(d => (
-                          <li key={d.accountKey}>
-                            {d.name}: {fmtShort(d.totalForecast)}{d.flagNote ? ` — ${d.flagNote}` : ""}
-                          </li>
-                        ))}
-                        {flaggedDeals.length > 5 && <li>...and {flaggedDeals.length - 5} more</li>}
-                      </ul>
-                    </div>
+                    <p>
+                      <span className="font-medium text-foreground">Flagged</span> ({flaggedDeals.length}): {flaggedDeals.slice(0, 5).map(d => `${d.name} ${fmtShort(d.totalForecast)}`).join(", ")}
+                      {flaggedDeals.length > 5 && ` +${flaggedDeals.length - 5} more`}
+                    </p>
                   )}
 
                   {submitSuccess && (
-                    <p className="text-emerald-600 font-medium text-xs flex items-center gap-1.5">
-                      <CheckCircle2 className="size-3.5" />
-                      Last submitted: {fmtShort(grandTotal)} as My Call {getSubmitLabel().replace("Submit as My Call", "")}
+                    <p className="text-emerald-600 font-medium flex items-center gap-1">
+                      <CheckCircle2 className="size-3" />
+                      Submitted {fmtShort(grandTotal)} as My Call {getSubmitLabel().replace("Submit as My Call", "")}
                     </p>
                   )}
                 </div>
@@ -1595,6 +1574,70 @@ export default function ForecastBuilder() {
             )}
           </CardContent>
         </Card>
+
+        {builderData && (() => {
+          const allAccounts = [
+            ...builderData.largeDeals.accounts,
+            ...builderData.flow.accounts,
+            ...builderData.largeDsc.accounts,
+            ...builderData.smallDsc.accounts,
+          ];
+          const regionMap = new Map<string, { closed: number; toGo: number; forecast: number; deals: number; flagged: number }>();
+          allAccounts.forEach(a => {
+            const key = a.region || a.area || a.geo || "Unassigned";
+            const existing = regionMap.get(key) || { closed: 0, toGo: 0, forecast: 0, deals: 0, flagged: 0 };
+            existing.closed += a.closed;
+            existing.toGo += (a.commit + a.probable + (a.handicapAmount || 0));
+            existing.forecast += a.totalForecast;
+            existing.deals += a.oppCount;
+            existing.flagged += a.isFlagged ? 1 : 0;
+            regionMap.set(key, existing);
+          });
+          const regions = Array.from(regionMap.entries())
+            .map(([name, d]) => ({ name, ...d }))
+            .sort((a, b) => Math.abs(b.forecast) - Math.abs(a.forecast));
+
+          if (regions.length === 0) return null;
+
+          return (
+            <Card className="border-border/60 bg-muted/30" data-testid="panel-region-performance">
+              <CardContent className="pt-4 pb-3">
+                <h3 className="font-semibold text-xs flex items-center gap-1.5 mb-2">
+                  <TrendingUp className="size-3.5 text-primary" />
+                  Region Performance
+                </h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-border/40">
+                        <th className="text-left py-1 px-2 font-medium text-muted-foreground">Region</th>
+                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">Closed</th>
+                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">To Go</th>
+                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">Forecast</th>
+                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">Deals</th>
+                        <th className="text-right py-1 px-2 font-medium text-muted-foreground">Flags</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {regions.map(r => (
+                        <tr key={r.name} className="border-b border-border/20 hover:bg-muted/40">
+                          <td className="py-1 px-2 font-medium text-foreground truncate max-w-[140px]">{r.name}</td>
+                          <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.closed)}</td>
+                          <td className="py-1 px-2 text-right tabular-nums">{fmtShort(r.toGo)}</td>
+                          <td className="py-1 px-2 text-right tabular-nums font-medium text-foreground">{fmtShort(r.forecast)}</td>
+                          <td className="py-1 px-2 text-right tabular-nums">{r.deals}</td>
+                          <td className="py-1 px-2 text-right tabular-nums">
+                            {r.flagged > 0 ? <span className="text-red-500">{r.flagged}</span> : <span className="text-muted-foreground/50">—</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })()}
       </div>
     </div>
   );
