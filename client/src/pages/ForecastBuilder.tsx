@@ -1072,11 +1072,15 @@ export default function ForecastBuilder() {
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(flowCWP)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-semibold" data-testid="text-flow-handicap">
-                      {(flowBelow50HandicapPct !== 0 || flowAbove50HandicapPct !== 0) ? (
-                        <span className="text-amber-600 text-xs">{flowBelow50HandicapPct}% / {flowAbove50HandicapPct}%</span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
+                      {(() => {
+                        const pipe = builderData.flow.openPipeline ?? 0;
+                        const wtdPct = pipe !== 0 ? (flowToGo / pipe * 100) : 0;
+                        return (
+                          <span className={(flowBelow50HandicapPct !== 0 || flowAbove50HandicapPct !== 0) ? "text-amber-600" : "text-blue-600"}>
+                            {wtdPct.toFixed(1)}%
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowTot)}</td>
                   </tr>
@@ -1128,7 +1132,11 @@ export default function ForecastBuilder() {
                         <td className="py-1.5 px-3 text-right tabular-nums text-sm text-muted-foreground">—</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">
-                          <span className="text-blue-600">{localConversionRate}%</span>
+                          {(() => {
+                            const pipe = builderData.flow.openPipeline ?? 0;
+                            const wtd = pipe !== 0 ? (flowToGo / pipe * 100) : 0;
+                            return <span className={(flowBelow50HandicapPct !== 0 || flowAbove50HandicapPct !== 0) ? "text-amber-600" : "text-blue-600"}>{wtd.toFixed(1)}%</span>;
+                          })()}
                         </td>
                         <td className="py-1.5 px-3 text-right tabular-nums font-semibold text-sm">{fmtComma(flowToGo)}</td>
                       </tr>
@@ -1542,7 +1550,13 @@ export default function ForecastBuilder() {
                     <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="py-2.5 px-3 text-right tabular-nums text-muted-foreground">—</td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-bold">{fmtComma(builderData.flow.openPipeline ?? 0)}</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-blue-600">{localConversionRate}%</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold">
+                      {(() => {
+                        const pipe = builderData.flow.openPipeline ?? 0;
+                        const wtd = pipe !== 0 ? (flowToGo / pipe * 100) : 0;
+                        return <span className={(flowBelow50HandicapPct !== 0 || flowAbove50HandicapPct !== 0) ? "text-amber-600" : "text-blue-600"}>{wtd.toFixed(1)}%</span>;
+                      })()}
+                    </td>
                     <td className="py-2.5 px-3 text-right tabular-nums font-extrabold">{fmtComma(flowToGo)}</td>
                   </tr>
                   {expanded.togo_flow && builderData.flow.subgroups && (
