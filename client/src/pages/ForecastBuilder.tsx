@@ -186,10 +186,10 @@ export default function ForecastBuilder() {
   const [localConversionRate, setLocalConversionRate] = useState(50);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const [viewMode, setViewMode] = useState<"deal_type" | "to_go">("deal_type");
+  const [viewMode, setViewMode] = useState<"deal_type" | "to_go">("to_go");
 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
-    ld: true, flow: true, dsc: true, sdsc: true,
+    ld: false, flow: false, dsc: false, sdsc: false,
     ld_closed: false, ld_togo: false,
     flow_closed: false, flow_togo: false,
     dsc_closed: false, dsc_togo: false,
@@ -707,8 +707,8 @@ export default function ForecastBuilder() {
   );
 
   return (
-    <div className="flex gap-4" data-testid="page-forecast-builder">
-      <div className="w-1/2 space-y-4">
+    <div className="space-y-4" data-testid="page-forecast-builder">
+      <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
@@ -1490,7 +1490,7 @@ export default function ForecastBuilder() {
         </DialogContent>
       </Dialog>
       </div>
-      <div className="w-1/2">
+      <div>
         <Card className="border-border/60 bg-muted/30" data-testid="panel-assumptions">
           <CardContent className="pt-6 space-y-4">
             <h3 className="font-semibold text-sm flex items-center gap-2">
