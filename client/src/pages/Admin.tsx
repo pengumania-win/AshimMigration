@@ -1205,6 +1205,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     opportunity_splits: "Opportunity Splits",
     opportunity_line_items: "Opportunity Line Items",
     services_budgets: "Services Budgets",
+    employees: "Employee Data",
   };
 
   const stageLabel = uploadStage === "parsing" ? "Reading file..." : uploadStage === "uploading" ? "Sending data to server..." : uploadStage === "processing" ? "Server is processing records..." : uploadStage === "done" ? "Upload complete!" : uploadStage === "error" ? "Upload failed" : "";
@@ -1239,6 +1240,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
                 <SelectItem value="opportunity_line_items">Opportunity Line Items</SelectItem>
                 <SelectItem value="services_budgets">Services Budgets</SelectItem>
                 <SelectItem value="account_arr">Account ARR Data</SelectItem>
+                <SelectItem value="employees">Employee Data</SelectItem>
               </SelectContent>
             </Select>
           </div>

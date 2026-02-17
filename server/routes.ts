@@ -2130,6 +2130,70 @@ export async function registerRoutes(
           const arrSnapshotData = await storage.getAccountArrData(tenantId);
           const arrSnap = await storage.createAccountArrSnapshot(tenantId, `Account ARR: ${fileName}`, arrSnapshotData);
           snapshotIdForUpload = arrSnap.id;
+        } else if (dataType === "employees") {
+          await storage.deleteEmployeesByTenant(tenantId);
+
+          const EMPLOYEE_HEADER_MAP: Record<string, string> = {
+            "Country": "country", "country": "country",
+            "Worker ID": "workerId", "WorkerID": "workerId", "workerid": "workerId", "Worker_ID": "workerId",
+            "Full Name": "fullName", "FullName": "fullName", "fullname": "fullName", "Full_Name": "fullName",
+            "Worker Status": "workerStatus", "WorkerStatus": "workerStatus", "workerstatus": "workerStatus", "Worker_Status": "workerStatus",
+            "Worker Type": "workerType", "WorkerType": "workerType", "workertype": "workerType", "Worker_Type": "workerType",
+            "Business Title": "businessTitle", "BusinessTitle": "businessTitle", "businesstitle": "businessTitle", "Business_Title": "businessTitle",
+            "Job Title": "jobTitle", "JobTitle": "jobTitle", "jobtitle": "jobTitle", "Job_Title": "jobTitle",
+            "Job Profile": "jobProfile", "JobProfile": "jobProfile", "jobprofile": "jobProfile", "Job_Profile": "jobProfile",
+            "Job Family": "jobFamily", "JobFamily": "jobFamily", "jobfamily": "jobFamily", "Job_Family": "jobFamily",
+            "Job Family Group": "jobFamilyGroup", "JobFamilyGroup": "jobFamilyGroup", "jobfamilygroup": "jobFamilyGroup", "Job_Family_Group": "jobFamilyGroup",
+            "Job Level": "jobLevel", "JobLevel": "jobLevel", "joblevel": "jobLevel", "Job_Level": "jobLevel",
+            "Management Chain - Level 03": "managementChainLevel03", "ManagementChainLevel03": "managementChainLevel03", "managementchainlevel03": "managementChainLevel03", "Management_Chain_Level_03": "managementChainLevel03",
+            "Management Chain - Level 04": "managementChainLevel04", "ManagementChainLevel04": "managementChainLevel04", "managementchainlevel04": "managementChainLevel04", "Management_Chain_Level_04": "managementChainLevel04",
+            "Management Chain - Level 05": "managementChainLevel05", "ManagementChainLevel05": "managementChainLevel05", "managementchainlevel05": "managementChainLevel05", "Management_Chain_Level_05": "managementChainLevel05",
+            "Management Chain - Level 06": "managementChainLevel06", "ManagementChainLevel06": "managementChainLevel06", "managementchainlevel06": "managementChainLevel06", "Management_Chain_Level_06": "managementChainLevel06",
+            "Management Chain - Level 07": "managementChainLevel07", "ManagementChainLevel07": "managementChainLevel07", "managementchainlevel07": "managementChainLevel07", "Management_Chain_Level_07": "managementChainLevel07",
+            "Management Chain - Level 08": "managementChainLevel08", "ManagementChainLevel08": "managementChainLevel08", "managementchainlevel08": "managementChainLevel08", "Management_Chain_Level_08": "managementChainLevel08",
+            "Management Chain - Level 09": "managementChainLevel09", "ManagementChainLevel09": "managementChainLevel09", "managementchainlevel09": "managementChainLevel09", "Management_Chain_Level_09": "managementChainLevel09",
+            "Email - Primary Work": "emailPrimaryWork", "EmailPrimaryWork": "emailPrimaryWork", "emailprimarywork": "emailPrimaryWork", "Email_Primary_Work": "emailPrimaryWork",
+          };
+
+          const mapEmployeeHeaders = (raw: Record<string, any>): Record<string, any> => {
+            const mapped: Record<string, any> = {};
+            for (const [key, value] of Object.entries(raw)) {
+              const normalizedKey = key.trim();
+              const mappedKey = EMPLOYEE_HEADER_MAP[normalizedKey] || EMPLOYEE_HEADER_MAP[normalizedKey.toLowerCase()];
+              if (mappedKey) {
+                mapped[mappedKey] = value;
+              }
+            }
+            return mapped;
+          };
+
+          const mappedRecords = data.map((rawRow: any) => {
+            const row = mapEmployeeHeaders(rawRow);
+            return {
+              tenantId,
+              country: row.country || null,
+              workerId: row.workerId || null,
+              fullName: row.fullName || null,
+              workerStatus: row.workerStatus || null,
+              workerType: row.workerType || null,
+              businessTitle: row.businessTitle || null,
+              jobTitle: row.jobTitle || null,
+              jobProfile: row.jobProfile || null,
+              jobFamily: row.jobFamily || null,
+              jobFamilyGroup: row.jobFamilyGroup || null,
+              jobLevel: row.jobLevel || null,
+              managementChainLevel03: row.managementChainLevel03 || null,
+              managementChainLevel04: row.managementChainLevel04 || null,
+              managementChainLevel05: row.managementChainLevel05 || null,
+              managementChainLevel06: row.managementChainLevel06 || null,
+              managementChainLevel07: row.managementChainLevel07 || null,
+              managementChainLevel08: row.managementChainLevel08 || null,
+              managementChainLevel09: row.managementChainLevel09 || null,
+              emailPrimaryWork: row.emailPrimaryWork || null,
+            };
+          });
+
+          recordCount = await storage.bulkInsertEmployees(mappedRecords);
         }
       } catch (insertErr: any) {
         errorMessage = insertErr.message || "Error processing records";

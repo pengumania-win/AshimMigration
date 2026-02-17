@@ -726,3 +726,31 @@ export const agentActionRuns = pgTable("agent_action_runs", {
 export const insertAgentActionRunSchema = createInsertSchema(agentActionRuns).omit({ id: true });
 export type AgentActionRun = typeof agentActionRuns.$inferSelect;
 export type InsertAgentActionRun = z.infer<typeof insertAgentActionRunSchema>;
+
+export const employees = pgTable("employees", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  country: text("country"),
+  workerId: text("worker_id"),
+  fullName: text("full_name"),
+  workerStatus: text("worker_status"),
+  workerType: text("worker_type"),
+  businessTitle: text("business_title"),
+  jobTitle: text("job_title"),
+  jobProfile: text("job_profile"),
+  jobFamily: text("job_family"),
+  jobFamilyGroup: text("job_family_group"),
+  jobLevel: text("job_level"),
+  managementChainLevel03: text("management_chain_level_03"),
+  managementChainLevel04: text("management_chain_level_04"),
+  managementChainLevel05: text("management_chain_level_05"),
+  managementChainLevel06: text("management_chain_level_06"),
+  managementChainLevel07: text("management_chain_level_07"),
+  managementChainLevel08: text("management_chain_level_08"),
+  managementChainLevel09: text("management_chain_level_09"),
+  emailPrimaryWork: text("email_primary_work"),
+});
+
+export const insertEmployeeSchema = createInsertSchema(employees).omit({ id: true });
+export type Employee = typeof employees.$inferSelect;
+export type InsertEmployee = z.infer<typeof insertEmployeeSchema>;

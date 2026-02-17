@@ -34,6 +34,7 @@ import {
   type DealAction, type InsertDealAction,
   type AgentActionTemplate, type InsertAgentActionTemplate,
   type AgentActionRun, type InsertAgentActionRun,
+  type Employee, type InsertEmployee,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -41,6 +42,7 @@ import {
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
   historicalCloseData, historicalQuarterCurve, opportunitySnapshots, accountArrData,
   snapshotSchedules, dealComments, dealActions, agentActionTemplates, agentActionRuns,
+  employees,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -147,6 +149,9 @@ export interface IStorage {
   getAccountArrData(tenantId: number): Promise<AccountArrData[]>;
   bulkInsertAccountArrData(records: InsertAccountArrData[]): Promise<number>;
   deleteAccountArrDataByTenant(tenantId: number): Promise<number>;
+  getEmployees(tenantId: number): Promise<Employee[]>;
+  bulkInsertEmployees(records: InsertEmployee[]): Promise<number>;
+  deleteEmployeesByTenant(tenantId: number): Promise<number>;
   getSnapshotSchedules(tenantId: number): Promise<SnapshotSchedule[]>;
   upsertSnapshotSchedule(data: InsertSnapshotSchedule): Promise<SnapshotSchedule>;
   deleteSnapshotSchedule(id: number, tenantId: number): Promise<void>;
@@ -1046,6 +1051,27 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAccountArrDataByTenant(tenantId: number): Promise<number> {
     const result = await db.delete(accountArrData).where(eq(accountArrData.tenantId, tenantId)).returning();
+    return result.length;
+  }
+
+  async getEmployees(tenantId: number): Promise<Employee[]> {
+    return db.select().from(employees).where(eq(employees.tenantId, tenantId));
+  }
+
+  async bulkInsertEmployees(records: InsertEmployee[]): Promise<number> {
+    if (records.length === 0) return 0;
+    const BATCH = 500;
+    let count = 0;
+    for (let i = 0; i < records.length; i += BATCH) {
+      const batch = records.slice(i, i + BATCH);
+      await db.insert(employees).values(batch);
+      count += batch.length;
+    }
+    return count;
+  }
+
+  async deleteEmployeesByTenant(tenantId: number): Promise<number> {
+    const result = await db.delete(employees).where(eq(employees.tenantId, tenantId)).returning();
     return result.length;
   }
 
