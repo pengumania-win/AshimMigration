@@ -179,6 +179,21 @@ const MONTH_ABBR_TO_NUM: Record<string, number> = {
   jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
 };
 
+function getCurrentQuarterValue(fiscalYearStart: string = "jan") {
+  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const currentFY = currentMonth >= fyStartMonth
+    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
+    : (fyStartMonth === 0 ? currentYear : currentYear);
+  const monthsSinceFYStart = currentMonth >= fyStartMonth
+    ? currentMonth - fyStartMonth
+    : 12 - fyStartMonth + currentMonth;
+  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
+  return `FY${currentFY}-Q${currentQ}`;
+}
+
 function generateFiscalQuarters(fiscalYearStart: string, count: number = 8) {
   const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
   const now = new Date();
@@ -433,7 +448,7 @@ export default function RubyAccounts() {
   const [savingRow, setSavingRow] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"ruby" | "emerald" | "topaz" | "large_deals">("ruby");
   const [groupBy, setGroupBy] = useState<"parent" | "account">("parent");
-  const [selectedQuarter, setSelectedQuarter] = useState<string>("all");
+  const [selectedQuarter, setSelectedQuarter] = useState<string>(() => getCurrentQuarterValue());
   const [sortField, setSortField] = useState<RubySortField>("totalArr");
   const [sortDir, setSortDir] = useState<RubySortDir>("desc");
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadRubyVisibleFilters);

@@ -95,6 +95,21 @@ const MONTH_ABBR_TO_NUM: Record<string, number> = {
   jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
 };
 
+function getCurrentQuarterValue(fiscalYearStart: string = "jan") {
+  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+  const currentFY = currentMonth >= fyStartMonth
+    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
+    : (fyStartMonth === 0 ? currentYear : currentYear);
+  const monthsSinceFYStart = currentMonth >= fyStartMonth
+    ? currentMonth - fyStartMonth
+    : 12 - fyStartMonth + currentMonth;
+  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
+  return `Q${currentQ}-FY${currentFY}`;
+}
+
 function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { value: string; label: string; isCurrent: boolean }[] {
   const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
   const now = new Date();
@@ -1006,14 +1021,8 @@ export default function Forecast() {
   const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
   const defaultQuarter = useMemo(() => quarters.find(q => q.isCurrent)?.value || quarters[0]?.value || "", [quarters]);
 
-  const [selectedQuarter, setSelectedQuarter] = useState<string>("");
+  const [selectedQuarter, setSelectedQuarter] = useState<string>(() => getCurrentQuarterValue());
   const [collapseKey, setCollapseKey] = useState(0);
-
-  useEffect(() => {
-    if (defaultQuarter && !selectedQuarter) {
-      setSelectedQuarter(defaultQuarter);
-    }
-  }, [defaultQuarter, selectedQuarter]);
 
   const activeQuarter = selectedQuarter || defaultQuarter;
   const isAllPeriods = activeQuarter === "ALL";
