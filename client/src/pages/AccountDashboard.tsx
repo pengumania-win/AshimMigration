@@ -148,13 +148,14 @@ interface ChatMessage {
   assignments?: { functionType: string; action: string; assignedPersonName: string }[];
 }
 
-function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved }: {
+function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved, embedded }: {
   accountKey: string;
   accountName: string;
   assignmentMap: Record<string, FunctionalAssignment>;
   onSaved: () => void;
+  embedded?: boolean;
 }) {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(!!embedded);
   const [messages, setMessages] = useState<ChatMessage[]>([
     { role: "assistant", content: `Hi! I can help you fill in functional owners for ${accountName}. Just tell me who should own what — for example:\n\n"Set CS to Follow Up with Jane Doe, jane@company.com. Notes: renewal coming up next month"\n\nI'll populate everything automatically.` }
   ]);
@@ -224,19 +225,21 @@ function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved }: {
   };
 
   return (
-    <div className="mt-4" data-testid="assignment-chat">
-      <button
-        className="flex items-center gap-2 text-sm font-semibold text-primary hover:text-primary/80 transition-colors"
-        onClick={() => setIsOpen(!isOpen)}
-        data-testid="btn-toggle-chat"
-      >
-        <Sparkles className="size-4" />
-        AI Assistant
-        {isOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-      </button>
+    <div className={embedded ? "" : "mt-4"} data-testid="assignment-chat">
+      {!embedded && (
+        <button
+          className="flex items-center gap-2 text-sm font-semibold text-primary hover:text-primary/80 transition-colors"
+          onClick={() => setIsOpen(!isOpen)}
+          data-testid="btn-toggle-chat"
+        >
+          <Sparkles className="size-4" />
+          AI Assistant
+          {isOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+        </button>
+      )}
 
       {isOpen && (
-        <Card className="mt-2 border-primary/20 shadow-md overflow-hidden" data-testid="chat-panel">
+        <div className={embedded ? "overflow-hidden" : "mt-2 border border-primary/20 shadow-md overflow-hidden rounded-lg"} data-testid="chat-panel">
           <div
             ref={scrollRef}
             className="h-[320px] overflow-y-auto p-3 space-y-3 bg-muted/20"
@@ -310,7 +313,7 @@ function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved }: {
               <Send className="size-4" />
             </Button>
           </div>
-        </Card>
+        </div>
       )}
     </div>
   );
@@ -462,35 +465,6 @@ export default function AccountDashboard() {
     enabled: !!accountKey,
   });
 
-  const [editingPlan, setEditingPlan] = useState(false);
-  const [planCsm, setPlanCsm] = useState("");
-  const [planAction, setPlanAction] = useState("");
-  const [planStatus, setPlanStatus] = useState("not_started");
-
-  const planMutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("POST", "/api/ruby/action-plans", {
-        ultimateParentName: data?.accountName || "",
-        ultimateParentIdLong: accountKey,
-        csmName: planCsm,
-        actionPlan: planAction,
-        status: planStatus,
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/account-dashboard", accountKey] });
-      queryClient.invalidateQueries({ queryKey: ["/api/ruby/accounts"] });
-      setEditingPlan(false);
-    },
-  });
-
-  const startEditPlan = () => {
-    setPlanCsm(data?.actionPlan?.csm || "");
-    setPlanAction(data?.actionPlan?.actionPlan || "");
-    setPlanStatus(data?.actionPlan?.status || "not_started");
-    setEditingPlan(true);
-  };
-
   const handleAssignmentSaved = () => {
     queryClient.invalidateQueries({ queryKey: ["/api/account-dashboard", accountKey] });
     queryClient.invalidateQueries({ queryKey: ["/api/account-assignments"] });
@@ -575,68 +549,24 @@ export default function AccountDashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
+          <Card className="border-primary/20" data-testid="assignment-chat-card">
+            <CardHeader className="pb-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-5 text-primary" />
                 <div>
-                  <CardTitle>Action Plan</CardTitle>
-                  <CardDescription>Overall account strategy and CSM assignment</CardDescription>
+                  <CardTitle>AI Assistant</CardTitle>
+                  <CardDescription>Populate functional owners using natural language</CardDescription>
                 </div>
-                {!editingPlan && (
-                  <Button variant="outline" size="sm" className="h-7 text-xs" onClick={startEditPlan} data-testid="btn-edit-action-plan">Edit</Button>
-                )}
               </div>
             </CardHeader>
-            <CardContent>
-              {editingPlan ? (
-                <div className="space-y-4" data-testid="edit-action-plan-panel">
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground mb-1 block">CSM</label>
-                    <Input value={planCsm} onChange={e => setPlanCsm(e.target.value)} placeholder="CSM name" className="h-9" data-testid="input-plan-csm" />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground mb-1 block">Action Plan</label>
-                    <Textarea value={planAction} onChange={e => setPlanAction(e.target.value)} placeholder="Describe the action plan..." rows={3} className="resize-none" data-testid="input-plan-action" />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground mb-1 block">Status</label>
-                    <Select value={planStatus} onValueChange={setPlanStatus}>
-                      <SelectTrigger className="h-9" data-testid="select-plan-status"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {STATUS_OPTIONS.map(opt => (
-                          <SelectItem key={opt.value} value={opt.value}>
-                            <span className="flex items-center gap-1.5"><opt.icon className="h-3 w-3" />{opt.label}</span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" className="gap-1" onClick={() => planMutation.mutate()} disabled={planMutation.isPending} data-testid="btn-save-plan">
-                      {planMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
-                      Save
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingPlan(false)} data-testid="btn-cancel-plan">Cancel</Button>
-                  </div>
-                </div>
-              ) : data.actionPlan ? (
-                <div className="space-y-3 cursor-pointer" onClick={startEditPlan}>
-                  {data.actionPlan.csm && (
-                    <div>
-                      <p className="text-xs text-muted-foreground">CSM</p>
-                      <p className="text-sm font-medium" data-testid="text-plan-csm">{data.actionPlan.csm}</p>
-                    </div>
-                  )}
-                  <div>
-                    <p className="text-xs text-muted-foreground">Plan</p>
-                    <p className="text-sm" data-testid="text-plan-action">{data.actionPlan.actionPlan || "No plan set"}</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-center py-6 cursor-pointer" onClick={startEditPlan}>
-                  <p className="text-sm text-muted-foreground/50 italic">No action plan yet — click to add</p>
-                </div>
-              )}
+            <CardContent className="p-0">
+              <AssignmentChat
+                accountKey={accountKey}
+                accountName={data.accountName}
+                assignmentMap={assignmentMap}
+                onSaved={handleAssignmentSaved}
+                embedded
+              />
             </CardContent>
           </Card>
 
@@ -692,12 +622,6 @@ export default function AccountDashboard() {
 
         <div className="space-y-4">
           <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Functional Owners</h3>
-          <AssignmentChat
-            accountKey={accountKey}
-            accountName={data.accountName}
-            assignmentMap={assignmentMap}
-            onSaved={handleAssignmentSaved}
-          />
           {FUNCTION_TYPES.map(fn => (
             <FunctionCard
               key={fn.key}
