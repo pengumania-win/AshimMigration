@@ -51,8 +51,11 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
 - 2026-02-16: Added Small DSC category to Forecast Builder (negative totalForecast with abs value < DSC threshold); Large DSC = abs value >= threshold. Both categories have full expand/collapse, handicap support, and sort in Deal Type and To Go views. Grand totals include all 4 categories (Large Deals, Flow, Large DSC, Small DSC).
 - 2026-02-16: Added global compact mode toggle (Minimize2/Maximize2 icon) next to theme toggle in header. Uses zoom 0.8 on main content area with tighter padding/spacing. Persisted in localStorage. CompactProvider context in `client/src/lib/compact.tsx`.
 
+- 2026-02-17: Added Voice Brief feature to Dashboard: "Voice Brief" button generates an AI-spoken executive summary of forecast (total forecast, quota attainment, pipeline breakdown, top deals, at-risk deals) using OpenAI gpt-audio TTS (nova voice). Endpoint: GET /api/dashboard/voice-summary returns audio/mpeg.
+- 2026-02-17: Added `snapshotSchedules` table and Snapshots tab in Admin Center with 52-week fiscal calendar grid, bulk apply, frequency dropdowns, enable/disable/delete controls
+
 ## External Dependencies
 - **PostgreSQL**: Primary database for all application data.
-- **OpenAI**: Utilized for AI-powered NLP theme summarization in account functional assignments (specifically gpt-5.1).
+- **OpenAI**: Utilized for AI-powered NLP theme summarization in account functional assignments (specifically gpt-5.1). Also used for voice executive summary on dashboard (gpt-audio, nova voice).
 - **Clari API**: Integrated for bulk data ingestion of opportunities, billing segments, opportunity splits, line items, and services budgets, expanding the core data model.
 - **Salesforce**: Supports data upload with field mappings for Salesforce fields, indicating potential integration or data import compatibility.

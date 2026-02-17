@@ -40,7 +40,9 @@ import {
   Briefcase,
   Zap,
   GripHorizontal,
-  Loader2
+  Loader2,
+  Volume2,
+  Square
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -169,6 +171,44 @@ export default function Dashboard() {
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/at-risk"] });
     }
   });
+
+  const [voiceState, setVoiceState] = useState<"idle" | "loading" | "playing">("idle");
+  const [audioRef] = useState<{ current: HTMLAudioElement | null }>({ current: null });
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+
+  const handleVoiceSummary = async () => {
+    if (voiceState === "playing" && audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      setVoiceState("idle");
+      return;
+    }
+    setVoiceState("loading");
+    setVoiceError(null);
+    try {
+      const response = await fetch("/api/dashboard/voice-summary", { credentials: "include" });
+      if (!response.ok) throw new Error("Failed to generate summary");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => {
+        setVoiceState("idle");
+        URL.revokeObjectURL(url);
+      };
+      audio.onerror = () => {
+        setVoiceState("idle");
+        setVoiceError("Audio playback failed");
+        URL.revokeObjectURL(url);
+      };
+      await audio.play();
+      setVoiceState("playing");
+    } catch (err) {
+      console.error("Voice summary error:", err);
+      setVoiceState("idle");
+      setVoiceError("Could not generate voice summary");
+    }
+  };
 
   const atRiskDeals = atRiskData || [];
 
@@ -315,6 +355,30 @@ export default function Dashboard() {
           <p className="text-muted-foreground">Q1 2026 Forecast Performance</p>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant={voiceState === "playing" ? "default" : "outline"}
+            className={`gap-2 ${voiceState === "playing" ? "bg-primary text-primary-foreground animate-pulse" : ""}`}
+            onClick={handleVoiceSummary}
+            disabled={voiceState === "loading"}
+            data-testid="button-voice-summary"
+          >
+            {voiceState === "loading" ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Generating...
+              </>
+            ) : voiceState === "playing" ? (
+              <>
+                <Square className="h-4 w-4" />
+                Stop
+              </>
+            ) : (
+              <>
+                <Volume2 className="h-4 w-4" />
+                Voice Brief
+              </>
+            )}
+          </Button>
           <Button variant="outline" className="hidden sm:flex">
              Last 30 Days
           </Button>
@@ -333,6 +397,9 @@ export default function Dashboard() {
             )}
           </Button>
         </div>
+        {voiceError && (
+          <p className="text-xs text-destructive mt-1">{voiceError}</p>
+        )}
       </div>
 
       <DndContext 

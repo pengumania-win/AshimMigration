@@ -586,6 +586,62 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/dashboard/voice-summary", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const opps = await storage.getOpportunities(tenantId);
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
+
+      const closedWon = opps.filter(o => o.forecastCategory === "Closed" || (isClosedWon(o.stage) && !o.forecastCategory)).reduce((s, o) => s + getAmount(o), 0);
+      const commit = opps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
+      const probable = opps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getAmount(o), 0);
+      const upside = opps.filter(o => o.forecastCategory === "Pipeline" || o.forecastCategory === "Upside" || o.forecastCategory === "Best Case").reduce((s, o) => s + getAmount(o), 0);
+      const quotas = await storage.getQuotas(tenantId);
+      const totalQuota = quotas.reduce((s, q) => s + q.q1, 0) || 2500000;
+      const totalForecast = closedWon + commit + probable;
+      const gap = Math.max(0, totalQuota - totalForecast);
+      const attainment = totalQuota > 0 ? Math.round((totalForecast / totalQuota) * 100) : 0;
+
+      const topDeals = opps
+        .filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit" || o.forecastCategory === "Probable"))
+        .sort((a, b) => getAmount(b) - getAmount(a))
+        .slice(0, 5);
+
+      const atRiskDeals = opps
+        .filter(o => o.riskScore > 60 && isOpen(o.stage))
+        .sort((a, b) => b.riskScore - a.riskScore)
+        .slice(0, 3);
+
+      const fmt = (v: number) => `$${(v / 1000).toFixed(0)}K`;
+      const topDealsText = topDeals.length > 0
+        ? topDeals.map(d => `${d.name} with ${d.customerName} at ${fmt(getAmount(d))}, tagged ${d.forecastCategory}`).join(". ")
+        : "No key deals in pipeline";
+
+      const riskText = atRiskDeals.length > 0
+        ? atRiskDeals.map(d => `${d.name} with ${d.customerName}, risk score ${d.riskScore}`).join(". ")
+        : "No deals flagged at risk";
+
+      const summaryText = `Here is your executive forecast summary. ` +
+        `Total forecast stands at ${fmt(totalForecast)}, which is ${attainment} percent of your ${fmt(totalQuota)} quota. ` +
+        `Closed won is ${fmt(closedWon)}. Committed pipeline is ${fmt(commit)}. Probable pipeline is ${fmt(probable)}. Upside is ${fmt(upside)}. ` +
+        (gap > 0 ? `You have a gap of ${fmt(gap)} to close to hit quota. ` : `You are on track to exceed quota. `) +
+        `Your top deals are: ${topDealsText}. ` +
+        (atRiskDeals.length > 0 ? `Deals to watch: ${riskText}.` : `No significant risk signals at this time.`);
+
+      const { textToSpeech } = await import("./replit_integrations/audio/client");
+      const audioBuffer = await textToSpeech(summaryText, "nova", "mp3");
+
+      res.setHeader("Content-Type", "audio/mpeg");
+      res.setHeader("Content-Length", audioBuffer.length);
+      res.send(audioBuffer);
+    } catch (err) {
+      console.error("Voice summary error:", err);
+      res.status(500).json({ message: "Failed to generate voice summary" });
+    }
+  });
+
   // ---- PIPELINE / OPPORTUNITIES ----
 
   app.get("/api/opportunities", requireAuth, async (req, res) => {
