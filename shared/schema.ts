@@ -679,6 +679,8 @@ export const dealActions = pgTable("deal_actions", {
   accountKey: text("account_key").notNull(),
   title: text("title").notNull(),
   assignedTo: text("assigned_to").notNull(),
+  assignedToEmail: text("assigned_to_email"),
+  assignedToWorkerId: text("assigned_to_worker_id"),
   status: text("status").notNull().default("open"),
   dueDate: text("due_date"),
   createdById: integer("created_by_id").notNull(),

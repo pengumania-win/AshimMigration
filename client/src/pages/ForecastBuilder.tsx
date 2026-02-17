@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import { EmployeeSearch } from "@/components/EmployeeSearch";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -357,6 +358,8 @@ export default function ForecastBuilder() {
   const [newComment, setNewComment] = useState("");
   const [newActionTitle, setNewActionTitle] = useState("");
   const [newActionAssignee, setNewActionAssignee] = useState("");
+  const [newActionAssigneeEmail, setNewActionAssigneeEmail] = useState("");
+  const [newActionAssigneeWorkerId, setNewActionAssigneeWorkerId] = useState("");
   const [newActionDueDate, setNewActionDueDate] = useState("");
 
   const { data: wsComments = [], refetch: refetchComments } = useQuery<DealComment[]>({
@@ -376,9 +379,9 @@ export default function ForecastBuilder() {
   });
 
   const addActionMutation = useMutation({
-    mutationFn: (body: { title: string; assignedTo: string; dueDate?: string }) =>
+    mutationFn: (body: { title: string; assignedTo: string; assignedToEmail?: string; assignedToWorkerId?: string; dueDate?: string }) =>
       apiRequest("POST", `/api/deal-workspace/actions/${selectedAccount?.accountKey}`, body),
-    onSuccess: () => { refetchActions(); setNewActionTitle(""); setNewActionAssignee(""); setNewActionDueDate(""); },
+    onSuccess: () => { refetchActions(); setNewActionTitle(""); setNewActionAssignee(""); setNewActionAssigneeEmail(""); setNewActionAssigneeWorkerId(""); setNewActionDueDate(""); },
   });
 
   const updateActionMutation = useMutation({
@@ -2168,11 +2171,14 @@ export default function ForecastBuilder() {
                       data-testid="input-action-title"
                     />
                     <div className="flex gap-2">
-                      <Input
-                        placeholder="Assign to..."
+                      <EmployeeSearch
                         value={newActionAssignee}
-                        onChange={e => setNewActionAssignee(e.target.value)}
-                        className="h-7 text-xs flex-1"
+                        email={newActionAssigneeEmail}
+                        workerId={newActionAssigneeWorkerId}
+                        onChange={(name, em, wid) => { setNewActionAssignee(name); setNewActionAssigneeEmail(em); setNewActionAssigneeWorkerId(wid); }}
+                        placeholder="Assign to..."
+                        className="flex-1"
+                        size="sm"
                         data-testid="input-action-assignee"
                       />
                       <Input
@@ -2187,7 +2193,7 @@ export default function ForecastBuilder() {
                       size="sm"
                       className="h-7 text-xs"
                       disabled={!newActionTitle.trim() || !newActionAssignee.trim() || addActionMutation.isPending}
-                      onClick={() => addActionMutation.mutate({ title: newActionTitle.trim(), assignedTo: newActionAssignee.trim(), dueDate: newActionDueDate || undefined })}
+                      onClick={() => addActionMutation.mutate({ title: newActionTitle.trim(), assignedTo: newActionAssignee.trim(), assignedToEmail: newActionAssigneeEmail || undefined, assignedToWorkerId: newActionAssigneeWorkerId || undefined, dueDate: newActionDueDate || undefined })}
                       data-testid="btn-add-action"
                     >
                       {addActionMutation.isPending ? <Loader2 className="size-3 animate-spin mr-1" /> : <Plus className="size-3 mr-1" />}

@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import { EmployeeSearch } from "@/components/EmployeeSearch";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -363,6 +364,7 @@ function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
   const [action, setAction] = useState(assignment?.action || "");
   const [personName, setPersonName] = useState(assignment?.assignedPersonName || "");
   const [personEmail, setPersonEmail] = useState(assignment?.assignedPersonEmail || "");
+  const [personWorkerId, setPersonWorkerId] = useState("");
   const [notes, setNotes] = useState(assignment?.notes || "");
 
   const mutation = useMutation({
@@ -387,6 +389,7 @@ function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
     setAction(assignment?.action || "");
     setPersonName(assignment?.assignedPersonName || "");
     setPersonEmail(assignment?.assignedPersonEmail || "");
+    setPersonWorkerId("");
     setNotes(assignment?.notes || "");
     setIsEditing(true);
   };
@@ -427,12 +430,16 @@ function FunctionCard({ fn, assignment, accountKey, accountName, onSaved }: {
               </Select>
             </div>
             <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">Owner Name</label>
-              <Input className="h-8 text-sm" placeholder="Enter name" value={personName} onChange={e => setPersonName(e.target.value)} data-testid={`input-dashboard-person-${fn.key}`} />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-muted-foreground mb-1 block">Owner Email</label>
-              <Input className="h-8 text-sm" placeholder="Enter email" value={personEmail} onChange={e => setPersonEmail(e.target.value)} data-testid={`input-dashboard-email-${fn.key}`} />
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Owner</label>
+              <EmployeeSearch
+                value={personName}
+                email={personEmail}
+                workerId={personWorkerId}
+                onChange={(name, em, wid) => { setPersonName(name); setPersonEmail(em); setPersonWorkerId(wid); }}
+                placeholder="Search employee..."
+                className="w-full"
+                data-testid={`input-dashboard-person-${fn.key}`}
+              />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground mb-1 block">Notes</label>

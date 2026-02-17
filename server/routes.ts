@@ -7,8 +7,8 @@ import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import { z } from "zod";
 import OpenAI from "openai";
-import { eq, and } from "drizzle-orm";
-import { accountFunctionalAssignments, opportunitySnapshots } from "@shared/schema";
+import { eq, and, or, ilike } from "drizzle-orm";
+import { accountFunctionalAssignments, opportunitySnapshots, employees } from "@shared/schema";
 import { Resend } from "resend";
 
 const scryptAsync = promisify(scrypt);
@@ -705,6 +705,36 @@ export async function registerRoutes(
     } catch (err) {
       console.error("Voice summary error:", err);
       res.status(500).json({ message: "Failed to generate voice summary" });
+    }
+  });
+
+  // ---- EMPLOYEE SEARCH ----
+
+  app.get("/api/employees/search", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const q = (req.query.q as string || "").trim();
+      if (q.length < 1) return res.json([]);
+      const searchPattern = `%${q}%`;
+      const results = await db.select({
+        id: employees.id,
+        fullName: employees.fullName,
+        emailPrimaryWork: employees.emailPrimaryWork,
+        workerId: employees.workerId,
+        businessTitle: employees.businessTitle,
+      }).from(employees)
+        .where(and(
+          eq(employees.tenantId, tenantId),
+          or(
+            ilike(employees.fullName, searchPattern),
+            ilike(employees.emailPrimaryWork, searchPattern),
+            ilike(employees.workerId, searchPattern),
+          )
+        ))
+        .limit(20);
+      res.json(results);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to search employees" });
     }
   });
 
@@ -4113,13 +4143,15 @@ Guidelines:
       const userId = req.session.userId!;
       const user = await storage.getUser(userId);
       const createdByName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
-      const { title, assignedTo, dueDate } = req.body;
+      const { title, assignedTo, assignedToEmail, assignedToWorkerId, dueDate } = req.body;
       if (!title || !assignedTo) return res.status(400).json({ message: "Title and assignedTo are required" });
       const action = await storage.createDealAction({
         tenantId,
         accountKey: req.params.accountKey,
         title,
         assignedTo,
+        assignedToEmail: assignedToEmail || null,
+        assignedToWorkerId: assignedToWorkerId || null,
         dueDate: dueDate || null,
         createdById: userId,
         createdByName,
