@@ -7058,6 +7058,8 @@ Keep it concise but informative. Use clear formatting with headers and bullet po
       accountKey: req.params.accountKey,
       salesPlayId: req.body.salesPlayId,
       isRelevant: req.body.isRelevant ?? true,
+      likelySuccessful: req.body.likelySuccessful,
+      comment: req.body.comment,
       selectedById: user.id,
       selectedByName: `${user.firstName} ${user.lastName}`,
     });

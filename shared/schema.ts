@@ -1080,6 +1080,8 @@ export const accountSalesPlaySelections = pgTable("account_sales_play_selections
   accountKey: text("account_key").notNull(),
   salesPlayId: integer("sales_play_id").notNull(),
   isRelevant: boolean("is_relevant").notNull().default(true),
+  likelySuccessful: boolean("likely_successful"),
+  comment: text("comment"),
   selectedById: integer("selected_by_id"),
   selectedByName: text("selected_by_name"),
   selectedAt: timestamp("selected_at").defaultNow(),

@@ -531,11 +531,8 @@ function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { acco
   });
 
   const togglePlayMutation = useMutation({
-    mutationFn: async ({ salesPlayId, isRelevant }: { salesPlayId: number; isRelevant: boolean }) => {
-      await apiRequest("POST", `/api/account-sales-play-selections/${encodeURIComponent(accountKey)}`, {
-        salesPlayId,
-        isRelevant,
-      });
+    mutationFn: async (data: { salesPlayId: number; isRelevant?: boolean; likelySuccessful?: boolean; comment?: string }) => {
+      await apiRequest("POST", `/api/account-sales-play-selections/${encodeURIComponent(accountKey)}`, data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/account-sales-play-selections", accountKey] });
@@ -544,6 +541,12 @@ function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { acco
 
   const selectedPlayIds = useMemo(() => {
     return new Set(playSelections.filter((s: any) => s.isRelevant).map((s: any) => s.salesPlayId));
+  }, [playSelections]);
+
+  const playSelectionMap = useMemo(() => {
+    const map: Record<number, any> = {};
+    for (const s of playSelections) map[s.salesPlayId] = s;
+    return map;
   }, [playSelections]);
 
   const applyAgentPlan = useCallback((planData: any) => {
@@ -824,27 +827,70 @@ function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { acco
             <p className="text-sm text-muted-foreground/50 text-center py-4">No sales plays available in the library.</p>
           ) : (
             <div className="space-y-3">
-              {salesPlays.map((play: any) => (
-                <label
-                  key={play.id}
-                  className="flex items-start gap-3 p-3 rounded-lg border hover:bg-muted/30 transition-colors cursor-pointer"
-                  data-testid={`label-sales-play-${play.id}`}
-                >
-                  <Checkbox
-                    checked={selectedPlayIds.has(play.id)}
-                    onCheckedChange={(checked) => {
-                      togglePlayMutation.mutate({ salesPlayId: play.id, isRelevant: !!checked });
-                    }}
-                    data-testid={`checkbox-sales-play-${play.id}`}
-                  />
-                  <div className="space-y-0.5">
-                    <p className="text-sm font-medium leading-tight">{play.name}</p>
-                    {play.description && (
-                      <p className="text-xs text-muted-foreground">{play.description}</p>
+              {salesPlays.map((play: any) => {
+                const sel = playSelectionMap[play.id];
+                const isSelected = selectedPlayIds.has(play.id);
+                return (
+                  <div
+                    key={play.id}
+                    className="p-3 rounded-lg border hover:bg-muted/30 transition-colors space-y-2"
+                    data-testid={`card-sales-play-${play.id}`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <Checkbox
+                        checked={isSelected}
+                        onCheckedChange={(checked) => {
+                          togglePlayMutation.mutate({ salesPlayId: play.id, isRelevant: !!checked });
+                        }}
+                        className="mt-0.5"
+                        data-testid={`checkbox-sales-play-${play.id}`}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium leading-tight">{play.name}</p>
+                        {play.description && (
+                          <p className="text-xs text-muted-foreground mt-0.5">{play.description}</p>
+                        )}
+                      </div>
+                    </div>
+                    {isSelected && (
+                      <div className="flex items-center gap-3 ml-7">
+                        <label className="flex items-center gap-1.5 cursor-pointer shrink-0" data-testid={`label-likely-${play.id}`}>
+                          <Checkbox
+                            checked={sel?.likelySuccessful === true}
+                            onCheckedChange={(checked) => {
+                              togglePlayMutation.mutate({
+                                salesPlayId: play.id,
+                                isRelevant: true,
+                                likelySuccessful: !!checked,
+                              });
+                            }}
+                            data-testid={`checkbox-likely-${play.id}`}
+                          />
+                          <span className={`text-xs font-medium ${sel?.likelySuccessful ? "text-green-600" : "text-muted-foreground"}`}>
+                            {sel?.likelySuccessful ? "Likely" : "Unlikely"}
+                          </span>
+                        </label>
+                        <Input
+                          key={`comment-${play.id}-${sel?.comment || ""}`}
+                          defaultValue={sel?.comment || ""}
+                          onBlur={(e) => {
+                            if (e.target.value !== (sel?.comment || "")) {
+                              togglePlayMutation.mutate({
+                                salesPlayId: play.id,
+                                isRelevant: true,
+                                comment: e.target.value,
+                              });
+                            }
+                          }}
+                          placeholder="Add comments..."
+                          className="text-xs h-7 flex-1"
+                          data-testid={`input-play-comment-${play.id}`}
+                        />
+                      </div>
                     )}
                   </div>
-                </label>
-              ))}
+                );
+              })}
             </div>
           )}
           <p className="text-[11px] text-muted-foreground/50 mt-3">Sourced from Sales Plays library</p>

@@ -1712,7 +1712,10 @@ export class DatabaseStorage implements IStorage {
   async upsertAccountSalesPlaySelection(selection: InsertAccountSalesPlaySelection): Promise<AccountSalesPlaySelection> {
     const [existing] = await db.select().from(accountSalesPlaySelections).where(and(eq(accountSalesPlaySelections.tenantId, selection.tenantId), eq(accountSalesPlaySelections.accountKey, selection.accountKey), eq(accountSalesPlaySelections.salesPlayId, selection.salesPlayId)));
     if (existing) {
-      const [updated] = await db.update(accountSalesPlaySelections).set({ isRelevant: selection.isRelevant }).where(eq(accountSalesPlaySelections.id, existing.id)).returning();
+      const updateData: any = { isRelevant: selection.isRelevant };
+      if (selection.likelySuccessful !== undefined) updateData.likelySuccessful = selection.likelySuccessful;
+      if (selection.comment !== undefined) updateData.comment = selection.comment;
+      const [updated] = await db.update(accountSalesPlaySelections).set(updateData).where(eq(accountSalesPlaySelections.id, existing.id)).returning();
       return updated;
     }
     const [created] = await db.insert(accountSalesPlaySelections).values(selection).returning();
