@@ -686,6 +686,15 @@ export default function RubyAccounts() {
     return RUBY_FILTER_COLUMNS.filter(c => !hidden.includes(c.key));
   }, [accountScopeLevel]);
 
+  useEffect(() => {
+    const allowedKeys = scopedFilterColumns.map(c => c.key);
+    setVisibleFilters(prev => {
+      const reconciled = prev.filter(k => allowedKeys.includes(k));
+      if (reconciled.length === prev.length) return prev;
+      return reconciled.length > 0 ? reconciled : allowedKeys.slice(0, 4);
+    });
+  }, [scopedFilterColumns]);
+
   const filterOptionValues = useMemo(() => {
     const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : activeTab === "all" ? allAccounts : topazAccounts;
     const opts: Record<string, string[]> = {};
