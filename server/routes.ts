@@ -903,6 +903,77 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/dashboard/call-history", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const quarter = req.query.quarter as string | undefined;
+      const scope = await getTerritoryScope(req);
+      const userId = req.session.userId!;
+
+      const filters: { submittedById?: number; geo?: string; area?: string; region?: string } = {};
+      if (scope) {
+        filters.submittedById = userId;
+      }
+
+      const history = await storage.getForecastCallHistory(tenantId, quarter, Object.keys(filters).length > 0 ? filters : undefined);
+
+      const chartData = history.map(h => ({
+        id: h.id,
+        date: h.submittedAt ? new Date(h.submittedAt).toISOString() : null,
+        callAmount: h.callAmount,
+        closedWon: h.closedWon,
+        committed: h.committed,
+        probable: h.probable,
+        upside: h.upside,
+        keyDeals: h.keyDeals,
+        assumptions: h.assumptions,
+        submittedBy: h.submittedByName,
+        territoryScope: h.territoryScope,
+      })).filter(h => h.date !== null);
+
+      res.json(chartData);
+    } catch (err) {
+      console.error("Call history error:", err);
+      res.status(500).json({ message: "Failed to load call history" });
+    }
+  });
+
+  app.post("/api/dashboard/call-summary", requireAuth, async (req, res) => {
+    try {
+      const { callAmount, closedWon, committed, probable, upside, keyDeals, assumptions, quota, prediction } = req.body;
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const prompt = `You are a revenue intelligence analyst. Summarize the latest forecast estimate in 2-3 concise sentences for an executive audience. Be specific with numbers.
+
+Forecast Call: $${(callAmount || 0).toLocaleString()}
+Closed Won: $${(closedWon || 0).toLocaleString()}
+Committed: $${(committed || 0).toLocaleString()}
+Probable: $${(probable || 0).toLocaleString()}
+Upside: $${(upside || 0).toLocaleString()}
+Mathematical Forecast: $${(prediction || 0).toLocaleString()}
+Quota: $${(quota || 0).toLocaleString()}
+Key Deals: ${keyDeals || "None specified"}
+Assumptions: ${assumptions || "None specified"}
+
+Provide a brief, sharp executive summary of this forecast position. Include risk/opportunity signals.`;
+
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        max_completion_tokens: 200,
+      });
+
+      res.json({ summary: response.choices[0]?.message?.content || "Unable to generate summary." });
+    } catch (err) {
+      console.error("Call summary error:", err);
+      res.status(500).json({ message: "Failed to generate summary" });
+    }
+  });
+
   app.get("/api/dashboard/trend", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;

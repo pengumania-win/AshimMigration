@@ -43,7 +43,8 @@ import {
   Loader2,
   Volume2,
   Square,
-  X
+  X,
+  Sparkles
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, authFetch } from "@/lib/queryClient";
@@ -204,6 +205,16 @@ export default function Dashboard() {
   const { data: kpiData, isLoading: kpiLoading } = useQuery<any>({ queryKey: [kpiUrl] });
   const { data: trendData, isLoading: trendLoading } = useQuery<any[]>({ queryKey: ["/api/dashboard/trend"] });
   const { data: atRiskData, isLoading: riskLoading } = useQuery<any[]>({ queryKey: [atRiskUrl] });
+
+  const currentQuarter = useMemo(() => {
+    const now = new Date();
+    const fy = now.getMonth() >= 1 ? now.getFullYear() + 1 : now.getFullYear();
+    const q = now.getMonth() >= 1 && now.getMonth() <= 4 ? 1 : now.getMonth() >= 5 && now.getMonth() <= 7 ? 2 : now.getMonth() >= 8 && now.getMonth() <= 10 ? 3 : 4;
+    return `Q${q}-FY${fy}`;
+  }, []);
+  const { data: callHistoryData } = useQuery<any[]>({ queryKey: [`/api/dashboard/call-history?quarter=${currentQuarter}`] });
+  const [aiSummary, setAiSummary] = useState<string | null>(null);
+  const [aiSummaryLoading, setAiSummaryLoading] = useState(false);
 
   const dashScopeLevel = filterOptionsData?.scopeLevel || "global";
   const filterColumns: { key: string; label: string }[] = useMemo(() => {
@@ -549,6 +560,143 @@ export default function Dashboard() {
           </div>
         </SortableContext>
       </DndContext>
+
+      {(callHistoryData && callHistoryData.length > 0) && (
+        <Card className="shadow-sm border-0" data-testid="card-call-history" style={{ background: "rgba(15,23,42,0.02)", backdropFilter: "blur(8px)", border: "1px solid rgba(148,163,184,0.1)" }}>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-base font-semibold tracking-tight">Forecast Call History</CardTitle>
+                <CardDescription className="text-xs opacity-60">
+                  Your submitted forecast calls over time
+                </CardDescription>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 text-xs"
+                disabled={aiSummaryLoading}
+                data-testid="button-ai-summary"
+                onClick={async () => {
+                  setAiSummaryLoading(true);
+                  setAiSummary(null);
+                  try {
+                    const latest = callHistoryData[callHistoryData.length - 1];
+                    const resp = await authFetch("/api/dashboard/call-summary", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        callAmount: latest.callAmount,
+                        closedWon: latest.closedWon,
+                        committed: latest.committed,
+                        probable: latest.probable,
+                        upside: latest.upside,
+                        quota: kpiData?.quota || 0,
+                        prediction: kpiData?.prediction || 0,
+                        keyDeals: latest.keyDeals,
+                        assumptions: latest.assumptions,
+                      }),
+                    });
+                    if (!resp.ok) throw new Error("API error");
+                    const data = await resp.json();
+                    setAiSummary(data.summary || "Unable to generate summary.");
+                  } catch {
+                    setAiSummary("Unable to generate summary.");
+                  } finally {
+                    setAiSummaryLoading(false);
+                  }
+                }}
+              >
+                {aiSummaryLoading ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5" />
+                )}
+                AI Summary
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={callHistoryData} barGap={2}>
+                  <defs>
+                    <linearGradient id="callBarGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#6366f1" stopOpacity={0.85} />
+                      <stop offset="100%" stopColor="#6366f1" stopOpacity={0.3} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" vertical={false} />
+                  <XAxis
+                    dataKey="date"
+                    tick={{ fontSize: 10, fill: "rgba(148,163,184,0.7)" }}
+                    tickFormatter={(v: string) => {
+                      const d = new Date(v);
+                      return `${d.getMonth() + 1}/${d.getDate()}`;
+                    }}
+                    axisLine={{ stroke: "rgba(148,163,184,0.1)" }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 10, fill: "rgba(148,163,184,0.7)" }}
+                    tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}k`}
+                    axisLine={false}
+                    tickLine={false}
+                    width={55}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      background: "rgba(15,23,42,0.95)",
+                      border: "1px solid rgba(99,102,241,0.2)",
+                      borderRadius: 8,
+                      fontSize: 11,
+                      padding: "10px 14px",
+                    }}
+                    labelFormatter={(v: string) => {
+                      const d = new Date(v);
+                      return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+                    }}
+                    formatter={(value: number, name: string) => {
+                      const labels: Record<string, string> = {
+                        callAmount: "My Call",
+                        closedWon: "Closed Won",
+                        committed: "Committed",
+                        probable: "Probable",
+                      };
+                      return [`$${value.toLocaleString()}`, labels[name] || name];
+                    }}
+                  />
+                  <Bar dataKey="callAmount" fill="url(#callBarGrad)" radius={[4, 4, 0, 0]} name="callAmount" />
+                  <Line type="monotone" dataKey="closedWon" stroke="#34d399" strokeWidth={1.5} dot={false} name="closedWon" />
+                  <Line type="monotone" dataKey="committed" stroke="#818cf8" strokeWidth={1.5} dot={false} strokeDasharray="4 3" name="committed" />
+                  <Line type="monotone" dataKey="probable" stroke="#f59e0b" strokeWidth={1.5} dot={false} strokeDasharray="4 3" name="probable" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="flex items-center gap-4 mt-2 ml-2">
+              {[
+                { label: "My Call", color: "#6366f1" },
+                { label: "Closed Won", color: "#34d399" },
+                { label: "Committed", color: "#818cf8" },
+                { label: "Probable", color: "#f59e0b" },
+              ].map(l => (
+                <div key={l.label} className="flex items-center gap-1.5">
+                  <div style={{ width: 8, height: 8, borderRadius: "50%", background: l.color }} />
+                  <span style={{ fontSize: 10, color: "rgba(148,163,184,0.7)" }}>{l.label}</span>
+                </div>
+              ))}
+            </div>
+            {aiSummary && (
+              <div className="mt-3 p-3 rounded-lg" style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.12)" }} data-testid="text-ai-summary">
+                <div className="flex items-start gap-2">
+                  <Sparkles className="h-3.5 w-3.5 mt-0.5 text-indigo-400 shrink-0" />
+                  <p className="text-xs leading-relaxed" style={{ color: "rgba(148,163,184,0.9)" }}>{aiSummary}</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid gap-4 md:grid-cols-7">
         <Card className="col-span-4 shadow-sm border-0" style={{ background: "rgba(15,23,42,0.02)", backdropFilter: "blur(8px)", border: "1px solid rgba(148,163,184,0.1)" }}>
