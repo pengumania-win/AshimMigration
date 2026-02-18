@@ -1034,6 +1034,119 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     }
   });
 
+  const buildTopicSummary = async (topic: string, tenantId: number, opps: any[], getAmount: (o: any) => number, fmt: (v: number) => string) => {
+    if (topic === "forecast") {
+      const closedWon = opps.filter(o => o.forecastCategory === "Closed" || (isClosedWon(o.stage) && !o.forecastCategory)).reduce((s, o) => s + getAmount(o), 0);
+      const commit = opps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
+      const probable = opps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getAmount(o), 0);
+      const upside = opps.filter(o => o.forecastCategory === "Pipeline" || o.forecastCategory === "Upside" || o.forecastCategory === "Best Case").reduce((s, o) => s + getAmount(o), 0);
+      const quotas = await storage.getQuotas(tenantId);
+      const totalQuota = quotas.reduce((s, q) => s + q.q1, 0) || 2500000;
+      const totalForecast = closedWon + commit + probable;
+      const gap = Math.max(0, totalQuota - totalForecast);
+      const attainment = totalQuota > 0 ? Math.round((totalForecast / totalQuota) * 100) : 0;
+      return { title: "Forecast Summary", text: `Total forecast stands at ${fmt(totalForecast)}, which is ${attainment}% of your ${fmt(totalQuota)} quota. Closed won is ${fmt(closedWon)}. Committed pipeline is ${fmt(commit)}. Probable pipeline is ${fmt(probable)}. Upside is ${fmt(upside)}. ${gap > 0 ? `You have a gap of ${fmt(gap)} to close to hit quota.` : `You are on track to exceed quota.`}` };
+    } else if (topic === "top_deals") {
+      const topDeals = opps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit" || o.forecastCategory === "Probable")).sort((a, b) => getAmount(b) - getAmount(a)).slice(0, 10);
+      if (topDeals.length === 0) return { title: "Top Deals", text: "No deals currently tagged as committed or probable in your pipeline." };
+      return { title: "Top Deals", text: `Your top ${topDeals.length} deals: ${topDeals.map((d, i) => `${i + 1}. ${d.name} with ${d.customerName} at ${fmt(getAmount(d))}, tagged ${d.forecastCategory}`).join(". ")}.` };
+    } else if (topic === "action_items") {
+      const allActions = await storage.getAllDealActions(tenantId);
+      const assignments = await storage.getAccountFunctionalAssignments(tenantId);
+      const openActions = allActions.filter((a: any) => a.status !== "completed");
+      const openAssignments = assignments.filter((a: any) => a.status !== "completed");
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const pastDueActions = openActions.filter((a: any) => a.needByDate && new Date(a.needByDate) < today);
+      const pastDueAssignments = openAssignments.filter((a: any) => a.needByDate && new Date(a.needByDate) < today);
+      const totalPastDue = pastDueActions.length + pastDueAssignments.length;
+      const p1 = openActions.filter((a: any) => a.priority === "P1").length + openAssignments.filter((a: any) => a.priority === "P1").length;
+      const p2 = openActions.filter((a: any) => a.priority === "P2").length + openAssignments.filter((a: any) => a.priority === "P2").length;
+      return { title: "Action Items", text: `You have ${openActions.length} open deal actions and ${openAssignments.length} open account assignments. ${totalPastDue > 0 ? `${totalPastDue} items are past due and need immediate attention.` : "No items are past due."} ${p1 > 0 ? `${p1} critical P1 items require urgent attention.` : ""} ${p2 > 0 ? `${p2} high priority P2 items are pending.` : ""}` };
+    } else if (topic === "at_risk") {
+      const atRiskDeals = opps.filter(o => o.riskScore > 60 && isOpen(o.stage)).sort((a, b) => b.riskScore - a.riskScore).slice(0, 5);
+      if (atRiskDeals.length === 0) return { title: "At-Risk Deals", text: "No deals are currently flagged as high risk. Your pipeline looks healthy." };
+      return { title: "At-Risk Deals", text: `You have ${atRiskDeals.length} deals flagged at risk. ${atRiskDeals.map(d => `${d.name} with ${d.customerName}, risk score ${d.riskScore}, valued at ${fmt(getAmount(d))}`).join(". ")}. Please review these deals and take corrective action.` };
+    }
+    return { title: topic, text: "" };
+  };
+
+  app.post("/api/briefing", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const body = req.body || {};
+      const validTopics = ["forecast", "top_deals", "action_items", "at_risk"];
+      const validModes = ["text", "voice", "both"];
+      const topics: string[] = Array.isArray(body.topics) ? body.topics.filter((t: string) => validTopics.includes(t)) : [];
+      const customPrompt: string = typeof body.customPrompt === "string" ? body.customPrompt.slice(0, 500) : "";
+      const outputMode: "text" | "voice" | "both" = validModes.includes(body.outputMode) ? body.outputMode : "text";
+      if (topics.length === 0 && !customPrompt.trim()) {
+        return res.status(400).json({ message: "Select at least one topic or enter a custom question." });
+      }
+      const scope = await getTerritoryScope(req);
+      const opps = applyTerritoryScopeToOpps(await storage.getOpportunities(tenantId), scope);
+      const allBillingSegments = await storage.getBillingSegments(tenantId);
+      const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments);
+      const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
+      const fmt = (v: number) => {
+        const abs = Math.abs(v);
+        if (abs >= 1000000) return `$${(v / 1000000).toFixed(1)} million`;
+        if (abs >= 1000) return `$${(v / 1000).toFixed(0)} thousand`;
+        return `$${v.toFixed(0)}`;
+      };
+
+      const sections: { title: string; text: string }[] = [];
+      for (const topic of topics) {
+        const section = await buildTopicSummary(topic, tenantId, opps, getAmount, fmt);
+        if (section.text) sections.push(section);
+      }
+
+      if (customPrompt.trim()) {
+        const closedWon = opps.filter(o => o.forecastCategory === "Closed" || (isClosedWon(o.stage) && !o.forecastCategory)).reduce((s, o) => s + getAmount(o), 0);
+        const commit = opps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
+        const probable = opps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getAmount(o), 0);
+        const openDeals = opps.filter(o => isOpen(o.stage));
+        const atRiskDeals = opps.filter(o => o.riskScore > 60 && isOpen(o.stage));
+        const allActions = await storage.getAllDealActions(tenantId);
+        const openActions = allActions.filter((a: any) => a.status !== "completed");
+
+        const dataContext = `Data context: ${opps.length} total opportunities, ${openDeals.length} open deals, ${fmt(closedWon)} closed won, ${fmt(commit)} committed, ${fmt(probable)} probable, ${atRiskDeals.length} at-risk deals, ${openActions.length} open action items.`;
+
+        const openai = new OpenAI();
+        const aiResponse = await openai.chat.completions.create({
+          model: "gpt-4o-mini",
+          messages: [
+            { role: "system", content: `You are a revenue intelligence analyst. Provide a concise, data-driven briefing section based on the user's question. Use the data context provided. Be specific with numbers. Keep it under 150 words. ${dataContext}` },
+            { role: "user", content: customPrompt },
+          ],
+          max_tokens: 300,
+        });
+        const aiText = aiResponse.choices[0]?.message?.content || "Unable to generate custom summary.";
+        sections.push({ title: "Custom Analysis", text: aiText });
+      }
+
+      const fullText = sections.map(s => `**${s.title}**\n${s.text}`).join("\n\n");
+      const spokenText = sections.map(s => `${s.title}. ${s.text}`).join(" ");
+
+      if (outputMode === "voice" || outputMode === "both") {
+        const { openai: ttsOpenai } = await import("./replit_integrations/audio/client");
+        const ttsResponse = await ttsOpenai.audio.speech.create({
+          model: "tts-1",
+          voice: "nova",
+          input: spokenText,
+          response_format: "mp3",
+        });
+        const audioBuffer = Buffer.from(await ttsResponse.arrayBuffer());
+        const audioBase64 = audioBuffer.toString("base64");
+        res.json({ sections, fullText, audio: audioBase64 });
+      } else {
+        res.json({ sections, fullText });
+      }
+    } catch (err) {
+      console.error("Briefing error:", err);
+      res.status(500).json({ message: "Failed to generate briefing" });
+    }
+  });
+
   app.get("/api/voice-summary", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;

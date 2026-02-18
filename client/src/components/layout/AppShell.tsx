@@ -32,10 +32,12 @@ import {
   AlertTriangle,
   ClipboardCheck,
   Briefcase,
+  Sparkles,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -47,6 +49,14 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { useTheme } from "@/lib/theme";
 import { useCompact } from "@/lib/compact";
 import { useTicker } from "@/lib/ticker";
@@ -78,46 +88,74 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const userInitials = user ? `${(user.firstName || "")[0] || ""}${(user.lastName || "")[0] || ""}`.toUpperCase() : "?";
   const userFullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "User";
 
-  const [voiceState, setVoiceState] = useState<"idle" | "loading" | "playing">("idle");
-  const [voiceTopic, setVoiceTopic] = useState<string | null>(null);
+  const [briefingOpen, setBriefingOpen] = useState(false);
+  const [selectedTopics, setSelectedTopics] = useState<string[]>(["forecast", "top_deals", "action_items"]);
+  const [customPrompt, setCustomPrompt] = useState("");
+  const [briefingState, setBriefingState] = useState<"idle" | "generating" | "done">("idle");
+  const [briefingResult, setBriefingResult] = useState<{ sections: { title: string; text: string }[]; fullText: string; audio?: string } | null>(null);
+  const [briefingError, setBriefingError] = useState<string | null>(null);
+  const [voiceState, setVoiceState] = useState<"idle" | "playing">("idle");
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const VOICE_TOPICS = [
-    { key: "full_briefing", label: "Full Executive Briefing", icon: Briefcase, description: "Complete overview of forecast, deals, risks, and actions" },
-    { key: "forecast", label: "Forecast Summary", icon: BarChart, description: "Quota attainment, pipeline categories" },
-    { key: "top_deals", label: "Top Deals Update", icon: TrendingUp, description: "Your biggest committed and probable deals" },
-    { key: "action_items", label: "Action Items Status", icon: ClipboardCheck, description: "Open actions, past due items, priorities" },
-    { key: "at_risk", label: "At-Risk Deals", icon: AlertTriangle, description: "Deals with high risk scores needing attention" },
+    { key: "forecast", label: "Forecast Summary", icon: BarChart, description: "Quota attainment and pipeline categories" },
+    { key: "top_deals", label: "Top Deals", icon: TrendingUp, description: "Biggest committed and probable deals" },
+    { key: "action_items", label: "Action Items", icon: ClipboardCheck, description: "Open actions, past due, priorities" },
+    { key: "at_risk", label: "At-Risk Deals", icon: AlertTriangle, description: "High risk deals needing attention" },
   ];
 
-  const handleVoicePlay = async (topic: string) => {
-    if (voiceState === "playing" && audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setVoiceState("idle");
-      setVoiceTopic(null);
-      return;
-    }
-    setVoiceState("loading");
-    setVoiceTopic(topic);
+  const toggleTopic = (key: string) => {
+    setSelectedTopics(prev => prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key]);
+  };
+
+  const generateBriefing = async (mode: "text" | "voice" | "both") => {
+    if (selectedTopics.length === 0 && !customPrompt.trim()) return;
+    setBriefingState("generating");
+    setBriefingResult(null);
+    setBriefingError(null);
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    setVoiceState("idle");
     try {
-      const response = await authFetch(`/api/voice-summary?topic=${topic}`);
-      if (!response.ok) throw new Error("Failed to generate voice summary");
-      const arrayBuffer = await response.arrayBuffer();
-      if (arrayBuffer.byteLength === 0) throw new Error("Empty audio");
-      const blob = new Blob([arrayBuffer], { type: response.headers.get("content-type") || "audio/mpeg" });
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = () => { setVoiceState("idle"); setVoiceTopic(null); URL.revokeObjectURL(url); };
-      audio.onerror = () => { setVoiceState("idle"); setVoiceTopic(null); URL.revokeObjectURL(url); };
-      await audio.play();
-      setVoiceState("playing");
-    } catch (err) {
-      console.error("Voice error:", err);
-      setVoiceState("idle");
-      setVoiceTopic(null);
+      const response = await authFetch("/api/briefing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topics: selectedTopics, customPrompt: customPrompt.trim().slice(0, 500), outputMode: mode }),
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || "Failed to generate briefing");
+      }
+      const data = await response.json();
+      setBriefingResult(data);
+      setBriefingState("done");
+      if ((mode === "voice" || mode === "both") && data.audio) {
+        playAudioBase64(data.audio);
+      }
+    } catch (err: any) {
+      console.error("Briefing error:", err);
+      setBriefingError(err.message || "Could not generate briefing. Please try again.");
+      setBriefingState("idle");
     }
+  };
+
+  const playAudioBase64 = (base64: string) => {
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], { type: "audio/mpeg" });
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    audio.onended = () => { setVoiceState("idle"); URL.revokeObjectURL(url); };
+    audio.onerror = () => { setVoiceState("idle"); URL.revokeObjectURL(url); };
+    audio.play();
+    setVoiceState("playing");
+  };
+
+  const stopAudio = () => {
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current.currentTime = 0; audioRef.current = null; }
+    setVoiceState("idle");
   };
 
   const [viewAsUser, setViewAsUser] = useState<any>(null);
@@ -181,11 +219,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col min-h-screen w-full bg-background">
       <header className={`border-b border-border/60 bg-background/80 glass sticky top-0 z-50 shrink-0 ${compactLevel === "ultra" ? "h-9" : compact ? "h-10" : "h-13"}`}>
         <div className={`flex items-center h-full gap-1 ${compactLevel === "ultra" ? "px-2" : compact ? "px-3" : "px-5"}`}>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-2.5 mr-6 shrink-0 group cursor-pointer" data-testid="btn-voice-menu">
-                <div className={`size-8 rounded-lg flex items-center justify-center shadow-sm transition-all ${voiceState === "playing" ? "bg-blue-600 animate-pulse" : voiceState === "loading" ? "bg-blue-500" : "bg-foreground"} text-background`}>
-                  {voiceState === "loading" ? (
+          <Sheet open={briefingOpen} onOpenChange={setBriefingOpen}>
+            <SheetTrigger asChild>
+              <button className="flex items-center gap-2.5 mr-6 shrink-0 group cursor-pointer" data-testid="btn-briefing-menu">
+                <div className={`size-8 rounded-lg flex items-center justify-center shadow-sm transition-all ${voiceState === "playing" ? "bg-blue-600 animate-pulse" : briefingState === "generating" ? "bg-blue-500" : "bg-foreground"} text-background`}>
+                  {briefingState === "generating" ? (
                     <Loader2 className="size-4 animate-spin" />
                   ) : voiceState === "playing" ? (
                     <Volume2 className="size-4" />
@@ -197,49 +235,142 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </div>
                 <span className="font-extrabold text-[15px] tracking-tight hidden sm:inline" data-testid="text-app-name">RevPulse</span>
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-[280px]">
-              <DropdownMenuLabel className="flex items-center gap-2">
-                <Volume2 className="size-4" />
-                Voice Briefings
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {voiceState === "playing" ? (
-                <DropdownMenuItem onClick={() => handleVoicePlay("")} className="cursor-pointer gap-3" data-testid="btn-voice-stop">
-                  <Square className="size-4 text-red-500" />
-                  <div>
-                    <p className="text-sm font-medium">Stop Playing</p>
-                    <p className="text-xs text-muted-foreground">
-                      {VOICE_TOPICS.find(t => t.key === voiceTopic)?.label || "Playing..."}
-                    </p>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[420px] sm:w-[480px] flex flex-col overflow-hidden">
+              <SheetHeader className="shrink-0">
+                <SheetTitle className="flex items-center gap-2 text-lg">
+                  <Briefcase className="size-5" />
+                  Executive Briefing Center
+                </SheetTitle>
+                <SheetDescription>
+                  Select topics, add custom questions, then generate a written or voice briefing.
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="flex-1 overflow-y-auto space-y-5 mt-4 pr-1">
+                <div>
+                  <p className="text-sm font-semibold mb-3">Select Briefing Topics</p>
+                  <div className="space-y-2">
+                    {VOICE_TOPICS.map(topic => (
+                      <label
+                        key={topic.key}
+                        className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${selectedTopics.includes(topic.key) ? "border-blue-500/50 bg-blue-50/50 dark:bg-blue-950/20" : "border-border hover:bg-accent/50"}`}
+                        data-testid={`checkbox-topic-${topic.key}`}
+                      >
+                        <Checkbox
+                          checked={selectedTopics.includes(topic.key)}
+                          onCheckedChange={() => toggleTopic(topic.key)}
+                          className="mt-0.5"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <topic.icon className="size-4 text-muted-foreground shrink-0" />
+                            <span className="text-sm font-medium">{topic.label}</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-0.5">{topic.description}</p>
+                        </div>
+                      </label>
+                    ))}
                   </div>
-                </DropdownMenuItem>
-              ) : (
-                VOICE_TOPICS.map(topic => (
-                  <DropdownMenuItem
-                    key={topic.key}
-                    onClick={() => handleVoicePlay(topic.key)}
-                    className="cursor-pointer gap-3"
-                    disabled={voiceState === "loading"}
-                    data-testid={`btn-voice-${topic.key}`}
+                </div>
+
+                <div>
+                  <p className="text-sm font-semibold mb-2 flex items-center gap-2">
+                    <Sparkles className="size-4 text-blue-500" />
+                    Ask AI Anything Else
+                  </p>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    Type any custom question and AI will analyze your data to answer it.
+                  </p>
+                  <textarea
+                    className="w-full rounded-lg border border-border bg-background p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/50 placeholder:text-muted-foreground/60"
+                    rows={3}
+                    placeholder="e.g., Which accounts have the highest growth potential? What deals should I focus on this week?"
+                    value={customPrompt}
+                    onChange={(e) => setCustomPrompt(e.target.value)}
+                    data-testid="input-custom-prompt"
+                  />
+                </div>
+
+                <div className="flex gap-2">
+                  <Button
+                    onClick={() => generateBriefing("text")}
+                    disabled={briefingState === "generating" || (selectedTopics.length === 0 && !customPrompt.trim())}
+                    variant="outline"
+                    className="flex-1 gap-2"
+                    data-testid="btn-generate-text"
                   >
-                    <topic.icon className="size-4 shrink-0 text-muted-foreground" />
-                    <div>
-                      <p className="text-sm font-medium">{topic.label}</p>
-                      <p className="text-xs text-muted-foreground">{topic.description}</p>
-                    </div>
-                  </DropdownMenuItem>
-                ))
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild className="cursor-pointer gap-3">
-                <Link href="/app/dashboard">
-                  <LayoutDashboard className="size-4 text-muted-foreground" />
-                  <span className="text-sm">Go to Dashboard</span>
-                </Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                    {briefingState === "generating" ? <Loader2 className="size-4 animate-spin" /> : <ClipboardCheck className="size-4" />}
+                    Written Brief
+                  </Button>
+                  <Button
+                    onClick={() => generateBriefing("voice")}
+                    disabled={briefingState === "generating" || (selectedTopics.length === 0 && !customPrompt.trim())}
+                    variant="outline"
+                    className="flex-1 gap-2"
+                    data-testid="btn-generate-voice"
+                  >
+                    {briefingState === "generating" ? <Loader2 className="size-4 animate-spin" /> : <Volume2 className="size-4" />}
+                    Voice Only
+                  </Button>
+                  <Button
+                    onClick={() => generateBriefing("both")}
+                    disabled={briefingState === "generating" || (selectedTopics.length === 0 && !customPrompt.trim())}
+                    className="flex-1 gap-2"
+                    style={{ background: "#3b82f6" }}
+                    data-testid="btn-generate-both"
+                  >
+                    {briefingState === "generating" ? <Loader2 className="size-4 animate-spin" /> : <Briefcase className="size-4" />}
+                    Both
+                  </Button>
+                </div>
+
+                {briefingError && (
+                  <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300" data-testid="briefing-error">
+                    {briefingError}
+                  </div>
+                )}
+
+                {briefingResult && (
+                  <div className="space-y-3">
+                    {voiceState === "playing" && (
+                      <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
+                        <div className="flex items-center gap-2 flex-1">
+                          <Volume2 className="size-4 text-blue-600 animate-pulse" />
+                          <span className="text-sm font-medium text-blue-700 dark:text-blue-300">Playing briefing...</span>
+                        </div>
+                        <Button size="sm" variant="ghost" onClick={stopAudio} className="h-7 gap-1.5 text-red-600" data-testid="btn-stop-audio">
+                          <Square className="size-3" />
+                          Stop
+                        </Button>
+                      </div>
+                    )}
+                    {briefingResult.audio && voiceState === "idle" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="w-full gap-2"
+                        onClick={() => playAudioBase64(briefingResult.audio!)}
+                        data-testid="btn-replay-audio"
+                      >
+                        <Volume2 className="size-4" />
+                        Replay Voice Briefing
+                      </Button>
+                    )}
+                    {briefingResult.sections.map((section, i) => (
+                      <div key={i} className="rounded-lg border border-border p-4" data-testid={`briefing-section-${i}`}>
+                        <h4 className="text-sm font-semibold mb-2 flex items-center gap-2">
+                          {section.title === "Custom Analysis" ? <Sparkles className="size-4 text-blue-500" /> : <BarChart className="size-4 text-muted-foreground" />}
+                          {section.title}
+                        </h4>
+                        <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{section.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </SheetContent>
+          </Sheet>
 
           <nav className="flex items-center gap-0.5 overflow-x-auto scrollbar-none">
             {filteredNavigation.map((item) => {
