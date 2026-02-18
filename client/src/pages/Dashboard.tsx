@@ -1,11 +1,4 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
-import { 
-  Card, 
-  CardContent, 
-  CardDescription, 
-  CardHeader, 
-  CardTitle 
-} from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { 
@@ -15,7 +8,6 @@ import {
   YAxis, 
   CartesianGrid, 
   Tooltip, 
-  Legend, 
   ResponsiveContainer, 
   Line, 
   ComposedChart,
@@ -81,7 +73,7 @@ function SortableCard({ id, children, className }: { id: string, children: React
         <div 
            {...attributes} 
            {...listeners} 
-           className="absolute top-2 right-2 p-1 text-muted-foreground/15 hover:text-muted-foreground/40 cursor-grab active:cursor-grabbing z-10 transition-colors"
+           className="absolute top-3 right-3 p-1.5 text-gray-300 hover:text-gray-400 cursor-grab active:cursor-grabbing z-10 transition-colors rounded-lg hover:bg-gray-50"
         >
            <GripHorizontal className="h-3.5 w-3.5" />
         </div>
@@ -91,26 +83,25 @@ function SortableCard({ id, children, className }: { id: string, children: React
   );
 }
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const AppleTooltip = ({ active, payload, label }: any) => {
   if (!active || !payload || !payload.length) return null;
   return (
     <div
+      className="bg-card border border-border"
       style={{
-        background: "rgba(15,23,42,0.92)",
-        backdropFilter: "blur(20px)",
-        WebkitBackdropFilter: "blur(20px)",
-        border: "1px solid rgba(255,255,255,0.08)",
-        borderRadius: "14px",
-        padding: "12px 16px",
-        boxShadow: "0 8px 32px rgba(0,0,0,0.4)",
+        backdropFilter: "blur(24px)",
+        WebkitBackdropFilter: "blur(24px)",
+        borderRadius: "16px",
+        padding: "14px 18px",
+        boxShadow: "0 4px 24px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)",
       }}
     >
-      <p style={{ color: "rgba(255,255,255,0.5)", fontSize: "11px", marginBottom: "8px", fontWeight: 500 }}>{label}</p>
+      <p className="text-muted-foreground" style={{ fontSize: "11px", marginBottom: "10px", fontWeight: 600, letterSpacing: "0.02em" }}>{label}</p>
       {payload.map((entry: any, i: number) => (
-        <div key={i} style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
+        <div key={i} style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: i < payload.length - 1 ? "6px" : 0 }}>
           <div style={{ width: 8, height: 8, borderRadius: "50%", background: entry.color }} />
-          <span style={{ color: "rgba(255,255,255,0.7)", fontSize: "12px" }}>{entry.name}</span>
-          <span style={{ color: "#fff", fontSize: "12px", fontWeight: 600, marginLeft: "auto" }}>
+          <span className="text-foreground/70" style={{ fontSize: "12px", fontWeight: 500 }}>{entry.name}</span>
+          <span className="text-foreground" style={{ fontSize: "12px", fontWeight: 600, marginLeft: "auto" }}>
             {entry.value < 0 ? `($${Math.abs(entry.value).toLocaleString("en-US", { maximumFractionDigits: 0 })})` : `$${entry.value.toLocaleString("en-US", { maximumFractionDigits: 0 })}`}
           </span>
         </div>
@@ -119,29 +110,36 @@ const CustomTooltip = ({ active, payload, label }: any) => {
   );
 };
 
-const CustomLegend = () => (
-  <div style={{ display: "flex", gap: "20px", justifyContent: "center", paddingTop: "12px" }}>
+const AppleLegend = () => (
+  <div style={{ display: "flex", gap: "24px", justifyContent: "center", paddingTop: "16px" }}>
     {[
-      { color: "#34d399", label: "Closed Won" },
-      { color: "#6366f1", label: "Committed" },
-      { color: "#f59e0b", label: "Probable" },
-      { color: "#ef4444", label: "Quota" },
+      { color: appleColors.green, label: "Closed Won" },
+      { color: appleColors.blue, label: "Committed" },
+      { color: appleColors.orange, label: "Probable" },
+      { color: appleColors.red, label: "Quota" },
     ].map((item) => (
-      <div key={item.label} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+      <div key={item.label} style={{ display: "flex", alignItems: "center", gap: "8px" }}>
         <div style={{ width: 8, height: 8, borderRadius: "50%", background: item.color }} />
-        <span style={{ fontSize: "11px", color: "rgba(148,163,184,0.8)", fontWeight: 500 }}>{item.label}</span>
+        <span className="text-muted-foreground" style={{ fontSize: "12px", fontWeight: 500 }}>{item.label}</span>
       </div>
     ))}
   </div>
 );
 
-const kpiColorMap: Record<string, { gradient: string; border: string }> = {
-  primary: { gradient: "linear-gradient(135deg, rgba(99,102,241,0.08) 0%, transparent 60%)", border: "rgba(99,102,241,0.15)" },
-  "emerald-500": { gradient: "linear-gradient(135deg, rgba(52,211,153,0.08) 0%, transparent 60%)", border: "rgba(52,211,153,0.15)" },
-  "amber-500": { gradient: "linear-gradient(135deg, rgba(245,158,11,0.08) 0%, transparent 60%)", border: "rgba(245,158,11,0.15)" },
-  "indigo-500": { gradient: "linear-gradient(135deg, rgba(99,102,241,0.1) 0%, transparent 60%)", border: "rgba(99,102,241,0.18)" },
+const appleColors = {
+  blue: "#007aff",
+  green: "#34c759",
+  orange: "#ff9f0a",
+  red: "#ff3b30",
+  purple: "#af52de",
+  teal: "#5ac8fa",
 };
 
+const kpiStyles: Record<string, { iconBg: string; iconColor: string }> = {
+  primary: { iconBg: "rgba(0,122,255,0.1)", iconColor: appleColors.blue },
+  "emerald-500": { iconBg: "rgba(52,199,89,0.1)", iconColor: appleColors.green },
+  "amber-500": { iconBg: "rgba(255,159,10,0.1)", iconColor: appleColors.orange },
+};
 
 const DASH_STORAGE_KEY = "revpulse_dashboard_visible_filters";
 const DASH_DEFAULT_FILTERS = ["forecastCategory", "territoryUltimateGeo", "territoryArea", "stage"];
@@ -157,6 +155,7 @@ function loadDashVisibleFilters(): string[] {
 function saveDashVisibleFilters(filters: string[]) {
   localStorage.setItem(DASH_STORAGE_KEY, JSON.stringify(filters));
 }
+
 
 export default function Dashboard() {
   const queryClient = useQueryClient();
@@ -306,7 +305,6 @@ export default function Dashboard() {
     }
   };
 
-
   const forecastTrend = (trendData || []).map((item: any) => ({
     name: item.week,
     commit: item.commit,
@@ -367,15 +365,12 @@ export default function Dashboard() {
 
   function handleDragEnd(event: any) {
     const { active, over } = event;
-
-    if (active.id !== over.id) {
-      setKpiCards((items) => {
-        const oldIndex = items.findIndex((item) => item.id === active.id);
-        const newIndex = items.findIndex((item) => item.id === over.id);
-
-        return arrayMove(items, oldIndex, newIndex);
-      });
-    }
+    if (!over || active.id === over.id) return;
+    setKpiCards((items) => {
+      const oldIndex = items.findIndex((item) => item.id === active.id);
+      const newIndex = items.findIndex((item) => item.id === over.id);
+      return arrayMove(items, oldIndex, newIndex);
+    });
   }
 
   const formatCurrency = (val: number) => {
@@ -388,66 +383,60 @@ export default function Dashboard() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64" data-testid="dashboard-loading">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        <Loader2 className="h-8 w-8 animate-spin" style={{ color: appleColors.blue }} />
       </div>
     );
   }
 
   const renderKpiCard = (card: typeof kpiCards[0]) => {
-    const colors = kpiColorMap[card.color] || kpiColorMap.primary;
+    const styles = kpiStyles[card.color] || kpiStyles.primary;
     const cardContent = (
-      <Card
-        className={`h-full border-0 shadow-sm hover:shadow-lg transition-all duration-300 overflow-hidden ${card.id === 'forecast' ? 'cursor-pointer hover:scale-[1.02]' : ''}`}
-        style={{
-          background: colors.gradient,
-          backdropFilter: "blur(12px)",
-          WebkitBackdropFilter: "blur(12px)",
-          border: `1px solid ${colors.border}`,
-        }}
+      <div
+        className={`h-full overflow-hidden apple-card ${card.id === 'forecast' ? 'cursor-pointer hover:scale-[1.02]' : ''}`}
       >
-        <div
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: "40%",
-            background: "linear-gradient(180deg, rgba(255,255,255,0.05) 0%, transparent 100%)",
-            pointerEvents: "none",
-            borderRadius: "inherit",
-          }}
-        />
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 relative">
-          <CardTitle className="text-xs font-medium text-muted-foreground tracking-wide uppercase">{card.title}</CardTitle>
-          <card.icon className={`h-4 w-4 text-${card.color}`} />
-        </CardHeader>
-        <CardContent className="relative">
-          <div className="text-3xl font-extrabold tracking-tight">{formatCurrency(card.value)}</div>
+        <div className="p-6">
+          <div className="flex items-center justify-between mb-4">
+            <span className="text-[13px] font-semibold tracking-wide text-muted-foreground">{card.title}</span>
+            <div
+              className="flex items-center justify-center"
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 12,
+                background: styles.iconBg,
+              }}
+            >
+              <card.icon className="h-[18px] w-[18px]" style={{ color: styles.iconColor }} />
+            </div>
+          </div>
+          <div className="text-[32px] font-bold tracking-tight text-foreground" style={{ letterSpacing: "-0.02em" }}>
+            {formatCurrency(card.value)}
+          </div>
           {card.deltas && (
-            <div className="flex flex-col gap-1 mt-2">
+            <div className="flex flex-col gap-1.5 mt-3">
               {card.deltas.map((d) => (
-                <div key={d.label} className="text-xs flex items-center gap-1">
-                  <span className={`flex items-center font-semibold ${d.value >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                    {d.value >= 0 ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+                <div key={d.label} className="text-[13px] flex items-center gap-1.5">
+                  <span className="flex items-center font-semibold" style={{ color: d.value >= 0 ? appleColors.green : appleColors.red }}>
+                    {d.value >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
                     {formatCurrency(d.value)}
                   </span>
-                  <span className="text-muted-foreground/70">{d.label}</span>
+                  <span className="text-muted-foreground">{d.label}</span>
                 </div>
               ))}
             </div>
           )}
           {card.subtext && (
-             <div className="text-xs mt-1.5 flex items-center text-muted-foreground/80">
+             <div className="text-[13px] mt-2 font-medium text-muted-foreground">
                {card.subtext}
              </div>
           )}
           {card.footer && (
-            <div className="mt-2 text-xs font-medium text-muted-foreground/50 italic">
+            <div className="mt-2 text-[12px] font-medium text-muted-foreground/60">
                {card.footer}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     );
 
     if (card.id === 'forecast') {
@@ -461,16 +450,19 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Executive Overview</h1>
-          <p className="text-muted-foreground">Q1 2026 Forecast Performance</p>
+          <h1 className="text-[28px] font-bold tracking-tight text-foreground" style={{ letterSpacing: "-0.02em" }}>
+            Executive Overview
+          </h1>
+          <p className="text-[15px] mt-1 text-muted-foreground">Q1 2026 Forecast Performance</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <Button
             variant={voiceState === "playing" ? "default" : "outline"}
-            className={`gap-2 ${voiceState === "playing" ? "bg-primary text-primary-foreground animate-pulse" : ""}`}
+            className={`gap-2 rounded-full px-5 h-10 text-[13px] font-medium ${voiceState === "playing" ? "animate-pulse" : ""}`}
+            style={voiceState === "playing" ? { background: appleColors.blue } : { borderColor: "rgba(0,0,0,0.1)" }}
             onClick={handleVoiceSummary}
             disabled={voiceState === "loading"}
             data-testid="button-voice-summary"
@@ -496,6 +488,8 @@ export default function Dashboard() {
             data-testid="button-run-sync"
             onClick={() => seedMutation.mutate()}
             disabled={seedMutation.isPending}
+            className="rounded-full px-5 h-10 text-[13px] font-medium"
+            style={{ background: appleColors.blue }}
           >
             {seedMutation.isPending ? (
               <>
@@ -508,7 +502,7 @@ export default function Dashboard() {
           </Button>
         </div>
         {voiceError && (
-          <p className="text-xs text-destructive mt-1">{voiceError}</p>
+          <p className="text-[13px] mt-1" style={{ color: appleColors.red }}>{voiceError}</p>
         )}
       </div>
 
@@ -536,7 +530,8 @@ export default function Dashboard() {
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+            className="h-8 gap-1.5 text-[12px] rounded-full"
+            style={{ color: "#86868b" }}
             onClick={clearAllFilters}
             data-testid="button-clear-all-filters"
           >
@@ -555,7 +550,7 @@ export default function Dashboard() {
           items={kpiCards}
           strategy={rectSortingStrategy}
         >
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-5 md:grid-cols-3">
             {kpiCards.map((card) => (
               <SortableCard key={card.id} id={card.id}>
                 {renderKpiCard(card)}
@@ -566,153 +561,161 @@ export default function Dashboard() {
       </DndContext>
 
       {(callHistoryData && callHistoryData.length > 0) && (
-        <Card className="shadow-sm border-0" data-testid="card-call-history" style={{ background: "rgba(15,23,42,0.02)", backdropFilter: "blur(8px)", border: "1px solid rgba(148,163,184,0.1)" }}>
-          <CardHeader className="pb-2">
-            <div>
-              <CardTitle className="text-base font-semibold tracking-tight">Forecast Call History</CardTitle>
-              <CardDescription className="text-xs opacity-60">
-                Your submitted forecast calls over time
-              </CardDescription>
-            </div>
-          </CardHeader>
-          <CardContent>
+        <div className="apple-card" data-testid="card-call-history">
+          <div className="p-6 pb-2">
+            <h3 className="text-[17px] font-semibold tracking-tight text-foreground">
+              Forecast Call History
+            </h3>
+            <p className="text-[13px] mt-1 text-muted-foreground">
+              Your submitted forecast calls over time
+            </p>
+          </div>
+          <div className="px-6 pb-6">
             <div className="h-[240px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={callHistoryData} barGap={2}>
                   <defs>
                     <linearGradient id="callBarGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#6366f1" stopOpacity={0.85} />
-                      <stop offset="100%" stopColor="#6366f1" stopOpacity={0.3} />
+                      <stop offset="0%" stopColor={appleColors.blue} stopOpacity={0.85} />
+                      <stop offset="100%" stopColor={appleColors.blue} stopOpacity={0.2} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.08)" vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
                   <XAxis
                     dataKey="date"
-                    tick={{ fontSize: 10, fill: "rgba(148,163,184,0.7)" }}
+                    tick={{ fontSize: 11, fill: "currentColor", fontWeight: 500 }}
+                    className="text-muted-foreground"
                     tickFormatter={(v: string) => {
                       const d = new Date(v);
                       return `${d.getMonth() + 1}/${d.getDate()}`;
                     }}
-                    axisLine={{ stroke: "rgba(148,163,184,0.1)" }}
+                    axisLine={{ stroke: "hsl(var(--border))" }}
                     tickLine={false}
                   />
                   <YAxis
-                    tick={{ fontSize: 10, fill: "rgba(148,163,184,0.7)" }}
+                    tick={{ fontSize: 11, fill: "currentColor", fontWeight: 500 }}
+                    className="text-muted-foreground"
                     tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}k`}
                     axisLine={false}
                     tickLine={false}
                     width={55}
                   />
                   <Tooltip
-                    contentStyle={{
-                      background: "rgba(15,23,42,0.95)",
-                      border: "1px solid rgba(99,102,241,0.2)",
-                      borderRadius: 8,
-                      fontSize: 11,
-                      padding: "10px 14px",
-                    }}
-                    labelFormatter={(v: string) => {
-                      const d = new Date(v);
-                      return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-                    }}
-                    formatter={(value: number, name: string) => {
-                      const labels: Record<string, string> = {
-                        callAmount: "My Call",
-                        closedWon: "Closed Won",
-                        committed: "Committed",
-                        probable: "Probable",
-                      };
-                      return [`$${value.toLocaleString()}`, labels[name] || name];
+                    content={({ active, payload, label }: any) => {
+                      if (!active || !payload?.length) return null;
+                      const labels: Record<string, string> = { callAmount: "My Call", closedWon: "Closed Won", committed: "Committed", probable: "Probable" };
+                      const d = new Date(label);
+                      const formatted = d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+                      return (
+                        <div className="bg-card border border-border" style={{ backdropFilter: "blur(24px)", borderRadius: 16, padding: "14px 18px", boxShadow: "0 4px 24px rgba(0,0,0,0.08)" }}>
+                          <p className="text-muted-foreground" style={{ fontSize: 11, marginBottom: 10, fontWeight: 600 }}>{formatted}</p>
+                          {payload.map((entry: any, i: number) => (
+                            <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: i < payload.length - 1 ? 6 : 0 }}>
+                              <div style={{ width: 8, height: 8, borderRadius: "50%", background: entry.color }} />
+                              <span className="text-foreground/70" style={{ fontSize: 12, fontWeight: 500 }}>{labels[entry.name] || entry.name}</span>
+                              <span className="text-foreground" style={{ fontSize: 12, fontWeight: 600, marginLeft: "auto" }}>${entry.value.toLocaleString()}</span>
+                            </div>
+                          ))}
+                        </div>
+                      );
                     }}
                   />
-                  <Bar dataKey="callAmount" fill="url(#callBarGrad)" radius={[4, 4, 0, 0]} name="callAmount" />
-                  <Line type="monotone" dataKey="closedWon" stroke="#34d399" strokeWidth={1.5} dot={false} name="closedWon" />
-                  <Line type="monotone" dataKey="committed" stroke="#818cf8" strokeWidth={1.5} dot={false} strokeDasharray="4 3" name="committed" />
-                  <Line type="monotone" dataKey="probable" stroke="#f59e0b" strokeWidth={1.5} dot={false} strokeDasharray="4 3" name="probable" />
+                  <Bar dataKey="callAmount" fill="url(#callBarGrad)" radius={[6, 6, 0, 0]} name="callAmount" />
+                  <Line type="monotone" dataKey="closedWon" stroke={appleColors.green} strokeWidth={2} dot={false} name="closedWon" />
+                  <Line type="monotone" dataKey="committed" stroke={appleColors.blue} strokeWidth={2} dot={false} strokeDasharray="4 3" name="committed" />
+                  <Line type="monotone" dataKey="probable" stroke={appleColors.orange} strokeWidth={2} dot={false} strokeDasharray="4 3" name="probable" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <div className="flex items-center gap-4 mt-2 ml-2">
+            <div className="flex items-center gap-5 mt-3">
               {[
-                { label: "My Call", color: "#6366f1" },
-                { label: "Closed Won", color: "#34d399" },
-                { label: "Committed", color: "#818cf8" },
-                { label: "Probable", color: "#f59e0b" },
+                { label: "My Call", color: appleColors.blue },
+                { label: "Closed Won", color: appleColors.green },
+                { label: "Committed", color: appleColors.blue },
+                { label: "Probable", color: appleColors.orange },
               ].map(l => (
-                <div key={l.label} className="flex items-center gap-1.5">
+                <div key={l.label} className="flex items-center gap-2">
                   <div style={{ width: 8, height: 8, borderRadius: "50%", background: l.color }} />
-                  <span style={{ fontSize: 10, color: "rgba(148,163,184,0.7)" }}>{l.label}</span>
+                  <span className="text-muted-foreground" style={{ fontSize: 12, fontWeight: 500 }}>{l.label}</span>
                 </div>
               ))}
             </div>
             {(aiSummaryLoading || aiSummary) && (
-              <div className="mt-3 p-3 rounded-lg" style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.12)" }} data-testid="text-ai-summary">
-                <div className="flex items-start gap-2">
+              <div
+                className="mt-4 p-4"
+                style={{
+                  background: "rgba(0,122,255,0.04)",
+                  borderRadius: 16,
+                  border: "1px solid rgba(0,122,255,0.08)",
+                }}
+                data-testid="text-ai-summary"
+              >
+                <div className="flex items-start gap-3">
                   {aiSummaryLoading ? (
-                    <Loader2 className="h-3.5 w-3.5 mt-0.5 text-indigo-400 shrink-0 animate-spin" />
+                    <Loader2 className="h-4 w-4 mt-0.5 shrink-0 animate-spin" style={{ color: appleColors.blue }} />
                   ) : (
-                    <Sparkles className="h-3.5 w-3.5 mt-0.5 text-indigo-400 shrink-0" />
+                    <Sparkles className="h-4 w-4 mt-0.5 shrink-0" style={{ color: appleColors.blue }} />
                   )}
-                  <p className="text-xs leading-relaxed" style={{ color: "rgba(148,163,184,0.9)" }}>
+                  <p className="text-[13px] leading-relaxed text-foreground/70">
                     {aiSummaryLoading ? "Generating AI summary..." : aiSummary}
                   </p>
                 </div>
               </div>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
-      <Card className="shadow-sm border-0" style={{ background: "rgba(15,23,42,0.02)", backdropFilter: "blur(8px)", border: "1px solid rgba(148,163,184,0.1)" }}>
-          <CardHeader>
-            <CardTitle className="text-base font-semibold tracking-tight">Forecast Trend</CardTitle>
-            <CardDescription className="text-xs opacity-60">
-              Commit + Closed vs Quota over time
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pl-2">
-            <div className="h-[300px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={forecastTrend}>
-                  <defs>
-                    <linearGradient id="colorClosed" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#34d399" stopOpacity={0.4}/>
-                      <stop offset="100%" stopColor="#34d399" stopOpacity={0.02}/>
-                    </linearGradient>
-                    <linearGradient id="colorCommit" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35}/>
-                      <stop offset="100%" stopColor="#6366f1" stopOpacity={0.02}/>
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,0.1)" />
-                  <XAxis 
-                    dataKey="name" 
-                    stroke="rgba(148,163,184,0.4)" 
-                    fontSize={11} 
-                    tickLine={false} 
-                    axisLine={false}
-                    fontWeight={500}
-                  />
-                  <YAxis 
-                    stroke="rgba(148,163,184,0.4)" 
-                    fontSize={11} 
-                    tickLine={false} 
-                    axisLine={false}
-                    tickFormatter={(value) => `$${value / 1000}k`}
-                    fontWeight={500}
-                    width={55}
-                  />
-                  <Tooltip content={<CustomTooltip />} />
-                  <Area type="monotone" dataKey="closed" name="Closed Won" stroke="#34d399" strokeWidth={2.5} fill="url(#colorClosed)" dot={false} activeDot={{ r: 4, fill: "#34d399", strokeWidth: 0 }} />
-                  <Area type="monotone" dataKey="commit" name="Committed" stroke="#6366f1" strokeWidth={2.5} fill="url(#colorCommit)" dot={false} activeDot={{ r: 4, fill: "#6366f1", strokeWidth: 0 }} />
-                  <Line type="monotone" dataKey="probable" name="Probable" stroke="#f59e0b" strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={{ r: 4, fill: "#f59e0b", strokeWidth: 0 }} />
-                  <Line type="monotone" dataKey="quota" name="Quota" stroke="#ef4444" strokeWidth={2} dot={false} activeDot={{ r: 4, fill: "#ef4444", strokeWidth: 0 }} />
-                </ComposedChart>
-              </ResponsiveContainer>
-              <CustomLegend />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="apple-card">
+        <div className="p-6 pb-2">
+          <h3 className="text-[17px] font-semibold tracking-tight text-foreground">
+            Forecast Trend
+          </h3>
+          <p className="text-[13px] mt-1 text-muted-foreground">
+            Commit + Closed vs Quota over time
+          </p>
+        </div>
+        <div className="px-6 pb-6">
+          <div className="h-[300px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart data={forecastTrend}>
+                <defs>
+                  <linearGradient id="colorClosed" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={appleColors.green} stopOpacity={0.25}/>
+                    <stop offset="100%" stopColor={appleColors.green} stopOpacity={0.02}/>
+                  </linearGradient>
+                  <linearGradient id="colorCommit" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={appleColors.blue} stopOpacity={0.2}/>
+                    <stop offset="100%" stopColor={appleColors.blue} stopOpacity={0.02}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                <XAxis 
+                  dataKey="name" 
+                  tick={{ fontSize: 12, fill: "currentColor", fontWeight: 500 }}
+                  className="text-muted-foreground"
+                  tickLine={false} 
+                  axisLine={false}
+                />
+                <YAxis 
+                  tick={{ fontSize: 12, fill: "currentColor", fontWeight: 500 }}
+                  className="text-muted-foreground"
+                  tickLine={false} 
+                  axisLine={false}
+                  tickFormatter={(value) => `$${value / 1000}k`}
+                  width={55}
+                />
+                <Tooltip content={<AppleTooltip />} />
+                <Area type="monotone" dataKey="closed" name="Closed Won" stroke={appleColors.green} strokeWidth={2.5} fill="url(#colorClosed)" dot={false} activeDot={{ r: 5, fill: appleColors.green, strokeWidth: 2, stroke: "#fff" }} />
+                <Area type="monotone" dataKey="commit" name="Committed" stroke={appleColors.blue} strokeWidth={2.5} fill="url(#colorCommit)" dot={false} activeDot={{ r: 5, fill: appleColors.blue, strokeWidth: 2, stroke: "#fff" }} />
+                <Line type="monotone" dataKey="probable" name="Probable" stroke={appleColors.orange} strokeWidth={2} strokeDasharray="6 4" dot={false} activeDot={{ r: 5, fill: appleColors.orange, strokeWidth: 2, stroke: "#fff" }} />
+                <Line type="monotone" dataKey="quota" name="Quota" stroke={appleColors.red} strokeWidth={2} dot={false} activeDot={{ r: 5, fill: appleColors.red, strokeWidth: 2, stroke: "#fff" }} />
+              </ComposedChart>
+            </ResponsiveContainer>
+            <AppleLegend />
+          </div>
+        </div>
+      </div>
 
       <AIChatPanel />
     </div>
