@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
+import { setAuthToken, getAuthToken } from "./queryClient";
 
 type User = {
   id: number;
@@ -30,7 +31,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const refetchUser = useCallback(async (): Promise<User | null> => {
     try {
-      const res = await fetch("/api/auth/me", { credentials: "include" });
+      const headers: Record<string, string> = {};
+      const token = getAuthToken();
+      if (token) {
+        headers["X-Auth-Token"] = token;
+      }
+      const res = await fetch("/api/auth/me", { credentials: "include", headers });
       if (res.ok) {
         const data = await res.json();
         setUser(data);
@@ -58,6 +64,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(error.message || "Login failed");
       }
       const data = await res.json();
+      if (data.authToken) {
+        setAuthToken(data.authToken);
+      }
       queryClient.clear();
       setUser(data);
       setLocation("/app/dashboard");
@@ -80,6 +89,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(error.message || "Registration failed");
       }
       const data = await res.json();
+      if (data.authToken) {
+        setAuthToken(data.authToken);
+      }
       setUser(data);
       setLocation("/app/onboarding");
     } finally {
@@ -88,8 +100,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    fetch("/api/auth/logout", { method: "POST", credentials: "include" })
+    const headers: Record<string, string> = {};
+    const token = getAuthToken();
+    if (token) {
+      headers["X-Auth-Token"] = token;
+    }
+    fetch("/api/auth/logout", { method: "POST", credentials: "include", headers })
       .catch(() => {});
+    setAuthToken(null);
     queryClient.clear();
     setUser(null);
     setLocation("/");

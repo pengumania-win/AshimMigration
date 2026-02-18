@@ -46,7 +46,7 @@ import {
   X
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authFetch } from "@/lib/queryClient";
 import { Link } from "wouter";
 import AIChatPanel from "@/components/AIChatPanel";
 import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
@@ -257,7 +257,7 @@ export default function Dashboard() {
     setVoiceState("loading");
     setVoiceError(null);
     try {
-      const response = await fetch("/api/dashboard/voice-summary", { credentials: "include" });
+      const response = await authFetch("/api/dashboard/voice-summary");
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
         throw new Error(errData.message || "Failed to generate summary");

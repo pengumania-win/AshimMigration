@@ -79,7 +79,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authFetch } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 interface ProductBreakdown {
@@ -510,7 +510,7 @@ export default function RubyAccounts() {
         params.set("quarterStart", selectedQ.start);
         params.set("quarterEnd", selectedQ.end);
       }
-      const res = await fetch(`/api/ruby/accounts?${params.toString()}`, { credentials: "include" });
+      const res = await authFetch(`/api/ruby/accounts?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to load accounts");
       return res.json();
     },

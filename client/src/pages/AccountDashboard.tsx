@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { EmployeeSearch } from "@/components/EmployeeSearch";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authFetch } from "@/lib/queryClient";
 import {
   Card,
   CardContent,
@@ -365,7 +365,7 @@ function SwatTeamSection({ accountKey, accountName, navigate }: { accountKey: st
   const { data: swatTeams = [], isLoading: swatLoading } = useQuery<any[]>({
     queryKey: ["/api/swat-teams/account", accountKey],
     queryFn: async () => {
-      const res = await fetch(`/api/swat-teams/account/${encodeURIComponent(accountKey)}`, { credentials: "include" });
+      const res = await authFetch(`/api/swat-teams/account/${encodeURIComponent(accountKey)}`);
       if (!res.ok) return [];
       return res.json();
     },
@@ -459,7 +459,7 @@ export default function AccountDashboard() {
   const { data, isLoading } = useQuery<AccountDashboardData>({
     queryKey: ["/api/account-dashboard", accountKey],
     queryFn: async () => {
-      const res = await fetch(`/api/account-dashboard/${encodeURIComponent(accountKey)}`, { credentials: "include" });
+      const res = await authFetch(`/api/account-dashboard/${encodeURIComponent(accountKey)}`);
       if (!res.ok) throw new Error("Failed to load account data");
       return res.json();
     },
@@ -469,7 +469,7 @@ export default function AccountDashboard() {
   const { data: accountActions, isLoading: actionsLoading } = useQuery<AssignmentEntry[]>({
     queryKey: ["/api/account-assignments/account", accountKey],
     queryFn: async () => {
-      const res = await fetch(`/api/account-assignments/account/${encodeURIComponent(accountKey)}`, { credentials: "include" });
+      const res = await authFetch(`/api/account-assignments/account/${encodeURIComponent(accountKey)}`);
       if (!res.ok) throw new Error("Failed to load actions");
       return res.json();
     },

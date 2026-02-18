@@ -88,7 +88,7 @@ import {
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authFetch } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 
@@ -923,7 +923,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
         setEmployeeSearchLoading(true);
         timer = setTimeout(async () => {
           try {
-            const res = await fetch(`/api/employees/search?q=${encodeURIComponent(q)}`, { credentials: "include" });
+            const res = await authFetch(`/api/employees/search?q=${encodeURIComponent(q)}`);
             if (res.ok) {
               const data = await res.json();
               setEmployeeResults(data);

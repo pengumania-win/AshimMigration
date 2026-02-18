@@ -469,6 +469,8 @@ export async function registerRoutes(
 ): Promise<Server> {
   const PgStore = connectPgSimple(session);
 
+  app.set("trust proxy", 1);
+
   app.use(
     session({
       store: new PgStore({
@@ -477,15 +479,49 @@ export async function registerRoutes(
       }),
       secret: process.env.SESSION_SECRET || "revpulse-secret-key-change-in-prod",
       resave: false,
-      saveUninitialized: false,
+      saveUninitialized: true,
+      proxy: true,
       cookie: {
         maxAge: 30 * 24 * 60 * 60 * 1000,
         httpOnly: true,
-        secure: false,
+        secure: "auto" as any,
         sameSite: "lax",
       },
     })
   );
+
+  const tokenSessionMap = new Map<string, string>();
+
+  function generateAuthToken(): string {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    let token = '';
+    for (let i = 0; i < 64; i++) {
+      token += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return token;
+  }
+
+  app.use("/api", (req, res, next) => {
+    const authToken = req.headers["x-auth-token"] as string;
+    if (authToken && !req.session?.userId) {
+      const sessionId = tokenSessionMap.get(authToken);
+      if (sessionId) {
+        const store = req.sessionStore;
+        store.get(sessionId, (err: any, sessionData: any) => {
+          if (!err && sessionData && sessionData.userId) {
+            req.session.userId = sessionData.userId;
+            req.session.tenantId = sessionData.tenantId;
+            if (sessionData.viewAsUserId) {
+              (req.session as any).viewAsUserId = sessionData.viewAsUserId;
+            }
+          }
+          next();
+        });
+        return;
+      }
+    }
+    next();
+  });
 
   // ---- AUTH ROUTES ----
 
@@ -518,11 +554,13 @@ export async function registerRoutes(
       req.session.userId = user.id;
       req.session.tenantId = tenant.id;
 
+      const authToken = generateAuthToken();
       req.session.save((err) => {
         if (err) {
           console.error("Session save error:", err);
           return res.status(500).json({ message: "Session error" });
         }
+        tokenSessionMap.set(authToken, req.sessionID);
         res.status(201).json({
           id: user.id,
           email: user.email,
@@ -530,6 +568,7 @@ export async function registerRoutes(
           lastName: user.lastName,
           role: user.role,
           tenantId: user.tenantId,
+          authToken,
         });
       });
     } catch (err: any) {
@@ -557,11 +596,13 @@ export async function registerRoutes(
       req.session.userId = user.id;
       req.session.tenantId = user.tenantId || 0;
 
+      const authToken = generateAuthToken();
       req.session.save((err) => {
         if (err) {
           console.error("Session save error:", err);
           return res.status(500).json({ message: "Session error" });
         }
+        tokenSessionMap.set(authToken, req.sessionID);
         res.json({
           id: user.id,
           email: user.email,
@@ -569,6 +610,7 @@ export async function registerRoutes(
           lastName: user.lastName,
           role: user.role,
           tenantId: user.tenantId,
+          authToken,
         });
       });
     } catch (err: any) {
@@ -580,6 +622,10 @@ export async function registerRoutes(
   });
 
   app.post("/api/auth/logout", (req, res) => {
+    const authToken = req.headers["x-auth-token"] as string;
+    if (authToken) {
+      tokenSessionMap.delete(authToken);
+    }
     req.session.destroy((err) => {
       if (err) return res.status(500).json({ message: "Logout failed" });
       res.json({ message: "Logged out" });

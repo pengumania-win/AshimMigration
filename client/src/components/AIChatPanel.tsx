@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { authFetch } from "@/lib/queryClient";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,10 +37,9 @@ export default function AIChatPanel() {
     setMessages(prev => [...prev, assistantMsg]);
 
     try {
-      const response = await fetch("/api/ai/chat", {
+      const response = await authFetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({
           message: trimmed,
           history: [...messages, userMsg].slice(-10),

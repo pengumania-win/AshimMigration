@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authFetch } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import {
   Card, CardContent, CardHeader, CardTitle, CardDescription,
@@ -69,7 +69,7 @@ export default function SwatTeamDashboard() {
   const { data, isLoading } = useQuery<any>({
     queryKey: ["/api/swat-teams", teamId],
     queryFn: async () => {
-      const res = await fetch(`/api/swat-teams/${teamId}`, { credentials: "include" });
+      const res = await authFetch(`/api/swat-teams/${teamId}`);
       if (!res.ok) throw new Error("Failed to load SWAT team");
       return res.json();
     },
