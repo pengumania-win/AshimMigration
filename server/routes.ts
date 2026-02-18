@@ -6969,5 +6969,108 @@ Keep it concise but informative. Use clear formatting with headers and bullet po
     }
   });
 
+  // ── Account Sales Plans ──
+  app.get("/api/account-sales-plan/:accountKey", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const plan = await storage.getAccountSalesPlan(user.tenantId, req.params.accountKey);
+    res.json(plan || null);
+  });
+
+  app.put("/api/account-sales-plan/:accountKey", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const plan = await storage.upsertAccountSalesPlan({
+      tenantId: user.tenantId,
+      accountKey: req.params.accountKey,
+      accountName: req.body.accountName || "",
+      thesisBullets: req.body.thesisBullets || [],
+      targetOutcome: req.body.targetOutcome || null,
+      valuePlays: req.body.valuePlays || [],
+      risks: req.body.risks || [],
+      thirtyDayObjective: req.body.thirtyDayObjective || null,
+      updatedById: user.id,
+      updatedByName: `${user.firstName} ${user.lastName}`,
+    });
+    res.json(plan);
+  });
+
+  // ── Sales Plays Library ──
+  app.get("/api/sales-plays", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const plays = await storage.getSalesPlays(user.tenantId);
+    res.json(plays);
+  });
+
+  app.post("/api/sales-plays", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const play = await storage.createSalesPlay({
+      tenantId: user.tenantId,
+      name: req.body.name,
+      description: req.body.description || null,
+      createdById: user.id,
+      createdByName: `${user.firstName} ${user.lastName}`,
+    });
+    res.json(play);
+  });
+
+  app.put("/api/sales-plays/:id", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const play = await storage.updateSalesPlay(Number(req.params.id), user.tenantId, {
+      name: req.body.name,
+      description: req.body.description,
+    });
+    if (!play) return res.status(404).json({ error: "Not found" });
+    res.json(play);
+  });
+
+  app.delete("/api/sales-plays/:id", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    await storage.deleteSalesPlay(Number(req.params.id), user.tenantId);
+    res.json({ ok: true });
+  });
+
+  // ── Account Sales Play Selections ──
+  app.get("/api/account-sales-play-selections/:accountKey", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const selections = await storage.getAccountSalesPlaySelections(user.tenantId, req.params.accountKey);
+    res.json(selections);
+  });
+
+  app.post("/api/account-sales-play-selections/:accountKey", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const selection = await storage.upsertAccountSalesPlaySelection({
+      tenantId: user.tenantId,
+      accountKey: req.params.accountKey,
+      salesPlayId: req.body.salesPlayId,
+      isRelevant: req.body.isRelevant ?? true,
+      selectedById: user.id,
+      selectedByName: `${user.firstName} ${user.lastName}`,
+    });
+    res.json(selection);
+  });
+
+  app.delete("/api/account-sales-play-selections/:id", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    await storage.deleteAccountSalesPlaySelection(Number(req.params.id), user.tenantId);
+    res.json({ ok: true });
+  });
+
   return httpServer;
 }

@@ -1,4 +1,4 @@
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, desc } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "@shared/schema";
@@ -49,6 +49,9 @@ import {
   type SwatUpdate, type InsertSwatUpdate,
   type ForecastCallHistory, type InsertForecastCallHistory,
   type TerritoryOwner, type InsertTerritoryOwner,
+  type AccountSalesPlan, type InsertAccountSalesPlan,
+  type SalesPlay, type InsertSalesPlay,
+  type AccountSalesPlaySelection, type InsertAccountSalesPlaySelection,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -66,6 +69,9 @@ import {
   swatTeams, swatWorkstreams, swatTasks, swatRisks, swatMembers, swatUpdates,
   forecastCallHistory,
   territoryOwners,
+  accountSalesPlans,
+  salesPlays,
+  accountSalesPlaySelections,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -259,6 +265,18 @@ export interface IStorage {
   getForecastCallHistory(tenantId: number, quarter?: string, filters?: { submittedById?: number; geo?: string; area?: string; region?: string }): Promise<ForecastCallHistory[]>;
   getTerritoryOwners(tenantId: number): Promise<TerritoryOwner[]>;
   upsertTerritoryOwners(tenantId: number, owners: InsertTerritoryOwner[]): Promise<number>;
+
+  getAccountSalesPlan(tenantId: number, accountKey: string): Promise<AccountSalesPlan | undefined>;
+  upsertAccountSalesPlan(plan: InsertAccountSalesPlan): Promise<AccountSalesPlan>;
+
+  getSalesPlays(tenantId: number): Promise<SalesPlay[]>;
+  createSalesPlay(play: InsertSalesPlay): Promise<SalesPlay>;
+  updateSalesPlay(id: number, tenantId: number, data: Partial<SalesPlay>): Promise<SalesPlay | undefined>;
+  deleteSalesPlay(id: number, tenantId: number): Promise<void>;
+
+  getAccountSalesPlaySelections(tenantId: number, accountKey: string): Promise<AccountSalesPlaySelection[]>;
+  upsertAccountSalesPlaySelection(selection: InsertAccountSalesPlaySelection): Promise<AccountSalesPlaySelection>;
+  deleteAccountSalesPlaySelection(id: number, tenantId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1641,6 +1659,57 @@ export class DatabaseStorage implements IStorage {
     if (owners.length === 0) return 0;
     await db.insert(territoryOwners).values(owners);
     return owners.length;
+  }
+  async getAccountSalesPlan(tenantId: number, accountKey: string): Promise<AccountSalesPlan | undefined> {
+    const [plan] = await db.select().from(accountSalesPlans).where(and(eq(accountSalesPlans.tenantId, tenantId), eq(accountSalesPlans.accountKey, accountKey)));
+    return plan;
+  }
+
+  async upsertAccountSalesPlan(plan: InsertAccountSalesPlan): Promise<AccountSalesPlan> {
+    const existing = await this.getAccountSalesPlan(plan.tenantId, plan.accountKey);
+    if (existing) {
+      const [updated] = await db.update(accountSalesPlans).set(plan).where(and(eq(accountSalesPlans.tenantId, plan.tenantId), eq(accountSalesPlans.accountKey, plan.accountKey))).returning();
+      return updated;
+    }
+    const [created] = await db.insert(accountSalesPlans).values(plan).returning();
+    return created;
+  }
+
+  async getSalesPlays(tenantId: number): Promise<SalesPlay[]> {
+    return db.select().from(salesPlays).where(eq(salesPlays.tenantId, tenantId)).orderBy(desc(salesPlays.createdAt));
+  }
+
+  async createSalesPlay(play: InsertSalesPlay): Promise<SalesPlay> {
+    const [created] = await db.insert(salesPlays).values(play).returning();
+    return created;
+  }
+
+  async updateSalesPlay(id: number, tenantId: number, data: Partial<SalesPlay>): Promise<SalesPlay | undefined> {
+    const [updated] = await db.update(salesPlays).set(data).where(and(eq(salesPlays.id, id), eq(salesPlays.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async deleteSalesPlay(id: number, tenantId: number): Promise<void> {
+    await db.delete(accountSalesPlaySelections).where(and(eq(accountSalesPlaySelections.salesPlayId, id), eq(accountSalesPlaySelections.tenantId, tenantId)));
+    await db.delete(salesPlays).where(and(eq(salesPlays.id, id), eq(salesPlays.tenantId, tenantId)));
+  }
+
+  async getAccountSalesPlaySelections(tenantId: number, accountKey: string): Promise<AccountSalesPlaySelection[]> {
+    return db.select().from(accountSalesPlaySelections).where(and(eq(accountSalesPlaySelections.tenantId, tenantId), eq(accountSalesPlaySelections.accountKey, accountKey)));
+  }
+
+  async upsertAccountSalesPlaySelection(selection: InsertAccountSalesPlaySelection): Promise<AccountSalesPlaySelection> {
+    const [existing] = await db.select().from(accountSalesPlaySelections).where(and(eq(accountSalesPlaySelections.tenantId, selection.tenantId), eq(accountSalesPlaySelections.accountKey, selection.accountKey), eq(accountSalesPlaySelections.salesPlayId, selection.salesPlayId)));
+    if (existing) {
+      const [updated] = await db.update(accountSalesPlaySelections).set({ isRelevant: selection.isRelevant }).where(eq(accountSalesPlaySelections.id, existing.id)).returning();
+      return updated;
+    }
+    const [created] = await db.insert(accountSalesPlaySelections).values(selection).returning();
+    return created;
+  }
+
+  async deleteAccountSalesPlaySelection(id: number, tenantId: number): Promise<void> {
+    await db.delete(accountSalesPlaySelections).where(and(eq(accountSalesPlaySelections.id, id), eq(accountSalesPlaySelections.tenantId, tenantId)));
   }
 }
 

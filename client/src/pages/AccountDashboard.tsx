@@ -70,6 +70,7 @@ import {
   FileText,
   Layers,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -446,6 +447,318 @@ function SwatTeamSection({ accountKey, accountName, navigate }: { accountKey: st
   );
 }
 
+function AccountSalesPlanTab({ accountKey, accountName }: { accountKey: string; accountName: string }) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const { data: plan, isLoading: planLoading } = useQuery<any>({
+    queryKey: ["/api/account-sales-plan", accountKey],
+    queryFn: async () => {
+      const res = await authFetch(`/api/account-sales-plan/${encodeURIComponent(accountKey)}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!accountKey,
+  });
+
+  const { data: salesPlays = [], isLoading: playsLoading } = useQuery<any[]>({
+    queryKey: ["/api/sales-plays"],
+    queryFn: async () => {
+      const res = await authFetch("/api/sales-plays");
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const { data: playSelections = [] } = useQuery<any[]>({
+    queryKey: ["/api/account-sales-play-selections", accountKey],
+    queryFn: async () => {
+      const res = await authFetch(`/api/account-sales-play-selections/${encodeURIComponent(accountKey)}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!accountKey,
+  });
+
+  const [thesisBullets, setThesisBullets] = useState<string[]>([""]);
+  const [targetOutcome, setTargetOutcome] = useState("");
+  const [valuePlays, setValuePlays] = useState<{ label: string }[]>([{ label: "" }, { label: "" }, { label: "" }]);
+  const [thirtyDayObjective, setThirtyDayObjective] = useState("");
+  const [risks, setRisks] = useState<{ risk: string; mitigation: string }[]>([{ risk: "", mitigation: "" }]);
+  const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    if (plan && !initialized) {
+      setThesisBullets(plan.thesisBullets?.length ? plan.thesisBullets : [""]);
+      setTargetOutcome(plan.targetOutcome || "");
+      const vp = plan.valuePlays?.length ? plan.valuePlays : [{ label: "" }, { label: "" }, { label: "" }];
+      while (vp.length < 3) vp.push({ label: "" });
+      setValuePlays(vp.slice(0, 3));
+      setThirtyDayObjective(plan.thirtyDayObjective || "");
+      setRisks(plan.risks?.length ? plan.risks : [{ risk: "", mitigation: "" }]);
+      setInitialized(true);
+    } else if (!plan && !planLoading && !initialized) {
+      setInitialized(true);
+    }
+  }, [plan, planLoading, initialized]);
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      await apiRequest("PUT", `/api/account-sales-plan/${encodeURIComponent(accountKey)}`, {
+        accountName,
+        thesisBullets: thesisBullets.filter(b => b.trim()),
+        targetOutcome,
+        valuePlays,
+        risks: risks.filter(r => r.risk.trim() || r.mitigation.trim()),
+        thirtyDayObjective,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/account-sales-plan", accountKey] });
+      toast({ title: "Sales plan saved" });
+    },
+    onError: (e: any) => {
+      toast({ title: "Error saving plan", description: e.message, variant: "destructive" });
+    },
+  });
+
+  const togglePlayMutation = useMutation({
+    mutationFn: async ({ salesPlayId, isRelevant }: { salesPlayId: number; isRelevant: boolean }) => {
+      await apiRequest("POST", `/api/account-sales-play-selections/${encodeURIComponent(accountKey)}`, {
+        salesPlayId,
+        isRelevant,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/account-sales-play-selections", accountKey] });
+    },
+  });
+
+  const selectedPlayIds = useMemo(() => {
+    return new Set(playSelections.filter((s: any) => s.isRelevant).map((s: any) => s.salesPlayId));
+  }, [playSelections]);
+
+  if (planLoading || playsLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <FileText className="h-5 w-5 text-primary" />
+          <h2 className="text-lg font-bold tracking-tight">Account Sales Plan</h2>
+        </div>
+        <Button
+          onClick={() => saveMutation.mutate()}
+          disabled={saveMutation.isPending}
+          className="gap-1.5"
+          data-testid="btn-save-sales-plan"
+        >
+          {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          Save Changes
+        </Button>
+      </div>
+
+      <Card data-testid="card-account-thesis">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Account Thesis</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {thesisBullets.map((bullet, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground font-medium w-4 shrink-0">•</span>
+              <Input
+                value={bullet}
+                onChange={e => {
+                  const next = [...thesisBullets];
+                  next[i] = e.target.value;
+                  setThesisBullets(next);
+                }}
+                placeholder="Enter thesis point..."
+                className="text-sm"
+                data-testid={`input-thesis-bullet-${i}`}
+              />
+              {thesisBullets.length > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                  onClick={() => setThesisBullets(thesisBullets.filter((_, j) => j !== i))}
+                  data-testid={`btn-remove-thesis-bullet-${i}`}
+                >
+                  <X className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+          ))}
+          <button
+            className="text-xs text-primary hover:text-primary/80 font-medium flex items-center gap-1 mt-1"
+            onClick={() => setThesisBullets([...thesisBullets, ""])}
+            data-testid="btn-add-thesis-bullet"
+          >
+            <Plus className="h-3 w-3" /> Add bullet
+          </button>
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-target-outcome">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">12-Month Target Outcome</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Textarea
+            value={targetOutcome}
+            onChange={e => setTargetOutcome(e.target.value)}
+            placeholder="Describe the measurable outcome you want to achieve in 12 months..."
+            className="text-sm min-h-[80px]"
+            data-testid="input-target-outcome"
+          />
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-value-plays">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Top 3 Value Plays</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {valuePlays.map((vp, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <span className="text-xs font-bold text-muted-foreground w-4 shrink-0">{i + 1}.</span>
+              <Input
+                value={vp.label}
+                onChange={e => {
+                  const next = [...valuePlays];
+                  next[i] = { label: e.target.value };
+                  setValuePlays(next);
+                }}
+                placeholder={`Value play ${i + 1}...`}
+                className="text-sm"
+                data-testid={`input-value-play-${i}`}
+              />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-thirty-day-objective">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Next 30-Day Objective</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Textarea
+            value={thirtyDayObjective}
+            onChange={e => setThirtyDayObjective(e.target.value)}
+            placeholder="What is the primary objective for the next 30 days?"
+            className="text-sm min-h-[80px]"
+            data-testid="input-thirty-day-objective"
+          />
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-risks-mitigations">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Top 5 Risks & Mitigations</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <div className="grid grid-cols-2 gap-2 mb-1">
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Risk</span>
+            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Mitigation</span>
+          </div>
+          {risks.map((r, i) => (
+            <div key={i} className="grid grid-cols-2 gap-2 items-center">
+              <Input
+                value={r.risk}
+                onChange={e => {
+                  const next = [...risks];
+                  next[i] = { ...next[i], risk: e.target.value };
+                  setRisks(next);
+                }}
+                placeholder={`Risk ${i + 1}...`}
+                className="text-sm"
+                data-testid={`input-risk-${i}`}
+              />
+              <div className="flex items-center gap-1">
+                <Input
+                  value={r.mitigation}
+                  onChange={e => {
+                    const next = [...risks];
+                    next[i] = { ...next[i], mitigation: e.target.value };
+                    setRisks(next);
+                  }}
+                  placeholder={`Mitigation ${i + 1}...`}
+                  className="text-sm"
+                  data-testid={`input-mitigation-${i}`}
+                />
+                {risks.length > 1 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                    onClick={() => setRisks(risks.filter((_, j) => j !== i))}
+                    data-testid={`btn-remove-risk-${i}`}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
+            </div>
+          ))}
+          {risks.length < 5 && (
+            <button
+              className="text-xs text-primary hover:text-primary/80 font-medium flex items-center gap-1 mt-1"
+              onClick={() => setRisks([...risks, { risk: "", mitigation: "" }])}
+              data-testid="btn-add-risk"
+            >
+              <Plus className="h-3 w-3" /> Add risk
+            </button>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card data-testid="card-sales-plays">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Sales Plays</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {salesPlays.length === 0 ? (
+            <p className="text-sm text-muted-foreground/50 text-center py-4">No sales plays available in the library.</p>
+          ) : (
+            <div className="space-y-3">
+              {salesPlays.map((play: any) => (
+                <label
+                  key={play.id}
+                  className="flex items-start gap-3 p-3 rounded-lg border hover:bg-muted/30 transition-colors cursor-pointer"
+                  data-testid={`label-sales-play-${play.id}`}
+                >
+                  <Checkbox
+                    checked={selectedPlayIds.has(play.id)}
+                    onCheckedChange={(checked) => {
+                      togglePlayMutation.mutate({ salesPlayId: play.id, isRelevant: !!checked });
+                    }}
+                    data-testid={`checkbox-sales-play-${play.id}`}
+                  />
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-medium leading-tight">{play.name}</p>
+                    {play.description && (
+                      <p className="text-xs text-muted-foreground">{play.description}</p>
+                    )}
+                  </div>
+                </label>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] text-muted-foreground/50 mt-3">Sourced from Sales Plays library</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 export default function AccountDashboard() {
   const [location, navigate] = useLocation();
   const queryClient = useQueryClient();
@@ -476,6 +789,7 @@ export default function AccountDashboard() {
     enabled: !!accountKey,
   });
 
+  const [dashTab, setDashTab] = useState<"overview" | "sales-plan">("overview");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [addingNew, setAddingNew] = useState(false);
   const [groupedView, setGroupedView] = useState(false);
@@ -843,6 +1157,30 @@ export default function AccountDashboard() {
         </Badge>
       </div>
 
+      <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
+        {([
+          { key: "overview" as const, label: "Overview" },
+          { key: "sales-plan" as const, label: "Sales Plan" },
+        ]).map((tab, i) => (
+          <button
+            key={tab.key}
+            onClick={() => setDashTab(tab.key)}
+            className={`relative px-6 py-2.5 text-[14px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
+              dashTab === tab.key
+                ? "bg-background text-foreground shadow-sm"
+                : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+            } ${i > 0 ? "border-l border-border/40" : ""}`}
+            data-testid={`tab-account-${tab.key}`}
+          >
+            {tab.label}
+            {dashTab === tab.key && (
+              <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-primary" />
+            )}
+          </button>
+        ))}
+      </div>
+
+      {dashTab === "overview" && (<>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
           { label: "Closed Won", value: data.closedWon, icon: CheckCircle2, color: "text-green-600" },
@@ -1112,6 +1450,9 @@ export default function AccountDashboard() {
           </CardContent>
         )}
       </Card>
+      </>)}
+
+      {dashTab === "sales-plan" && <AccountSalesPlanTab accountKey={accountKey} accountName={data.accountName} />}
 
       <Dialog open={!!selectedRun} onOpenChange={() => setSelectedRun(null)}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">

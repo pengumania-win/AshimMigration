@@ -1040,3 +1040,51 @@ export const forecastCallHistory = pgTable("forecast_call_history", {
 export const insertForecastCallHistorySchema = createInsertSchema(forecastCallHistory).omit({ id: true });
 export type ForecastCallHistory = typeof forecastCallHistory.$inferSelect;
 export type InsertForecastCallHistory = z.infer<typeof insertForecastCallHistorySchema>;
+
+export const accountSalesPlans = pgTable("account_sales_plans", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  accountKey: text("account_key").notNull(),
+  accountName: text("account_name").notNull(),
+  thesisBullets: text("thesis_bullets").array().notNull().default(sql`ARRAY[]::text[]`),
+  targetOutcome: text("target_outcome"),
+  valuePlays: jsonb("value_plays").notNull().default(sql`'[]'::jsonb`),
+  risks: jsonb("risks").notNull().default(sql`'[]'::jsonb`),
+  thirtyDayObjective: text("thirty_day_objective"),
+  updatedById: integer("updated_by_id"),
+  updatedByName: text("updated_by_name"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertAccountSalesPlanSchema = createInsertSchema(accountSalesPlans).omit({ id: true });
+export type AccountSalesPlan = typeof accountSalesPlans.$inferSelect;
+export type InsertAccountSalesPlan = z.infer<typeof insertAccountSalesPlanSchema>;
+
+export const salesPlays = pgTable("sales_plays", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  name: text("name").notNull(),
+  description: text("description"),
+  createdById: integer("created_by_id").notNull(),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSalesPlaySchema = createInsertSchema(salesPlays).omit({ id: true });
+export type SalesPlay = typeof salesPlays.$inferSelect;
+export type InsertSalesPlay = z.infer<typeof insertSalesPlaySchema>;
+
+export const accountSalesPlaySelections = pgTable("account_sales_play_selections", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  accountKey: text("account_key").notNull(),
+  salesPlayId: integer("sales_play_id").notNull(),
+  isRelevant: boolean("is_relevant").notNull().default(true),
+  selectedById: integer("selected_by_id"),
+  selectedByName: text("selected_by_name"),
+  selectedAt: timestamp("selected_at").defaultNow(),
+});
+
+export const insertAccountSalesPlaySelectionSchema = createInsertSchema(accountSalesPlaySelections).omit({ id: true });
+export type AccountSalesPlaySelection = typeof accountSalesPlaySelections.$inferSelect;
+export type InsertAccountSalesPlaySelection = z.infer<typeof insertAccountSalesPlaySelectionSchema>;

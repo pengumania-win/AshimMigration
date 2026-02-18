@@ -19,7 +19,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Rocket, Search, Check, X, Trash2, Eye, Copy,
+  Rocket, Search, Check, X, Trash2, Eye, Copy, Pencil,
   Loader2, Zap, Mail, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, Clock, BarChart3, Send,
   MessageSquare, Megaphone, Users, Plus, Trophy, Target,
@@ -109,6 +109,12 @@ export default function SellMore() {
   const [gamifyTarget, setGamifyTarget] = useState("");
   const [gamifyEndDate, setGamifyEndDate] = useState("");
   const [gamifyBadge, setGamifyBadge] = useState("🏆");
+  const [playsSearch, setPlaysSearch] = useState("");
+  const [playDialogOpen, setPlayDialogOpen] = useState(false);
+  const [editingPlay, setEditingPlay] = useState<any | null>(null);
+  const [playName, setPlayName] = useState("");
+  const [playDescription, setPlayDescription] = useState("");
+  const [deletePlayId, setDeletePlayId] = useState<number | null>(null);
 
   const { data: items = [], isLoading } = useQuery<SellMoreItem[]>({
     queryKey: ["/api/sell-more/items"],
@@ -123,6 +129,52 @@ export default function SellMore() {
   const { data: accountsData } = useQuery<any>({
     queryKey: ["/api/ruby/accounts", { groupBy: "parent" }],
     staleTime: 60_000,
+  });
+
+  const { data: plays = [], isLoading: playsLoading } = useQuery<any[]>({
+    queryKey: ["/api/sales-plays"],
+    staleTime: 30_000,
+  });
+
+  const createPlayMutation = useMutation({
+    mutationFn: async (data: { name: string; description: string }) => {
+      const res = await apiRequest("POST", "/api/sales-plays", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/sales-plays"] });
+      toast({ title: "Play created" });
+      setPlayDialogOpen(false);
+      setPlayName("");
+      setPlayDescription("");
+    },
+    onError: (e: any) => toast({ title: "Failed to create play", description: e.message, variant: "destructive" }),
+  });
+
+  const updatePlayMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: { name: string; description: string } }) => {
+      const res = await apiRequest("PUT", `/api/sales-plays/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/sales-plays"] });
+      toast({ title: "Play updated" });
+      setPlayDialogOpen(false);
+      setEditingPlay(null);
+      setPlayName("");
+      setPlayDescription("");
+    },
+    onError: (e: any) => toast({ title: "Failed to update play", description: e.message, variant: "destructive" }),
+  });
+
+  const deletePlayMutation = useMutation({
+    mutationFn: async (id: number) => apiRequest("DELETE", `/api/sales-plays/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/sales-plays"] });
+      toast({ title: "Play deleted" });
+      setDeletePlayId(null);
+    },
+    onError: (e: any) => toast({ title: "Failed to delete play", description: e.message, variant: "destructive" }),
   });
 
   const searchString = useSearch();
@@ -391,6 +443,10 @@ export default function SellMore() {
           <TabsTrigger value="actions" className="gap-1.5" data-testid="tab-actions">
             <Mail className="h-3.5 w-3.5" />
             Action Items ({items.length})
+          </TabsTrigger>
+          <TabsTrigger value="plays" className="gap-1.5" data-testid="tab-plays">
+            <Target className="h-3.5 w-3.5" />
+            Sales Plays
           </TabsTrigger>
         </TabsList>
 
@@ -699,7 +755,194 @@ export default function SellMore() {
             ))}
           </Tabs>
         </TabsContent>
+
+        <TabsContent value="plays" className="mt-4 space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="relative flex-1 max-w-sm">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                className="h-9 pl-8 text-sm"
+                placeholder="Search plays..."
+                value={playsSearch}
+                onChange={e => setPlaysSearch(e.target.value)}
+                data-testid="input-search-plays"
+              />
+            </div>
+            <Button
+              onClick={() => {
+                setEditingPlay(null);
+                setPlayName("");
+                setPlayDescription("");
+                setPlayDialogOpen(true);
+              }}
+              className="gap-1.5 bg-indigo-600 hover:bg-indigo-700"
+              data-testid="btn-new-play"
+            >
+              <Plus className="h-4 w-4" />
+              New Play
+            </Button>
+          </div>
+
+          {playsLoading ? (
+            <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
+              <Loader2 className="h-5 w-5 animate-spin" /> Loading...
+            </div>
+          ) : plays.filter(p => {
+            if (!playsSearch) return true;
+            const s = playsSearch.toLowerCase();
+            return (p.name || "").toLowerCase().includes(s) || (p.description || "").toLowerCase().includes(s);
+          }).length === 0 ? (
+            <Card>
+              <CardContent className="py-16 text-center">
+                <Target className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
+                <p className="text-muted-foreground">No sales plays found.</p>
+                <p className="text-sm text-muted-foreground/70 mt-1">Create your first play to get started.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            plays.filter(p => {
+              if (!playsSearch) return true;
+              const s = playsSearch.toLowerCase();
+              return (p.name || "").toLowerCase().includes(s) || (p.description || "").toLowerCase().includes(s);
+            }).map(play => (
+              <Card key={play.id} className="hover:shadow-sm transition-shadow" data-testid={`play-card-${play.id}`}>
+                <CardContent className="py-4">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Target className="h-4 w-4 text-indigo-500 shrink-0" />
+                        <span className="font-semibold text-sm" data-testid={`text-play-name-${play.id}`}>{play.name}</span>
+                      </div>
+                      {play.description && (
+                        <p className="text-sm text-muted-foreground line-clamp-2 mb-2" data-testid={`text-play-description-${play.id}`}>
+                          {play.description}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                        {play.createdByName && <span>By {play.createdByName}</span>}
+                        {play.createdAt && (
+                          <span>{new Date(play.createdAt).toLocaleDateString()}</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setEditingPlay(play);
+                          setPlayName(play.name || "");
+                          setPlayDescription(play.description || "");
+                          setPlayDialogOpen(true);
+                        }}
+                        className="h-8 w-8 p-0"
+                        data-testid={`btn-edit-play-${play.id}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setDeletePlayId(play.id)}
+                        className="h-8 w-8 p-0 text-muted-foreground hover:text-red-600"
+                        data-testid={`btn-delete-play-${play.id}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </TabsContent>
       </Tabs>
+
+      <Dialog open={playDialogOpen} onOpenChange={open => { if (!open) { setPlayDialogOpen(false); setEditingPlay(null); setPlayName(""); setPlayDescription(""); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Target className="h-5 w-5 text-indigo-600" />
+              {editingPlay ? "Edit Play" : "New Play"}
+            </DialogTitle>
+            <DialogDescription>
+              {editingPlay ? "Update the details of this sales play." : "Create a new sales play for your team."}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 mt-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Name</label>
+              <Input
+                value={playName}
+                onChange={e => setPlayName(e.target.value)}
+                placeholder="e.g. Cross-Sell Premium Tier"
+                data-testid="input-play-name"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Description</label>
+              <Textarea
+                value={playDescription}
+                onChange={e => setPlayDescription(e.target.value)}
+                placeholder="Describe the objective and approach for this play..."
+                className="min-h-[80px]"
+                data-testid="input-play-description"
+              />
+            </div>
+          </div>
+          <DialogFooter className="mt-4 gap-2">
+            <Button variant="outline" onClick={() => { setPlayDialogOpen(false); setEditingPlay(null); setPlayName(""); setPlayDescription(""); }} data-testid="btn-cancel-play">
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                if (!playName.trim()) return;
+                if (editingPlay) {
+                  updatePlayMutation.mutate({ id: editingPlay.id, data: { name: playName.trim(), description: playDescription.trim() } });
+                } else {
+                  createPlayMutation.mutate({ name: playName.trim(), description: playDescription.trim() });
+                }
+              }}
+              disabled={!playName.trim() || createPlayMutation.isPending || updatePlayMutation.isPending}
+              className="gap-1.5 bg-indigo-600 hover:bg-indigo-700"
+              data-testid="btn-save-play"
+            >
+              {(createPlayMutation.isPending || updatePlayMutation.isPending) ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="h-4 w-4" />
+              )}
+              {editingPlay ? "Update Play" : "Create Play"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deletePlayId !== null} onOpenChange={open => { if (!open) setDeletePlayId(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete Play</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this sales play? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4 gap-2">
+            <Button variant="outline" onClick={() => setDeletePlayId(null)} data-testid="btn-cancel-delete-play">
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => { if (deletePlayId !== null) deletePlayMutation.mutate(deletePlayId); }}
+              disabled={deletePlayMutation.isPending}
+              className="gap-1.5"
+              data-testid="btn-confirm-delete-play"
+            >
+              {deletePlayMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={gamifyOpen} onOpenChange={setGamifyOpen}>
         <DialogContent className="max-w-md">

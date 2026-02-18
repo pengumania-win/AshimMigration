@@ -22,6 +22,7 @@ const SLUG_TO_PATH: Record<string, string> = {
   "sell-more": "/app/sell-more",
   "challenges": "/app/challenges",
   "my-actions": "/app/my-actions",
+  "ae-workspace": "/app/ae-workspace",
   "alerts": "/app/alerts",
 };
 
@@ -35,6 +36,7 @@ const PATH_TO_SLUG: Record<string, string> = {
   "/app/sell-more": "sell-more",
   "/app/challenges": "challenges",
   "/app/my-actions": "my-actions",
+  "/app/ae-workspace": "ae-workspace",
   "/app/alerts": "alerts",
 };
 

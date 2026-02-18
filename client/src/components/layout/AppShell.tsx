@@ -99,6 +99,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Sell More", href: "/app/sell-more", icon: Rocket, slug: "sell-more" },
     { name: "Challenges", href: "/app/challenges", icon: Trophy, slug: "challenges" },
     { name: "My Actions", href: "/app/my-actions", icon: ClipboardList, slug: "my-actions" },
+    { name: "AE Workspace", href: "/app/ae-workspace", icon: User, slug: "ae-workspace" },
     { name: "Alerts", href: "/app/alerts", icon: Bell, slug: "alerts" },
   ];
 
