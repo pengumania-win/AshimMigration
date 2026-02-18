@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -77,11 +77,21 @@ export default function SwatTeamDashboard() {
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["/api/swat-teams", teamId] });
 
+  const team = data?.team;
+
   const [briefOpen, setBriefOpen] = useState(true);
   const [editBrief, setEditBrief] = useState("");
   const [editAsk, setEditAsk] = useState("");
   const [editSponsor, setEditSponsor] = useState("");
   const [briefDirty, setBriefDirty] = useState(false);
+
+  useEffect(() => {
+    if (team && !briefDirty) {
+      setEditBrief(team.executiveBrief || "");
+      setEditAsk(team.executiveAsk || "");
+      setEditSponsor(team.executiveSponsor || "");
+    }
+  }, [team?.executiveBrief, team?.executiveAsk, team?.executiveSponsor, briefDirty]);
 
   const [addingRisk, setAddingRisk] = useState(false);
   const [riskForm, setRiskForm] = useState({ title: "", severity: "high", execOwner: "", mitigationPlan: "" });
@@ -196,7 +206,7 @@ export default function SwatTeamDashboard() {
     );
   }
 
-  if (!data?.team) {
+  if (!team) {
     return (
       <div className="text-center py-20">
         <Shield className="h-12 w-12 mx-auto mb-4 text-muted-foreground/30" />
@@ -206,18 +216,7 @@ export default function SwatTeamDashboard() {
     );
   }
 
-  const { team, workstreams = [], tasks = [], risks = [], members = [], updates = [] } = data;
-
-  const initBrief = () => {
-    setEditBrief(team.executiveBrief || "");
-    setEditAsk(team.executiveAsk || "");
-    setEditSponsor(team.executiveSponsor || "");
-    setBriefDirty(false);
-  };
-
-  if (!briefDirty && editBrief === "" && editAsk === "" && editSponsor === "") {
-    initBrief();
-  }
+  const { workstreams = [], tasks = [], risks = [], members = [], updates = [] } = data;
 
   const cycleStatus = () => {
     const idx = STATUS_CYCLE.indexOf(team.status || "GREEN");

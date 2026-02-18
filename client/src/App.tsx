@@ -47,6 +47,16 @@ function Router() {
         </ProtectedRoute>
       </Route>
       
+      <Route path="/app/swat/:teamId">
+        {() => (
+          <ProtectedRoute>
+            <AppShell>
+              <SwatTeamDashboard />
+            </AppShell>
+          </ProtectedRoute>
+        )}
+      </Route>
+
       <Route path="/app/:rest*">
         {(params) => (
           <ProtectedRoute>
@@ -64,7 +74,6 @@ function Router() {
                 <Route path="/app/sell-more" component={SellMore} />
                 <Route path="/app/challenges" component={Challenges} />
                 <Route path="/app/my-actions" component={MyActions} />
-                <Route path="/app/swat/:teamId" component={SwatTeamDashboard} />
                 <Route path="/app/admin" component={Admin} />
                 <Route path="/app/admin/risk-rules" component={RiskRules} />
                 <Route path="/app/admin/quotas" component={Quotas} />
