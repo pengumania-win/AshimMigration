@@ -254,13 +254,6 @@ export default function Dashboard() {
     setFilters({});
   }, []);
 
-  const seedMutation = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/seed"),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/trend"] });
-    }
-  });
 
   const forecastTrend = (trendData || []).map((item: any) => ({
     name: item.week,
@@ -439,22 +432,6 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Button
-            data-testid="button-run-sync"
-            onClick={() => seedMutation.mutate()}
-            disabled={seedMutation.isPending}
-            className="rounded-full px-5 h-10 text-[13px] font-medium"
-            style={{ background: appleColors.blue }}
-          >
-            {seedMutation.isPending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Seeding...
-              </>
-            ) : (
-              "Run Sync"
-            )}
-          </Button>
         </div>
       </div>
 

@@ -128,6 +128,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       const data = await response.json();
       setBriefingResult(data);
       setBriefingState("done");
+      if (mode === "text" || mode === "both") {
+        setBriefingOpen(true);
+      }
       if ((mode === "voice" || mode === "both") && data.audio) {
         playAudioBase64(data.audio);
       }
@@ -243,104 +246,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   Executive Briefing Center
                 </SheetTitle>
                 <SheetDescription>
-                  Select topics, add custom questions, then generate a written or voice briefing.
+                  {briefingResult ? "Your briefing results are below." : "Select topics and optionally ask a custom question, then use the icons in the header to generate."}
                 </SheetDescription>
               </SheetHeader>
 
               <div className="flex-1 overflow-y-auto space-y-5 mt-4 pr-1">
-                <div>
-                  <p className="text-sm font-semibold mb-3">Select Briefing Topics</p>
-                  <div className="space-y-2">
-                    {VOICE_TOPICS.map(topic => (
-                      <label
-                        key={topic.key}
-                        className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${selectedTopics.includes(topic.key) ? "border-blue-500/50 bg-blue-50/50 dark:bg-blue-950/20" : "border-border hover:bg-accent/50"}`}
-                        data-testid={`checkbox-topic-${topic.key}`}
-                      >
-                        <Checkbox
-                          checked={selectedTopics.includes(topic.key)}
-                          onCheckedChange={() => toggleTopic(topic.key)}
-                          className="mt-0.5"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <topic.icon className="size-4 text-muted-foreground shrink-0" />
-                            <span className="text-sm font-medium">{topic.label}</span>
-                          </div>
-                          <p className="text-xs text-muted-foreground mt-0.5">{topic.description}</p>
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-sm font-semibold mb-2 flex items-center gap-2">
-                    <Sparkles className="size-4 text-blue-500" />
-                    Ask AI Anything Else
-                  </p>
-                  <p className="text-xs text-muted-foreground mb-2">
-                    Type any custom question and AI will analyze your data to answer it.
-                  </p>
-                  <textarea
-                    className="w-full rounded-lg border border-border bg-background p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/50 placeholder:text-muted-foreground/60"
-                    rows={3}
-                    placeholder="e.g., Which accounts have the highest growth potential? What deals should I focus on this week?"
-                    value={customPrompt}
-                    onChange={(e) => setCustomPrompt(e.target.value)}
-                    data-testid="input-custom-prompt"
-                  />
-                </div>
-
-                <div className="flex gap-2">
-                  <Button
-                    onClick={() => generateBriefing("text")}
-                    disabled={briefingState === "generating" || (selectedTopics.length === 0 && !customPrompt.trim())}
-                    variant="outline"
-                    className="flex-1 gap-2"
-                    data-testid="btn-generate-text"
-                  >
-                    {briefingState === "generating" ? <Loader2 className="size-4 animate-spin" /> : <ClipboardCheck className="size-4" />}
-                    Written Brief
-                  </Button>
-                  <Button
-                    onClick={() => generateBriefing("voice")}
-                    disabled={briefingState === "generating" || (selectedTopics.length === 0 && !customPrompt.trim())}
-                    variant="outline"
-                    className="flex-1 gap-2"
-                    data-testid="btn-generate-voice"
-                  >
-                    {briefingState === "generating" ? <Loader2 className="size-4 animate-spin" /> : <Volume2 className="size-4" />}
-                    Voice Only
-                  </Button>
-                  <Button
-                    onClick={() => generateBriefing("both")}
-                    disabled={briefingState === "generating" || (selectedTopics.length === 0 && !customPrompt.trim())}
-                    className="flex-1 gap-2"
-                    style={{ background: "#3b82f6" }}
-                    data-testid="btn-generate-both"
-                  >
-                    {briefingState === "generating" ? <Loader2 className="size-4 animate-spin" /> : <Briefcase className="size-4" />}
-                    Both
-                  </Button>
-                </div>
-
-                {briefingState === "generating" && (
-                  <div className="flex flex-col items-center gap-3 py-6" data-testid="briefing-loading">
-                    <Loader2 className="size-8 animate-spin text-blue-500" />
-                    <p className="text-sm font-medium text-muted-foreground">Generating your briefing...</p>
-                    <p className="text-xs text-muted-foreground">This may take a few seconds</p>
-                  </div>
-                )}
-
-                {briefingError && (
-                  <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300" data-testid="briefing-error">
-                    {briefingError}
-                  </div>
-                )}
-
-                {briefingResult && (
+                {briefingResult ? (
                   <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold">Briefing Results</h3>
+                      <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => setBriefingResult(null)} data-testid="btn-back-to-config">
+                        <ChevronDown className="size-3 rotate-90" />
+                        Back to Topics
+                      </Button>
+                    </div>
                     {voiceState === "playing" && (
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800">
                         <div className="flex items-center gap-2 flex-1">
@@ -354,13 +273,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       </div>
                     )}
                     {briefingResult.audio && voiceState === "idle" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="w-full gap-2"
-                        onClick={() => playAudioBase64(briefingResult.audio!)}
-                        data-testid="btn-replay-audio"
-                      >
+                      <Button variant="outline" size="sm" className="w-full gap-2" onClick={() => playAudioBase64(briefingResult.audio!)} data-testid="btn-replay-audio">
                         <Volume2 className="size-4" />
                         Replay Voice Briefing
                       </Button>
@@ -375,6 +288,72 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       </div>
                     ))}
                   </div>
+                ) : (
+                  <>
+                    <div>
+                      <p className="text-sm font-semibold mb-3">Select Briefing Topics</p>
+                      <div className="space-y-2">
+                        {VOICE_TOPICS.map(topic => (
+                          <label
+                            key={topic.key}
+                            className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all ${selectedTopics.includes(topic.key) ? "border-blue-500/50 bg-blue-50/50 dark:bg-blue-950/20" : "border-border hover:bg-accent/50"}`}
+                            data-testid={`checkbox-topic-${topic.key}`}
+                          >
+                            <Checkbox
+                              checked={selectedTopics.includes(topic.key)}
+                              onCheckedChange={() => toggleTopic(topic.key)}
+                              className="mt-0.5"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                <topic.icon className="size-4 text-muted-foreground shrink-0" />
+                                <span className="text-sm font-medium">{topic.label}</span>
+                              </div>
+                              <p className="text-xs text-muted-foreground mt-0.5">{topic.description}</p>
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-sm font-semibold mb-2 flex items-center gap-2">
+                        <Sparkles className="size-4 text-blue-500" />
+                        Ask AI Anything Else
+                      </p>
+                      <p className="text-xs text-muted-foreground mb-2">
+                        Type any custom question and AI will analyze your data to answer it.
+                      </p>
+                      <textarea
+                        className="w-full rounded-lg border border-border bg-background p-3 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/50 placeholder:text-muted-foreground/60"
+                        rows={3}
+                        placeholder="e.g., Which accounts have the highest growth potential? What deals should I focus on this week?"
+                        value={customPrompt}
+                        onChange={(e) => setCustomPrompt(e.target.value)}
+                        data-testid="input-custom-prompt"
+                      />
+                    </div>
+
+                    {briefingState === "generating" && (
+                      <div className="flex flex-col items-center gap-3 py-6" data-testid="briefing-loading">
+                        <Loader2 className="size-8 animate-spin text-blue-500" />
+                        <p className="text-sm font-medium text-muted-foreground">Generating your briefing...</p>
+                        <p className="text-xs text-muted-foreground">This may take a few seconds</p>
+                      </div>
+                    )}
+
+                    {briefingError && (
+                      <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300" data-testid="briefing-error">
+                        {briefingError}
+                      </div>
+                    )}
+
+                    <div className="rounded-lg border border-dashed border-border/60 p-4 text-center">
+                      <p className="text-xs text-muted-foreground">
+                        Use the <ClipboardCheck className="size-3 inline mx-0.5" /> and <Volume2 className="size-3 inline mx-0.5" /> icons in the header bar to generate your briefing.
+                      </p>
+                    </div>
+                  </>
                 )}
               </div>
             </SheetContent>
@@ -403,6 +382,35 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-8 w-8 relative ${briefingState === "generating" ? "text-blue-500" : "text-muted-foreground hover:text-foreground"}`}
+              disabled={briefingState === "generating" || (selectedTopics.length === 0 && !customPrompt.trim())}
+              onClick={() => { setBriefingOpen(false); generateBriefing("text"); }}
+              title="Generate written briefing"
+              data-testid="btn-header-text-briefing"
+            >
+              {briefingState === "generating" ? <Loader2 className="size-[15px] animate-spin" /> : <ClipboardCheck className="size-[15px]" />}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-8 w-8 relative ${voiceState === "playing" ? "text-blue-500" : briefingState === "generating" ? "text-blue-500" : "text-muted-foreground hover:text-foreground"}`}
+              disabled={briefingState === "generating" || (selectedTopics.length === 0 && !customPrompt.trim())}
+              onClick={() => {
+                if (voiceState === "playing") { stopAudio(); return; }
+                setBriefingOpen(false);
+                generateBriefing("voice");
+              }}
+              title={voiceState === "playing" ? "Stop voice briefing" : "Play voice briefing"}
+              data-testid="btn-header-voice-briefing"
+            >
+              {voiceState === "playing" ? <Square className="size-[13px]" /> : <Volume2 className="size-[15px]" />}
+            </Button>
+
+            <div className="w-px h-5 bg-border/60 mx-1" />
+
             <Link href="/app/alerts">
               <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground relative" data-testid="btn-alerts-top">
                 <Bell className="size-[15px]" />
