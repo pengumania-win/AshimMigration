@@ -443,6 +443,15 @@ function buildTerritoryFilter(scope: { level: string; geo: string | null; area: 
   return conditions;
 }
 
+function getEffectiveScopeLevel(scope: { level: string; geo: string | null; area: string | null; region: string | null; territory: string | null } | null): string {
+  if (!scope) return "global";
+  if (scope.territory) return "territory";
+  if (scope.region) return "region";
+  if (scope.area) return "area";
+  if (scope.geo) return "geo";
+  return "global";
+}
+
 function applyTerritoryScopeToOpps(opps: any[], scope: { geo: string | null; area: string | null; region: string | null; territory: string | null } | null): any[] {
   if (!scope) return opps;
   return opps.filter(o => {
@@ -1011,7 +1020,34 @@ export async function registerRoutes(
       let enriched: any[];
 
       if (territoriesMatchOpps) {
-        enriched = territories.map(t => {
+        const scopeLevel = getEffectiveScopeLevel(scope);
+        const levelHierarchy = ["global", "geo", "area", "region", "territory"];
+        const scopeIdx = levelHierarchy.indexOf(scopeLevel);
+
+        let scopeRootIds: Set<string> | null = null;
+        if (scope) {
+          const rootVal = scope.area || scope.geo || scope.region || scope.territory;
+          if (rootVal) {
+            const rootTerritory = territories.find(t => t.territoryId === rootVal || t.name === rootVal);
+            if (rootTerritory) {
+              const allDescendants = getDescendantIds(rootTerritory.territoryId);
+              scopeRootIds = new Set(allDescendants);
+            }
+          }
+        }
+
+        let filteredTerritories = territories;
+        if (scopeRootIds) {
+          filteredTerritories = territories.filter(t => scopeRootIds!.has(t.territoryId));
+          const rootTerr = filteredTerritories.find(t => !scopeRootIds!.has(t.parentTerritoryId || ""));
+          if (rootTerr) {
+            filteredTerritories = filteredTerritories.map(t =>
+              t.territoryId === rootTerr.territoryId ? { ...t, parentTerritoryId: null } : t
+            );
+          }
+        }
+
+        enriched = filteredTerritories.map(t => {
           const descendantIds = getDescendantIds(t.territoryId);
           const tOpps = opps.filter(o => {
             if (o.territoryRegion && descendantIds.includes(o.territoryRegion)) return true;
@@ -1062,17 +1098,31 @@ export async function registerRoutes(
         };
 
         enriched = [];
-        Array.from(geoMap.entries()).forEach(([geo, geoOpps]) => {
-          enriched.push(buildTerritoryFromOpps(`geo-${geo}`, geo, null, geoOpps));
-        });
+        const scopeLevel = getEffectiveScopeLevel(scope);
+
+        if (scopeLevel === "global" || scopeLevel === "geo") {
+          Array.from(geoMap.entries()).forEach(([geo, geoOpps]) => {
+            enriched.push(buildTerritoryFromOpps(`geo-${geo}`, geo, null, geoOpps));
+          });
+        }
+
         Array.from(areaMap.entries()).forEach(([areaKey, { geo, opps: areaOpps }]) => {
           const area = areaKey.split("|")[1];
-          enriched.push(buildTerritoryFromOpps(`area-${areaKey}`, area, `geo-${geo}`, areaOpps));
+          const parentId = (scopeLevel === "global" || scopeLevel === "geo") ? `geo-${geo}` : null;
+          enriched.push(buildTerritoryFromOpps(`area-${areaKey}`, area, parentId, areaOpps));
         });
-        Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
-          const region = regionKey.split("|")[2];
-          enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, `area-${geo}|${area}`, regionOpps));
-        });
+
+        if (scopeLevel !== "region") {
+          Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
+            const region = regionKey.split("|")[2];
+            enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, `area-${geo}|${area}`, regionOpps));
+          });
+        } else {
+          Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
+            const region = regionKey.split("|")[2];
+            enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, null, regionOpps));
+          });
+        }
       }
 
       res.json(enriched);
@@ -1139,16 +1189,23 @@ export async function registerRoutes(
         ...amounts, coverage: 0, ...extra,
       });
 
+      const scopeLevel = getEffectiveScopeLevel(scope);
+      const showGeo = scopeLevel === "global" || scopeLevel === "geo";
+      const showArea = showGeo || scopeLevel === "area";
+      const showRegion = showArea || scopeLevel === "region";
+
       for (const [geo, geoAreas] of geoMap.entries()) {
         const geoId = `acctview-geo-${geo}`;
         let geoTotals = { closedWonBooked: 0, cwp: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, discovery: 0 };
 
         for (const [area, areaRegions] of geoAreas.entries()) {
           const areaId = `acctview-area-${geo}-${area}`;
+          const areaParent = showGeo ? geoId : null;
           let areaTotals = { closedWonBooked: 0, cwp: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, discovery: 0 };
 
           for (const [region, regionAccounts] of areaRegions.entries()) {
             const regionId = `acctview-region-${geo}-${area}-${region}`;
+            const regionParent = showArea ? areaId : null;
             let regionTotals = { closedWonBooked: 0, cwp: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, discovery: 0 };
 
             for (const [accountKey, accountOpps] of regionAccounts.entries()) {
@@ -1168,7 +1225,7 @@ export async function registerRoutes(
             }
 
             const rtp = regionTotals.committed + regionTotals.probable + regionTotals.upside + regionTotals.discovery;
-            result.push(makeNode(regionId, region, areaId, { ...regionTotals, totalPipeline: rtp, mathForecast: regionTotals.closedWon + regionTotals.committed + regionTotals.probable }));
+            result.push(makeNode(regionId, region, regionParent, { ...regionTotals, totalPipeline: rtp, mathForecast: regionTotals.closedWon + regionTotals.committed + regionTotals.probable }));
 
             areaTotals.closedWonBooked += regionTotals.closedWonBooked;
             areaTotals.cwp += regionTotals.cwp;
@@ -1179,8 +1236,10 @@ export async function registerRoutes(
             areaTotals.discovery += regionTotals.discovery;
           }
 
-          const atp = areaTotals.committed + areaTotals.probable + areaTotals.upside + areaTotals.discovery;
-          result.push(makeNode(areaId, area, geoId, { ...areaTotals, totalPipeline: atp, mathForecast: areaTotals.closedWon + areaTotals.committed + areaTotals.probable }));
+          if (showArea) {
+            const atp = areaTotals.committed + areaTotals.probable + areaTotals.upside + areaTotals.discovery;
+            result.push(makeNode(areaId, area, areaParent, { ...areaTotals, totalPipeline: atp, mathForecast: areaTotals.closedWon + areaTotals.committed + areaTotals.probable }));
+          }
 
           geoTotals.closedWonBooked += areaTotals.closedWonBooked;
           geoTotals.cwp += areaTotals.cwp;
@@ -1191,8 +1250,10 @@ export async function registerRoutes(
           geoTotals.discovery += areaTotals.discovery;
         }
 
-        const gtp = geoTotals.committed + geoTotals.probable + geoTotals.upside + geoTotals.discovery;
-        result.push(makeNode(geoId, geo, null, { ...geoTotals, totalPipeline: gtp, mathForecast: geoTotals.closedWon + geoTotals.committed + geoTotals.probable }));
+        if (showGeo) {
+          const gtp = geoTotals.committed + geoTotals.probable + geoTotals.upside + geoTotals.discovery;
+          result.push(makeNode(geoId, geo, null, { ...geoTotals, totalPipeline: gtp, mathForecast: geoTotals.closedWon + geoTotals.committed + geoTotals.probable }));
+        }
       }
 
       res.json(result);
