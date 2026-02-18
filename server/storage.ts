@@ -47,6 +47,7 @@ import {
   type SwatRisk, type InsertSwatRisk,
   type SwatMember, type InsertSwatMember,
   type SwatUpdate, type InsertSwatUpdate,
+  type ForecastCallHistory, type InsertForecastCallHistory,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -62,6 +63,7 @@ import {
   challengeParticipants,
   userPersonaAssignments,
   swatTeams, swatWorkstreams, swatTasks, swatRisks, swatMembers, swatUpdates,
+  forecastCallHistory,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -250,6 +252,9 @@ export interface IStorage {
 
   getSwatUpdates(swatTeamId: number, tenantId: number): Promise<SwatUpdate[]>;
   createSwatUpdate(update: InsertSwatUpdate): Promise<SwatUpdate>;
+
+  createForecastCallHistory(data: InsertForecastCallHistory): Promise<ForecastCallHistory>;
+  getForecastCallHistory(tenantId: number, quarter?: string): Promise<ForecastCallHistory[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1607,6 +1612,17 @@ export class DatabaseStorage implements IStorage {
   async createSwatUpdate(update: InsertSwatUpdate): Promise<SwatUpdate> {
     const [created] = await db.insert(swatUpdates).values(update).returning();
     return created;
+  }
+
+  async createForecastCallHistory(data: InsertForecastCallHistory): Promise<ForecastCallHistory> {
+    const [entry] = await db.insert(forecastCallHistory).values(data).returning();
+    return entry;
+  }
+
+  async getForecastCallHistory(tenantId: number, quarter?: string): Promise<ForecastCallHistory[]> {
+    const conditions = [eq(forecastCallHistory.tenantId, tenantId)];
+    if (quarter) conditions.push(eq(forecastCallHistory.quarter, quarter));
+    return db.select().from(forecastCallHistory).where(and(...conditions)).orderBy(forecastCallHistory.submittedAt);
   }
 }
 

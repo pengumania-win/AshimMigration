@@ -1001,3 +1001,24 @@ export const swatUpdates = pgTable("swat_updates", {
 export const insertSwatUpdateSchema = createInsertSchema(swatUpdates).omit({ id: true });
 export type SwatUpdate = typeof swatUpdates.$inferSelect;
 export type InsertSwatUpdate = z.infer<typeof insertSwatUpdateSchema>;
+
+export const forecastCallHistory = pgTable("forecast_call_history", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  quarter: text("quarter").notNull(),
+  callAmount: integer("call_amount").notNull(),
+  closedWon: integer("closed_won").notNull().default(0),
+  committed: integer("committed").notNull().default(0),
+  probable: integer("probable").notNull().default(0),
+  upside: integer("upside").notNull().default(0),
+  territoryScope: text("territory_scope").notNull().default("All"),
+  keyDeals: text("key_deals"),
+  assumptions: text("assumptions"),
+  submittedById: integer("submitted_by_id"),
+  submittedByName: text("submitted_by_name"),
+  submittedAt: timestamp("submitted_at").defaultNow(),
+});
+
+export const insertForecastCallHistorySchema = createInsertSchema(forecastCallHistory).omit({ id: true });
+export type ForecastCallHistory = typeof forecastCallHistory.$inferSelect;
+export type InsertForecastCallHistory = z.infer<typeof insertForecastCallHistorySchema>;

@@ -4392,13 +4392,31 @@ Guidelines:
 
       console.log(`[Submit Estimate] quarter=${quarter}, grandTotal=${grandTotal}, level=${level}, territories=${JSON.stringify(uniqueTerritoryIds)}`);
 
+      const user = await storage.getUser(userId);
+      const submitterName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
+      const filterLabel = regions.length > 0 ? regions.join(", ") : areas.length > 0 ? areas.join(", ") : geos.length > 0 ? geos.join(", ") : "All";
+
+      const { keyDeals, assumptions, closedWon: cw, committed: cm, probable: pr, upside: up } = req.body;
+
+      await storage.createForecastCallHistory({
+        tenantId,
+        quarter,
+        callAmount: Math.round(grandTotal),
+        closedWon: Math.round(cw || 0),
+        committed: Math.round(cm || 0),
+        probable: Math.round(pr || 0),
+        upside: Math.round(up || 0),
+        territoryScope: filterLabel,
+        keyDeals: keyDeals || null,
+        assumptions: assumptions || null,
+        submittedById: userId,
+        submittedByName: submitterName,
+      });
+
       const { emailHtml } = req.body;
       if (emailHtml && process.env.RESEND_API_KEY) {
         try {
           const resend = new Resend(process.env.RESEND_API_KEY);
-          const user = await storage.getUser(userId);
-          const submitterName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
-          const filterLabel = regions.length > 0 ? regions.join(", ") : areas.length > 0 ? areas.join(", ") : geos.length > 0 ? geos.join(", ") : "All";
           await resend.emails.send({
             from: "RevPulse <onboarding@resend.dev>",
             to: ["ashim.gupta@uipath.com"],
@@ -4431,6 +4449,18 @@ Guidelines:
     } catch (err) {
       console.error("Submit estimate error:", err);
       res.status(500).json({ message: "Failed to submit estimate" });
+    }
+  });
+
+  app.get("/api/forecast-builder/call-history", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const quarter = req.query.quarter as string | undefined;
+      const history = await storage.getForecastCallHistory(tenantId, quarter);
+      res.json(history);
+    } catch (err) {
+      console.error("Call history error:", err);
+      res.status(500).json({ message: "Failed to load call history" });
     }
   });
 

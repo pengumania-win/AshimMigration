@@ -392,7 +392,7 @@ export default function ForecastBuilder() {
   });
 
   const submitEstimateMutation = useMutation({
-    mutationFn: (body: { quarter: string; grandTotal: number; geoFilter: string[]; areaFilter: string[]; regionFilter: string[] }) =>
+    mutationFn: (body: any) =>
       apiRequest("POST", "/api/forecast-builder/submit-estimate", body),
     onSuccess: () => {
       setSubmitSuccess(true);
@@ -410,12 +410,38 @@ export default function ForecastBuilder() {
 
   const handleSubmitEstimate = () => {
     if (!selectedQuarter || !builderData) return;
+
+    const topDeals: string[] = [];
+    let totalCommit = 0;
+    let totalProbable = 0;
+    let totalUpside = 0;
+
+    const allCategories = [builderData.largeDeals, builderData.largeDsc, builderData.smallDsc];
+    for (const cat of allCategories) {
+      if (cat?.accounts) {
+        for (const acct of cat.accounts) {
+          totalCommit += acct.commit || 0;
+          totalProbable += acct.probable || 0;
+          totalUpside += acct.upside || 0;
+          if (acct.commit + acct.probable > 0) {
+            topDeals.push(`${acct.name}: $${Math.round(acct.commit + acct.probable).toLocaleString()}`);
+          }
+        }
+      }
+    }
+
     submitEstimateMutation.mutate({
       quarter: selectedQuarter,
       grandTotal,
       geoFilter,
       areaFilter,
       regionFilter,
+      closedWon: Math.round(grandClosed),
+      committed: Math.round(totalCommit),
+      probable: Math.round(totalProbable),
+      upside: Math.round(totalUpside),
+      keyDeals: topDeals.slice(0, 15).join("\n"),
+      assumptions: `Large Deals: $${Math.round(ldTotal).toLocaleString()}, Flow: $${Math.round(flowTot).toLocaleString()}, Large DSC: $${Math.round(dscTotal).toLocaleString()}, Small DSC: $${Math.round(sdscTotal).toLocaleString()}`,
     });
   };
 
