@@ -4900,6 +4900,7 @@ Guidelines:
   app.get("/api/account-assignments/my-actions", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = (req as any).user.tenantId;
+      const currentUserEmail = (req as any).user.email?.toLowerCase();
       const scope = await getTerritoryScope(req);
       const assignments = await storage.getAccountFunctionalAssignments(tenantId);
       const scopedKeys = await getScopedAccountKeys(tenantId, scope);
@@ -4908,6 +4909,14 @@ Guidelines:
       const personaKeys = await getPersonaScopedAccountKeys(req);
       if (personaKeys) {
         filtered = filtered.filter(a => personaKeys.has(a.accountKey));
+      }
+
+      if (currentUserEmail) {
+        const directlyAssigned = assignments.filter(a =>
+          a.assignedPersonEmail?.toLowerCase() === currentUserEmail &&
+          !filtered.some(f => f.id === a.id)
+        );
+        filtered = [...filtered, ...directlyAssigned];
       }
 
       res.json(filtered);
