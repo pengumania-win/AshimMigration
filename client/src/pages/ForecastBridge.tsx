@@ -427,7 +427,7 @@ export default function ForecastBridge() {
 
   const snapshotsReady = !!fromId && !!toId && fromId !== toId;
 
-  const { data: filterOptionsData } = useQuery<{ columns: { key: string; label: string }[]; options: Record<string, string[]>; quarters: string[] }>({
+  const { data: filterOptionsData } = useQuery<{ columns: { key: string; label: string }[]; options: Record<string, string[]>; quarters: string[]; scopeLevel?: string }>({
     queryKey: ["/api/forecast/bridge/filter-options", fromId, toId],
     queryFn: async () => {
       const res = await apiRequest("GET", `/api/forecast/bridge/filter-options?from=${fromId}&to=${toId}`);
@@ -436,7 +436,17 @@ export default function ForecastBridge() {
     enabled: snapshotsReady,
   });
 
-  const allFilterColumns = filterOptionsData?.columns || [];
+  const bridgeScopeLevel = filterOptionsData?.scopeLevel || "global";
+  const allFilterColumns = useMemo(() => {
+    const cols = filterOptionsData?.columns || [];
+    const hiddenByScope: Record<string, string[]> = {
+      area: ["territoryUltimateGeo"],
+      region: ["territoryUltimateGeo", "territoryArea"],
+      territory: ["territoryUltimateGeo", "territoryArea", "territoryRegion"],
+    };
+    const hidden = hiddenByScope[bridgeScopeLevel] || [];
+    return cols.filter(c => !hidden.includes(c.key));
+  }, [filterOptionsData, bridgeScopeLevel]);
   const filterOptions = filterOptionsData?.options || {};
   const snapshotQuarters = filterOptionsData?.quarters || [];
 

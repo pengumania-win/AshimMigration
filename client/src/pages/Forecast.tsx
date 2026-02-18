@@ -1006,11 +1006,22 @@ export default function Forecast() {
     queryKey: ["/api/tenant"],
   });
 
-  const { data: filterOptionsData } = useQuery<{ columns: { key: string; label: string }[]; options: Record<string, string[]> }>({
+  const { data: filterOptionsData } = useQuery<{ columns: { key: string; label: string }[]; options: Record<string, string[]>; scopeLevel?: string }>({
     queryKey: ["/api/forecast/filter-options"],
   });
 
-  const allFilterColumns = filterOptionsData?.columns || [];
+  const scopeLevel = filterOptionsData?.scopeLevel || "global";
+
+  const allFilterColumns = useMemo(() => {
+    const cols = filterOptionsData?.columns || [];
+    const hiddenByScope: Record<string, string[]> = {
+      area: ["territoryUltimateGeo"],
+      region: ["territoryUltimateGeo", "territoryArea"],
+      territory: ["territoryUltimateGeo", "territoryArea", "territoryRegion"],
+    };
+    const hidden = hiddenByScope[scopeLevel] || [];
+    return cols.filter(c => !hidden.includes(c.key));
+  }, [filterOptionsData, scopeLevel]);
   const filterOptions = filterOptionsData?.options || {};
 
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadVisibleFilters);
@@ -1093,11 +1104,12 @@ export default function Forecast() {
     return `/api/forecast/account-view${qs ? `?${qs}` : ""}`;
   }, [activeQuarter, isAllPeriods, filterQueryString]);
 
-  const { data: flatTerritories = [], isLoading: territoriesLoading } = useQuery<any[]>({
+  const { data: territoriesResponse, isLoading: territoriesLoading } = useQuery<any>({
     queryKey: [territoriesUrl],
     enabled: !!activeQuarter && viewMode === "opportunity",
     staleTime: 30000,
   });
+  const flatTerritories: any[] = Array.isArray(territoriesResponse) ? territoriesResponse : (territoriesResponse?.territories || []);
 
   const { data: flatAccountView = [], isLoading: accountViewLoading } = useQuery<any[]>({
     queryKey: [accountViewUrl],

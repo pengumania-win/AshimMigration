@@ -216,6 +216,7 @@ interface CategorySummary {
 interface BuilderData {
   settings: { dealThreshold: number; dscThreshold: number; flowConversionRate: number };
   quarterTiming: { daysInQuarter: number; daysElapsed: number; daysRemaining: number; pctElapsed: number; pctRemaining: number };
+  scopeLevel?: string;
   filters: { geos: string[]; areas: string[]; regions: string[] };
   largeDeals: CategorySummary;
   flow: CategorySummary;
@@ -854,8 +855,8 @@ export default function ForecastBuilder() {
             <>
               <div className="w-px h-6 bg-border/60" />
               <Filter className="size-3.5 text-muted-foreground" />
-              {renderFilterSelect("Geo", builderData.filters.geos, geoFilter, setGeoFilter)}
-              {renderFilterSelect("Area", builderData.filters.areas, areaFilter, setAreaFilter)}
+              {(!builderData.scopeLevel || builderData.scopeLevel === "global" || builderData.scopeLevel === "geo") && renderFilterSelect("Geo", builderData.filters.geos, geoFilter, setGeoFilter)}
+              {(!builderData.scopeLevel || builderData.scopeLevel === "global" || builderData.scopeLevel === "geo" || builderData.scopeLevel === "area") && renderFilterSelect("Area", builderData.filters.areas, areaFilter, setAreaFilter)}
               {renderFilterSelect("Region", builderData.filters.regions, regionFilter, setRegionFilter)}
               {hasActiveFilters && (
                 <Button variant="ghost" size="sm" className="h-8 text-xs gap-1" onClick={() => { setGeoFilter([]); setAreaFilter([]); setRegionFilter([]); }} data-testid="btn-clear-filters">

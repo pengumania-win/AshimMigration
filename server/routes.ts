@@ -920,7 +920,8 @@ export async function registerRoutes(
         }
         options[col.key] = Array.from(vals).sort();
       }
-      res.json({ columns: FILTERABLE_COLUMNS.map(c => ({ key: c.key, label: c.label })), options });
+      const effectiveLevel = getEffectiveScopeLevel(scope);
+      res.json({ columns: FILTERABLE_COLUMNS.map(c => ({ key: c.key, label: c.label })), options, scopeLevel: effectiveLevel });
     } catch (err) {
       res.status(500).json({ message: "Failed to load filter options" });
     }
@@ -1125,7 +1126,8 @@ export async function registerRoutes(
         }
       }
 
-      res.json(enriched);
+      const effectiveLevel = getEffectiveScopeLevel(scope);
+      res.json({ territories: enriched, scopeLevel: effectiveLevel });
     } catch (err) {
       res.status(500).json({ message: "Failed to load territories" });
     }
@@ -2940,7 +2942,11 @@ export async function registerRoutes(
         enrichSnapshotData(fromSnap.data as any[], tenantId),
         enrichSnapshotData(toSnap.data as any[], tenantId),
       ]);
-      const allOpps = [...enrichedFrom, ...enrichedTo];
+      const scope = await getTerritoryScope(req);
+      const allOpps = [
+        ...applyTerritoryScopeToOpps(enrichedFrom, scope),
+        ...applyTerritoryScopeToOpps(enrichedTo, scope),
+      ];
 
       const options: Record<string, string[]> = {};
       for (const col of FILTERABLE_COLUMNS) {
@@ -2975,10 +2981,12 @@ export async function registerRoutes(
         quarters.add(`Q${qNum}-FY${fy}`);
       }
 
+      const effectiveLevel = getEffectiveScopeLevel(scope);
       res.json({
         columns: FILTERABLE_COLUMNS.map(c => ({ key: c.key, label: c.label })),
         options,
         quarters: [...quarters].sort(),
+        scopeLevel: effectiveLevel,
       });
     } catch (err) {
       console.error("Bridge filter-options error:", err);
@@ -4037,6 +4045,7 @@ Guidelines:
           pctElapsed: daysInQuarter > 0 ? daysElapsed / daysInQuarter : 0.5,
           pctRemaining: pctQuarterRemaining,
         },
+        scopeLevel: getEffectiveScopeLevel(scope),
         filters: { geos: allGeos, areas: allAreas, regions: allRegions },
         largeDeals: summarize(largeDealAccounts, "large_deals"),
         flow: {

@@ -205,7 +205,17 @@ export default function Dashboard() {
   const { data: trendData, isLoading: trendLoading } = useQuery<any[]>({ queryKey: ["/api/dashboard/trend"] });
   const { data: atRiskData, isLoading: riskLoading } = useQuery<any[]>({ queryKey: [atRiskUrl] });
 
-  const filterColumns: { key: string; label: string }[] = filterOptionsData?.columns || [];
+  const dashScopeLevel = filterOptionsData?.scopeLevel || "global";
+  const filterColumns: { key: string; label: string }[] = useMemo(() => {
+    const cols: { key: string; label: string }[] = filterOptionsData?.columns || [];
+    const hiddenByScope: Record<string, string[]> = {
+      area: ["territoryUltimateGeo"],
+      region: ["territoryUltimateGeo", "territoryArea"],
+      territory: ["territoryUltimateGeo", "territoryArea", "territoryRegion"],
+    };
+    const hidden = hiddenByScope[dashScopeLevel] || [];
+    return cols.filter(c => !hidden.includes(c.key));
+  }, [filterOptionsData, dashScopeLevel]);
   const filterOptions: Record<string, string[]> = filterOptionsData?.options || {};
 
   const handleFilterChange = useCallback((key: string, values: string[]) => {
