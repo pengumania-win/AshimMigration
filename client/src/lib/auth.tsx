@@ -13,6 +13,54 @@ type User = {
   allowedNavItems?: string[];
 };
 
+const SLUG_TO_PATH: Record<string, string> = {
+  "dashboard": "/app/dashboard",
+  "forecast": "/app/forecast",
+  "bridge": "/app/bridge",
+  "builder": "/app/builder",
+  "accounts": "/app/ruby",
+  "sell-more": "/app/sell-more",
+  "challenges": "/app/challenges",
+  "my-actions": "/app/my-actions",
+  "alerts": "/app/alerts",
+};
+
+const PATH_TO_SLUG: Record<string, string> = {
+  "/app/dashboard": "dashboard",
+  "/app/forecast": "forecast",
+  "/app/bridge": "bridge",
+  "/app/builder": "builder",
+  "/app/ruby": "accounts",
+  "/app/account": "accounts",
+  "/app/sell-more": "sell-more",
+  "/app/challenges": "challenges",
+  "/app/my-actions": "my-actions",
+  "/app/alerts": "alerts",
+};
+
+export function getDefaultRoute(user: User): string {
+  const allowed = user.allowedNavItems;
+  if (!allowed || allowed.length === 0) return "/app/dashboard";
+  if (allowed.includes("dashboard")) return "/app/dashboard";
+  const first = allowed[0];
+  return SLUG_TO_PATH[first] || "/app/dashboard";
+}
+
+export function isRouteAllowed(path: string, user: User): boolean {
+  const allowed = user.allowedNavItems;
+  if (!allowed || allowed.length === 0) return true;
+  if (user.role === "admin") return true;
+  if (path.startsWith("/app/admin")) return allowed.includes("admin");
+  if (path.startsWith("/app/deal/")) return true;
+  if (path.startsWith("/app/sell-more/campaign/")) return allowed.includes("sell-more");
+  if (path.startsWith("/app/swat/")) return allowed.includes("accounts");
+  if (path === "/app/account") return allowed.includes("accounts");
+  if (path === "/app/onboarding") return true;
+  const slug = PATH_TO_SLUG[path];
+  if (!slug) return true;
+  return allowed.includes(slug);
+}
+
 type AuthContextType = {
   user: User | null;
   isLoading: boolean;
@@ -70,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       queryClient.clear();
       setUser(data);
-      setLocation("/app/dashboard");
+      setLocation(getDefaultRoute(data));
     } finally {
       setIsLoading(false);
     }

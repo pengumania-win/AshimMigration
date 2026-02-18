@@ -1,9 +1,10 @@
-import { Switch, Route, Redirect } from "wouter";
+import React from "react";
+import { Switch, Route, Redirect, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AuthProvider, ProtectedRoute } from "@/lib/auth";
+import { AuthProvider, ProtectedRoute, useAuth, isRouteAllowed, getDefaultRoute } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
 import { CompactProvider } from "@/lib/compact";
 import { TickerProvider } from "@/lib/ticker";
@@ -33,6 +34,28 @@ import Challenges from "@/pages/Challenges";
 import SwatTeamDashboard from "@/pages/SwatTeamDashboard";
 import AppShell from "@/components/layout/AppShell";
 
+function RouteGuard({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const [location, setLocation] = useLocation();
+
+  React.useEffect(() => {
+    if (user && !isRouteAllowed(location, user)) {
+      setLocation(getDefaultRoute(user));
+    }
+  }, [location, user, setLocation]);
+
+  if (user && !isRouteAllowed(location, user)) {
+    return null;
+  }
+
+  return <>{children}</>;
+}
+
+function DefaultRedirect() {
+  const { user } = useAuth();
+  return <Redirect to={user ? getDefaultRoute(user) : "/app/dashboard"} />;
+}
+
 function Router() {
   return (
     <Switch>
@@ -51,9 +74,11 @@ function Router() {
       <Route path="/app/swat/:teamId">
         {() => (
           <ProtectedRoute>
-            <AppShell>
-              <SwatTeamDashboard />
-            </AppShell>
+            <RouteGuard>
+              <AppShell>
+                <SwatTeamDashboard />
+              </AppShell>
+            </RouteGuard>
           </ProtectedRoute>
         )}
       </Route>
@@ -61,30 +86,32 @@ function Router() {
       <Route path="/app/:rest*">
         {(params) => (
           <ProtectedRoute>
-            <AppShell>
-              <Switch>
-                <Route path="/app/dashboard" component={Dashboard} />
-                <Route path="/app/forecast" component={Forecast} />
-                <Route path="/app/deal/:id" component={DealDetail} />
-                <Route path="/app/alerts" component={Alerts} />
-                <Route path="/app/bridge" component={ForecastBridge} />
-                <Route path="/app/builder" component={ForecastBuilder} />
-                <Route path="/app/ruby" component={RubyAccounts} />
-                <Route path="/app/account" component={AccountDashboard} />
-                <Route path="/app/sell-more/campaign/:id" component={CampaignDetail} />
-                <Route path="/app/sell-more" component={SellMore} />
-                <Route path="/app/challenges" component={Challenges} />
-                <Route path="/app/my-actions" component={MyActions} />
-                <Route path="/app/admin" component={Admin} />
-                <Route path="/app/admin/risk-rules" component={RiskRules} />
-                <Route path="/app/admin/quotas" component={Quotas} />
-                
-                <Route path="/app">
-                  <Redirect to="/app/dashboard" />
-                </Route>
-                <Route component={NotFound} />
-              </Switch>
-            </AppShell>
+            <RouteGuard>
+              <AppShell>
+                <Switch>
+                  <Route path="/app/dashboard" component={Dashboard} />
+                  <Route path="/app/forecast" component={Forecast} />
+                  <Route path="/app/deal/:id" component={DealDetail} />
+                  <Route path="/app/alerts" component={Alerts} />
+                  <Route path="/app/bridge" component={ForecastBridge} />
+                  <Route path="/app/builder" component={ForecastBuilder} />
+                  <Route path="/app/ruby" component={RubyAccounts} />
+                  <Route path="/app/account" component={AccountDashboard} />
+                  <Route path="/app/sell-more/campaign/:id" component={CampaignDetail} />
+                  <Route path="/app/sell-more" component={SellMore} />
+                  <Route path="/app/challenges" component={Challenges} />
+                  <Route path="/app/my-actions" component={MyActions} />
+                  <Route path="/app/admin" component={Admin} />
+                  <Route path="/app/admin/risk-rules" component={RiskRules} />
+                  <Route path="/app/admin/quotas" component={Quotas} />
+                  
+                  <Route path="/app">
+                    <DefaultRedirect />
+                  </Route>
+                  <Route component={NotFound} />
+                </Switch>
+              </AppShell>
+            </RouteGuard>
           </ProtectedRoute>
         )}
       </Route>

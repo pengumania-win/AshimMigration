@@ -664,6 +664,17 @@ export async function registerRoutes(
       req.session.tenantId = user.tenantId || 0;
 
       const authToken = generateAuthToken();
+      let allowedNavItems: string[] = [];
+      if (user.tenantId) {
+        const assignment = await storage.getUserPersonaAssignment(user.id, user.tenantId);
+        if (assignment) {
+          const persona = await storage.getPersona(assignment.personaId);
+          if (persona && persona.allowedNavItems) {
+            allowedNavItems = persona.allowedNavItems;
+          }
+        }
+      }
+
       req.session.save((err) => {
         if (err) {
           console.error("Session save error:", err);
@@ -678,6 +689,7 @@ export async function registerRoutes(
           role: user.role,
           tenantId: user.tenantId,
           authToken,
+          allowedNavItems,
         });
       });
     } catch (err: any) {
