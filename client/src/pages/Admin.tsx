@@ -795,21 +795,31 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
 
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
-      await apiRequest("POST", "/api/admin/personas", data);
+      const res = await apiRequest("POST", "/api/admin/personas", data);
+      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/personas"] });
       resetForm();
+      toast({ title: "Persona created", description: "The persona has been saved successfully." });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to create persona", description: err.message || "Please check the form and try again.", variant: "destructive" });
     },
   });
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: any }) => {
-      await apiRequest("PATCH", `/api/admin/personas/${id}`, data);
+      const res = await apiRequest("PATCH", `/api/admin/personas/${id}`, data);
+      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/personas"] });
       resetForm();
+      toast({ title: "Persona updated", description: "Changes have been saved." });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to update persona", description: err.message || "Please try again.", variant: "destructive" });
     },
   });
 
@@ -819,6 +829,10 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/personas"] });
+      toast({ title: "Persona deleted" });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to delete persona", description: err.message || "Please try again.", variant: "destructive" });
     },
   });
 

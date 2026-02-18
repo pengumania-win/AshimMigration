@@ -1692,21 +1692,35 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const schema = z.object({
         name: z.string().min(1),
-        description: z.string().optional(),
-        role: z.string().optional(),
-        permissions: z.array(z.string()).optional(),
-        dashboardLayout: z.string().optional(),
-        defaultFilters: z.string().optional(),
+        description: z.string().optional().default(""),
+        role: z.string().optional().default("viewer"),
+        permissions: z.array(z.string()).optional().default([]),
+        dashboardLayout: z.string().nullable().optional().default(null),
+        defaultFilters: z.string().nullable().optional().default(null),
+        territoryLevel: z.string().optional().default("global"),
+        canEditForecasts: z.boolean().optional().default(true),
+        canViewBuilder: z.boolean().optional().default(true),
+        canCreateChallenges: z.boolean().optional().default(false),
+        canManageCampaigns: z.boolean().optional().default(false),
+        allowedNavItems: z.array(z.string()).optional().default([]),
+        allowedAgentIds: z.array(z.number()).optional().default([]),
       });
       const data = schema.parse(req.body);
       const persona = await storage.createPersona({
         tenantId,
         name: data.name,
-        description: data.description || "",
-        role: data.role || "viewer",
-        permissions: data.permissions || [],
-        dashboardLayout: data.dashboardLayout || null,
-        defaultFilters: data.defaultFilters || null,
+        description: data.description,
+        role: data.role,
+        permissions: data.permissions,
+        dashboardLayout: data.dashboardLayout,
+        defaultFilters: data.defaultFilters,
+        territoryLevel: data.territoryLevel,
+        canEditForecasts: data.canEditForecasts,
+        canViewBuilder: data.canViewBuilder,
+        canCreateChallenges: data.canCreateChallenges,
+        canManageCampaigns: data.canManageCampaigns,
+        allowedNavItems: data.allowedNavItems,
+        allowedAgentIds: data.allowedAgentIds,
       });
       res.status(201).json(persona);
     } catch (err: any) {
@@ -1719,10 +1733,30 @@ export async function registerRoutes(
 
   app.patch("/api/admin/personas/:id", requireAdmin, async (req, res) => {
     try {
-      const updated = await storage.updatePersona(parseInt(req.params.id as string), req.body);
+      const schema = z.object({
+        name: z.string().min(1).optional(),
+        description: z.string().optional(),
+        role: z.string().optional(),
+        permissions: z.array(z.string()).optional(),
+        dashboardLayout: z.string().nullable().optional(),
+        defaultFilters: z.string().nullable().optional(),
+        territoryLevel: z.string().optional(),
+        canEditForecasts: z.boolean().optional(),
+        canViewBuilder: z.boolean().optional(),
+        canCreateChallenges: z.boolean().optional(),
+        canManageCampaigns: z.boolean().optional(),
+        allowedNavItems: z.array(z.string()).optional(),
+        allowedAgentIds: z.array(z.number()).optional(),
+        isActive: z.boolean().optional(),
+      });
+      const data = schema.parse(req.body);
+      const updated = await storage.updatePersona(parseInt(req.params.id as string), data);
       if (!updated) return res.status(404).json({ message: "Persona not found" });
       res.json(updated);
     } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
       res.status(500).json({ message: "Failed to update persona" });
     }
   });
