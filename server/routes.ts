@@ -3305,14 +3305,15 @@ export async function registerRoutes(
       const emeraldIds = new Set(emeraldAccounts.map(a => a.ultimateParentIdLong));
       const topazIds = new Set(topazAccounts.map(a => a.ultimateParentIdLong));
 
-      const allAccounts = mergedAccounts
+      const allAccounts = scopedAccounts
         .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => {
           const tier = rubyIds.has(a.ultimateParentIdLong) ? "ruby" : emeraldIds.has(a.ultimateParentIdLong) ? "emerald" : topazIds.has(a.ultimateParentIdLong) ? "topaz" : "none";
           return mapAccount(a, tier as any);
         });
 
-      res.json({ threshold, topazThreshold, dealThreshold, accounts: rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts, allAccounts });
+      const effectiveLevel = getEffectiveScopeLevel(scope);
+      res.json({ threshold, topazThreshold, dealThreshold, accounts: rubyAccounts, emeraldAccounts, topazAccounts, largeDealsAccounts, allAccounts, scopeLevel: effectiveLevel });
     } catch (err) {
       console.error("Ruby accounts error:", err);
       res.status(500).json({ message: "Failed to load ruby accounts" });

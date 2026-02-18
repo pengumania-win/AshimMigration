@@ -293,7 +293,7 @@ const RubyMultiSelectFilter = ({ label, filterKey, options, selected, onChange }
   );
 };
 
-const RubyFilterCustomizer = ({ visibleFilters, onToggle }: { visibleFilters: string[]; onToggle: (key: string) => void }) => (
+const RubyFilterCustomizer = ({ visibleFilters, onToggle, columns }: { visibleFilters: string[]; onToggle: (key: string) => void; columns: { key: string; label: string }[] }) => (
   <Popover>
     <PopoverTrigger asChild>
       <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" data-testid="ruby-button-customize-filters">
@@ -303,7 +303,7 @@ const RubyFilterCustomizer = ({ visibleFilters, onToggle }: { visibleFilters: st
     <PopoverContent className="w-[260px] p-0" align="end">
       <div className="p-3 border-b"><h4 className="text-sm font-medium">Visible Filters</h4></div>
       <div className="p-2">
-        {RUBY_FILTER_COLUMNS.map(col => {
+        {columns.map(col => {
           const isVisible = visibleFilters.includes(col.key);
           return (
             <button key={col.key} className="w-full flex items-center gap-2.5 px-2 py-2 text-sm rounded-sm hover:bg-muted/80 text-left" onClick={() => onToggle(col.key)}>
@@ -501,7 +501,7 @@ export default function RubyAccounts() {
     ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end, groupBy }]
     : ["/api/ruby/accounts", { groupBy }];
 
-  const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; dealThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[]; largeDealsAccounts: AccountEntry[]; allAccounts: AccountEntry[] }>({
+  const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; dealThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[]; largeDealsAccounts: AccountEntry[]; allAccounts: AccountEntry[]; scopeLevel?: string }>({
     queryKey,
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -674,6 +674,17 @@ export default function RubyAccounts() {
   const dealThreshold = data?.dealThreshold ?? 100000;
 
   const allAccounts = data?.allAccounts ?? [];
+
+  const accountScopeLevel = data?.scopeLevel || "global";
+  const scopedFilterColumns = useMemo(() => {
+    const hiddenByScope: Record<string, string[]> = {
+      area: ["geo"],
+      region: ["geo", "area"],
+      territory: ["geo", "area", "territory"],
+    };
+    const hidden = hiddenByScope[accountScopeLevel] || [];
+    return RUBY_FILTER_COLUMNS.filter(c => !hidden.includes(c.key));
+  }, [accountScopeLevel]);
 
   const filterOptionValues = useMemo(() => {
     const tabAccounts = activeTab === "ruby" ? rubyAccounts : activeTab === "emerald" ? emeraldAccounts : activeTab === "large_deals" ? largeDealsAccounts : activeTab === "all" ? allAccounts : topazAccounts;
@@ -996,11 +1007,11 @@ export default function RubyAccounts() {
           <CardDescription>{activeTabLabel} accounts &middot; Click a row to view details. Expand rows to assign functional owners.</CardDescription>
           <div className="flex items-center gap-2 flex-wrap mt-2">
             {visibleFilters.map(fKey => {
-              const col = RUBY_FILTER_COLUMNS.find(c => c.key === fKey);
+              const col = scopedFilterColumns.find(c => c.key === fKey);
               if (!col) return null;
               return <RubyMultiSelectFilter key={fKey} label={col.label} filterKey={fKey} options={filterOptionValues[fKey] || []} selected={activeFilters[fKey] || []} onChange={handleFilterChange} />;
             })}
-            <RubyFilterCustomizer visibleFilters={visibleFilters} onToggle={handleToggleVisibleFilter} />
+            <RubyFilterCustomizer visibleFilters={visibleFilters} onToggle={handleToggleVisibleFilter} columns={scopedFilterColumns} />
             {displayAccounts.length !== rawTotal && (
               <span className="text-xs text-muted-foreground ml-2">Showing {displayAccounts.length} of {rawTotal}</span>
             )}
