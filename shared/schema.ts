@@ -824,3 +824,44 @@ export const sellMoreCampaigns = pgTable("sell_more_campaigns", {
 export const insertSellMoreCampaignSchema = createInsertSchema(sellMoreCampaigns).omit({ id: true });
 export type SellMoreCampaign = typeof sellMoreCampaigns.$inferSelect;
 export type InsertSellMoreCampaign = z.infer<typeof insertSellMoreCampaignSchema>;
+
+export const salesChallenges = pgTable("sales_challenges", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  title: text("title").notNull(),
+  description: text("description").notNull(),
+  metric: text("metric").notNull(),
+  metricLabel: text("metric_label").notNull(),
+  targetValue: real("target_value").notNull(),
+  challengeType: text("challenge_type").notNull().default("individual"),
+  status: text("status").notNull().default("active"),
+  startDate: timestamp("start_date").notNull(),
+  endDate: timestamp("end_date").notNull(),
+  badgeEmoji: text("badge_emoji").notNull().default("🏆"),
+  badgeName: text("badge_name").notNull().default("Champion"),
+  createdById: integer("created_by_id").notNull(),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSalesChallengeSchema = createInsertSchema(salesChallenges).omit({ id: true });
+export type SalesChallenge = typeof salesChallenges.$inferSelect;
+export type InsertSalesChallenge = z.infer<typeof insertSalesChallengeSchema>;
+
+export const challengeParticipants = pgTable("challenge_participants", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  challengeId: integer("challenge_id").notNull(),
+  tenantId: integer("tenant_id").notNull(),
+  userId: integer("user_id").notNull(),
+  userName: text("user_name").notNull(),
+  currentValue: real("current_value").notNull().default(0),
+  targetValue: real("target_value").notNull(),
+  rank: integer("rank"),
+  badgeEarned: boolean("badge_earned").notNull().default(false),
+  joinedAt: timestamp("joined_at").defaultNow(),
+  lastUpdatedAt: timestamp("last_updated_at").defaultNow(),
+});
+
+export const insertChallengeParticipantSchema = createInsertSchema(challengeParticipants).omit({ id: true });
+export type ChallengeParticipant = typeof challengeParticipants.$inferSelect;
+export type InsertChallengeParticipant = z.infer<typeof insertChallengeParticipantSchema>;

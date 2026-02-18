@@ -5728,5 +5728,156 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
     }
   });
 
+  // ===== Sales Challenges & Leaderboard =====
+  app.get("/api/challenges", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const challenges = await storage.getSalesChallenges(tenantId);
+      const enriched = await Promise.all(challenges.map(async (c) => {
+        const participants = await storage.getChallengeParticipants(c.id, tenantId);
+        return { ...c, participantCount: participants.length, participants };
+      }));
+      res.json(enriched);
+    } catch (err) {
+      console.error("Get challenges error:", err);
+      res.status(500).json({ message: "Failed to get challenges" });
+    }
+  });
+
+  app.post("/api/challenges", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = (req as any).user?.id || req.session.userId;
+      const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "System";
+      const { title, description, metric, metricLabel, targetValue, challengeType, startDate, endDate, badgeEmoji, badgeName } = req.body;
+      if (!title || !metric || !targetValue || !startDate || !endDate) {
+        return res.status(400).json({ message: "Missing required fields: title, metric, targetValue, startDate, endDate" });
+      }
+      const parsedTarget = parseFloat(targetValue);
+      if (isNaN(parsedTarget) || parsedTarget <= 0) {
+        return res.status(400).json({ message: "targetValue must be a positive number" });
+      }
+      const parsedStart = new Date(startDate);
+      const parsedEnd = new Date(endDate);
+      if (isNaN(parsedStart.getTime()) || isNaN(parsedEnd.getTime())) {
+        return res.status(400).json({ message: "Invalid date format" });
+      }
+      const challenge = await storage.createSalesChallenge({
+        tenantId,
+        title,
+        description: description || title,
+        metric,
+        metricLabel: metricLabel || metric,
+        targetValue: parsedTarget,
+        challengeType: challengeType || "individual",
+        status: "active",
+        startDate: parsedStart,
+        endDate: parsedEnd,
+        badgeEmoji: badgeEmoji || "🏆",
+        badgeName: badgeName || "Champion",
+        createdById: userId!,
+        createdByName: userName,
+      });
+      res.json(challenge);
+    } catch (err) {
+      console.error("Create challenge error:", err);
+      res.status(500).json({ message: "Failed to create challenge" });
+    }
+  });
+
+  app.get("/api/challenges/my", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = (req as any).user?.id || req.session.userId;
+      const participations = await storage.getUserChallenges(userId!, tenantId);
+      res.json(participations);
+    } catch (err) {
+      console.error("Get my challenges error:", err);
+      res.status(500).json({ message: "Failed to get user challenges" });
+    }
+  });
+
+  app.patch("/api/challenges/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const id = parseInt(req.params.id);
+      const updated = await storage.updateSalesChallenge(id, tenantId, req.body);
+      if (!updated) return res.status(404).json({ message: "Challenge not found" });
+      res.json(updated);
+    } catch (err) {
+      console.error("Update challenge error:", err);
+      res.status(500).json({ message: "Failed to update challenge" });
+    }
+  });
+
+  app.delete("/api/challenges/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const id = parseInt(req.params.id);
+      await storage.deleteSalesChallenge(id, tenantId);
+      res.json({ success: true });
+    } catch (err) {
+      console.error("Delete challenge error:", err);
+      res.status(500).json({ message: "Failed to delete challenge" });
+    }
+  });
+
+  app.get("/api/challenges/:id/leaderboard", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const id = parseInt(req.params.id);
+      const leaderboard = await storage.getChallengeLeaderboard(id, tenantId);
+      const ranked = leaderboard.map((p, i) => ({ ...p, rank: i + 1 }));
+      res.json(ranked);
+    } catch (err) {
+      console.error("Get leaderboard error:", err);
+      res.status(500).json({ message: "Failed to get leaderboard" });
+    }
+  });
+
+  app.post("/api/challenges/:id/join", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const challengeId = parseInt(req.params.id);
+      const userId = (req as any).user?.id || req.session.userId;
+      const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "Anonymous";
+      const challenge = await storage.getSalesChallenge(challengeId, tenantId);
+      if (!challenge) return res.status(404).json({ message: "Challenge not found" });
+      const existing = await storage.getChallengeParticipants(challengeId, tenantId);
+      if (existing.find(p => p.userId === userId)) {
+        return res.status(400).json({ message: "Already joined this challenge" });
+      }
+      const participant = await storage.joinChallenge({
+        challengeId,
+        tenantId,
+        userId: userId!,
+        userName,
+        currentValue: 0,
+        targetValue: challenge.targetValue,
+      });
+      res.json(participant);
+    } catch (err) {
+      console.error("Join challenge error:", err);
+      res.status(500).json({ message: "Failed to join challenge" });
+    }
+  });
+
+  app.patch("/api/challenges/participants/:id/progress", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const id = parseInt(req.params.id);
+      const { currentValue } = req.body;
+      if (currentValue === undefined) return res.status(400).json({ message: "currentValue required" });
+      const parsedValue = parseFloat(currentValue);
+      if (isNaN(parsedValue)) return res.status(400).json({ message: "currentValue must be a number" });
+      const updated = await storage.updateParticipantProgress(id, tenantId, parsedValue);
+      if (!updated) return res.status(404).json({ message: "Participant not found" });
+      res.json(updated);
+    } catch (err) {
+      console.error("Update progress error:", err);
+      res.status(500).json({ message: "Failed to update progress" });
+    }
+  });
+
   return httpServer;
 }

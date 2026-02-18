@@ -38,6 +38,8 @@ import {
   type Employee, type InsertEmployee,
   type SellMoreItem, type InsertSellMoreItem,
   type SellMoreCampaign, type InsertSellMoreCampaign,
+  type SalesChallenge, type InsertSalesChallenge,
+  type ChallengeParticipant, type InsertChallengeParticipant,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -49,6 +51,8 @@ import {
   employees,
   sellMoreItems,
   sellMoreCampaigns,
+  salesChallenges,
+  challengeParticipants,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -190,6 +194,16 @@ export interface IStorage {
   createSellMoreCampaign(campaign: InsertSellMoreCampaign): Promise<SellMoreCampaign>;
   updateSellMoreCampaignStats(id: number, tenantId: number): Promise<void>;
   updateSellMoreCampaignParsedCriteria(id: number, tenantId: number, parsedCriteria: string): Promise<void>;
+  getSalesChallenges(tenantId: number): Promise<SalesChallenge[]>;
+  getSalesChallenge(id: number, tenantId: number): Promise<SalesChallenge | undefined>;
+  createSalesChallenge(challenge: InsertSalesChallenge): Promise<SalesChallenge>;
+  updateSalesChallenge(id: number, tenantId: number, data: Partial<SalesChallenge>): Promise<SalesChallenge | undefined>;
+  deleteSalesChallenge(id: number, tenantId: number): Promise<void>;
+  getChallengeParticipants(challengeId: number, tenantId: number): Promise<ChallengeParticipant[]>;
+  joinChallenge(participant: InsertChallengeParticipant): Promise<ChallengeParticipant>;
+  updateParticipantProgress(id: number, tenantId: number, currentValue: number): Promise<ChallengeParticipant | undefined>;
+  getChallengeLeaderboard(challengeId: number, tenantId: number): Promise<ChallengeParticipant[]>;
+  getUserChallenges(userId: number, tenantId: number): Promise<ChallengeParticipant[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1352,6 +1366,62 @@ export class DatabaseStorage implements IStorage {
 
   async updateSellMoreCampaignParsedCriteria(id: number, tenantId: number, parsedCriteria: string): Promise<void> {
     await db.update(sellMoreCampaigns).set({ parsedCriteria }).where(and(eq(sellMoreCampaigns.id, id), eq(sellMoreCampaigns.tenantId, tenantId)));
+  }
+
+  async getSalesChallenges(tenantId: number): Promise<SalesChallenge[]> {
+    return db.select().from(salesChallenges).where(eq(salesChallenges.tenantId, tenantId)).orderBy(sql`${salesChallenges.createdAt} DESC`);
+  }
+
+  async getSalesChallenge(id: number, tenantId: number): Promise<SalesChallenge | undefined> {
+    const [challenge] = await db.select().from(salesChallenges).where(and(eq(salesChallenges.id, id), eq(salesChallenges.tenantId, tenantId)));
+    return challenge;
+  }
+
+  async createSalesChallenge(challenge: InsertSalesChallenge): Promise<SalesChallenge> {
+    const [created] = await db.insert(salesChallenges).values(challenge).returning();
+    return created;
+  }
+
+  async updateSalesChallenge(id: number, tenantId: number, data: Partial<SalesChallenge>): Promise<SalesChallenge | undefined> {
+    const [updated] = await db.update(salesChallenges).set(data).where(and(eq(salesChallenges.id, id), eq(salesChallenges.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async deleteSalesChallenge(id: number, tenantId: number): Promise<void> {
+    await db.delete(challengeParticipants).where(and(eq(challengeParticipants.challengeId, id), eq(challengeParticipants.tenantId, tenantId)));
+    await db.delete(salesChallenges).where(and(eq(salesChallenges.id, id), eq(salesChallenges.tenantId, tenantId)));
+  }
+
+  async getChallengeParticipants(challengeId: number, tenantId: number): Promise<ChallengeParticipant[]> {
+    return db.select().from(challengeParticipants).where(and(eq(challengeParticipants.challengeId, challengeId), eq(challengeParticipants.tenantId, tenantId)));
+  }
+
+  async joinChallenge(participant: InsertChallengeParticipant): Promise<ChallengeParticipant> {
+    const [created] = await db.insert(challengeParticipants).values(participant).returning();
+    return created;
+  }
+
+  async updateParticipantProgress(id: number, tenantId: number, currentValue: number): Promise<ChallengeParticipant | undefined> {
+    const [participant] = await db.select().from(challengeParticipants)
+      .where(and(eq(challengeParticipants.id, id), eq(challengeParticipants.tenantId, tenantId)));
+    if (!participant) return undefined;
+    const badgeEarned = participant.badgeEarned || currentValue >= participant.targetValue;
+    const [updated] = await db.update(challengeParticipants)
+      .set({ currentValue, lastUpdatedAt: new Date(), badgeEarned })
+      .where(and(eq(challengeParticipants.id, id), eq(challengeParticipants.tenantId, tenantId)))
+      .returning();
+    return updated;
+  }
+
+  async getChallengeLeaderboard(challengeId: number, tenantId: number): Promise<ChallengeParticipant[]> {
+    return db.select().from(challengeParticipants)
+      .where(and(eq(challengeParticipants.challengeId, challengeId), eq(challengeParticipants.tenantId, tenantId)))
+      .orderBy(sql`${challengeParticipants.currentValue} DESC`);
+  }
+
+  async getUserChallenges(userId: number, tenantId: number): Promise<ChallengeParticipant[]> {
+    return db.select().from(challengeParticipants)
+      .where(and(eq(challengeParticipants.userId, userId), eq(challengeParticipants.tenantId, tenantId)));
   }
 }
 
