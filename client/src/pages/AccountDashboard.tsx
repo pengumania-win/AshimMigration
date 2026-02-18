@@ -594,7 +594,7 @@ function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { acco
             data-testid="btn-mode-agent"
           >
             <Bot className="h-3.5 w-3.5" />
-            RVP Agent
+            Account Planning Agent
           </button>
           <button
             onClick={() => setPlanMode("manual")}
@@ -896,8 +896,12 @@ function RVPAgentChat({ accountKey, accountName, accountContext, existingPlan, o
       });
 
       if (!response.ok) {
-        const errData = await response.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(errData.error || `Server error (${response.status})`);
+        const contentType = response.headers.get("content-type") || "";
+        if (contentType.includes("application/json")) {
+          const errData = await response.json().catch(() => ({ error: "Request failed" }));
+          throw new Error(errData.error || `Server error (${response.status})`);
+        }
+        throw new Error(`Server error (${response.status})`);
       }
 
       const reader = response.body?.getReader();
@@ -905,33 +909,48 @@ function RVPAgentChat({ accountKey, accountName, accountContext, existingPlan, o
 
       const decoder = new TextDecoder();
       let fullContent = "";
+      let hasError = false;
+      let buffer = "";
 
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
 
-        const chunk = decoder.decode(value, { stream: true });
-        const lines = chunk.split("\n");
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
 
         for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const data = JSON.parse(line.slice(6));
-              if (data.content) {
-                fullContent += data.content;
-                setStreamingContent(fullContent);
-              }
-              if (data.done) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const data = JSON.parse(line.slice(6));
+            if (data.error) {
+              hasError = true;
+              toast({ title: "Error", description: data.error, variant: "destructive" });
+              try { reader.cancel(); } catch {}
+              break;
+            }
+            if (data.content) {
+              fullContent += data.content;
+              setStreamingContent(fullContent);
+            }
+            if (data.done) {
+              if (fullContent && !hasError) {
                 setMessages([...newMessages, { role: "assistant", content: fullContent }]);
-                setStreamingContent("");
               }
-            } catch {}
-          }
+              setStreamingContent("");
+            }
+          } catch {}
         }
+        if (hasError) break;
       }
 
-      if (fullContent && !streamingContent) {
-        setMessages([...newMessages, { role: "assistant", content: fullContent }]);
+      if (fullContent && !hasError) {
+        setMessages(prev => {
+          const last = prev[prev.length - 1];
+          if (last?.role === "assistant" && last.content === fullContent) return prev;
+          return [...newMessages, { role: "assistant", content: fullContent }];
+        });
       }
     } catch (err: any) {
       toast({ title: "Error", description: "Failed to get a response. Please try again.", variant: "destructive" });
@@ -1014,7 +1033,7 @@ function RVPAgentChat({ accountKey, accountName, accountContext, existingPlan, o
               <Bot className="h-7 w-7 text-primary" />
             </div>
             <div>
-              <h3 className="text-lg font-bold tracking-tight">RVP Plan Coach</h3>
+              <h3 className="text-lg font-bold tracking-tight">Account Planning Agent</h3>
               <p className="text-sm text-muted-foreground mt-1">
                 Your AI sales coach will guide you through building a strong, strategic account plan — 
                 asking the right questions, challenging your thinking, and suggesting improvements.
@@ -1047,7 +1066,7 @@ function RVPAgentChat({ accountKey, accountName, accountContext, existingPlan, o
           <Bot className="h-4 w-4 text-primary" />
         </div>
         <div>
-          <p className="text-[13px] font-semibold leading-tight">RVP Plan Coach</p>
+          <p className="text-[13px] font-semibold leading-tight">Account Planning Agent</p>
           <p className="text-[11px] text-muted-foreground leading-tight">Building plan for {accountName}</p>
         </div>
       </div>

@@ -7419,22 +7419,26 @@ Output a JSON block wrapped in \`\`\`json ... \`\`\` with this exact structure:
 
 Keep your responses concise but insightful. You're a mentor, not a lecturer.`;
 
-    try {
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("Connection", "keep-alive");
+    const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
+      { role: "system", content: systemPrompt },
+    ];
 
-      const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
-        { role: "system", content: systemPrompt },
-      ];
-
-      if (history && Array.isArray(history)) {
-        for (const h of history) {
-          chatMessages.push({ role: h.role, content: h.content });
-        }
+    if (history && Array.isArray(history)) {
+      for (const h of history) {
+        chatMessages.push({ role: h.role, content: h.content });
       }
-      chatMessages.push({ role: "user", content: message });
+    }
+    chatMessages.push({ role: "user", content: message });
 
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    let aborted = false;
+    res.on("close", () => { aborted = true; });
+
+    try {
       const openai = new OpenAI({
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
         baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
@@ -7447,24 +7451,28 @@ Keep your responses concise but insightful. You're a mentor, not a lecturer.`;
         max_completion_tokens: 8192,
       });
 
-      let fullResponse = "";
       for await (const chunk of stream) {
+        if (aborted) break;
         const content = chunk.choices[0]?.delta?.content || "";
         if (content) {
-          fullResponse += content;
           res.write(`data: ${JSON.stringify({ content })}\n\n`);
         }
       }
 
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-      res.end();
-    } catch (error: any) {
-      console.error("RVP Agent error:", error);
-      if (res.headersSent) {
-        res.write(`data: ${JSON.stringify({ error: "Failed to get response" })}\n\n`);
+      if (!aborted) {
+        res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
         res.end();
-      } else {
-        res.status(500).json({ error: "Failed to get AI response" });
+      }
+    } catch (error: any) {
+      console.error("Account Planning Agent error:", error?.message || error);
+      if (!aborted) {
+        try {
+          res.write(`data: ${JSON.stringify({ error: "Failed to get response from AI. Please try again." })}\n\n`);
+          res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+          res.end();
+        } catch (writeErr) {
+          // Response already ended
+        }
       }
     }
   });

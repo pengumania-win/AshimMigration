@@ -78,7 +78,7 @@ import {
   Clipboard,
   ArrowRight,
 } from "lucide-react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
@@ -501,7 +501,7 @@ export default function RubyAccounts() {
     ? ["/api/ruby/accounts", { quarterStart: selectedQ.start, quarterEnd: selectedQ.end, groupBy }]
     : ["/api/ruby/accounts", { groupBy }];
 
-  const { data, isLoading } = useQuery<{ threshold: number; topazThreshold: number; dealThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[]; largeDealsAccounts: AccountEntry[]; allAccounts: AccountEntry[]; scopeLevel?: string }>({
+  const { data, isLoading, isFetching } = useQuery<{ threshold: number; topazThreshold: number; dealThreshold: number; accounts: AccountEntry[]; emeraldAccounts: AccountEntry[]; topazAccounts: AccountEntry[]; largeDealsAccounts: AccountEntry[]; allAccounts: AccountEntry[]; scopeLevel?: string }>({
     queryKey,
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -515,14 +515,17 @@ export default function RubyAccounts() {
       return res.json();
     },
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });
 
   const { data: allAssignments } = useQuery<FunctionalAssignment[]>({
     queryKey: ["/api/account-assignments"],
+    staleTime: 120_000,
   });
 
   const { data: swatTeams = [] } = useQuery<any[]>({
     queryKey: ["/api/swat-teams"],
+    staleTime: 120_000,
   });
 
   const assignmentsByAccount = useMemo(() => {
@@ -1013,7 +1016,10 @@ export default function RubyAccounts() {
               )}
             </div>
           </div>
-          <CardDescription>{activeTabLabel} accounts &middot; Click a row to view details. Expand rows to assign functional owners.</CardDescription>
+          <CardDescription className="flex items-center gap-2">
+            {activeTabLabel} accounts &middot; Click a row to view details. Expand rows to assign functional owners.
+            {isFetching && data && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+          </CardDescription>
           <div className="flex items-center gap-2 flex-wrap mt-2">
             {visibleFilters.map(fKey => {
               const col = scopedFilterColumns.find(c => c.key === fKey);
@@ -1027,8 +1033,47 @@ export default function RubyAccounts() {
           </div>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
+          {isLoading && !data ? (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[30px]"></TableHead>
+                    <TableHead className="w-[180px]">Account Name</TableHead>
+                    <TableHead className="w-[100px] text-right">$ARR</TableHead>
+                    <TableHead className="w-[100px] text-right">Pipeline</TableHead>
+                    <TableHead className="w-[80px]"></TableHead>
+                    <TableHead className="w-[75px]"></TableHead>
+                    <TableHead className="w-[55px]"></TableHead>
+                    <TableHead className="w-[75px]"></TableHead>
+                    <TableHead className="w-[70px]"></TableHead>
+                    <TableHead className="w-[60px]"></TableHead>
+                    <TableHead className="w-[90px]">CSM</TableHead>
+                    <TableHead className="w-[100px]">Status</TableHead>
+                    <TableHead className="w-[80px]"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <TableRow key={i}>
+                      <TableCell><div className="h-4 w-4 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell><div className="h-4 w-32 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell className="text-right"><div className="h-4 w-16 rounded bg-muted animate-pulse ml-auto" /></TableCell>
+                      <TableCell className="text-right"><div className="h-4 w-16 rounded bg-muted animate-pulse ml-auto" /></TableCell>
+                      <TableCell><div className="h-4 w-12 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell><div className="h-4 w-12 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell><div className="h-4 w-10 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell><div className="h-4 w-12 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell><div className="h-4 w-12 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell><div className="h-4 w-10 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell><div className="h-4 w-16 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell><div className="h-4 w-20 rounded bg-muted animate-pulse" /></TableCell>
+                      <TableCell></TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           ) : displayAccounts.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <Gem className="h-12 w-12 mx-auto mb-4 opacity-30" />
