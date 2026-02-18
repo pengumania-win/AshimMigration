@@ -27,7 +27,7 @@ import {
   TicketCheck,
   User,
 } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -41,7 +41,6 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useTheme } from "@/lib/theme";
 import { useCompact } from "@/lib/compact";
 import { useTicker } from "@/lib/ticker";
@@ -53,12 +52,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { theme, setTheme, resolved } = useTheme();
   const { compact, toggleCompact } = useCompact();
   const { tickerVisible, toggleTicker } = useTicker();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const queryClient = useQueryClient();
+
+  const userInitials = user ? `${(user.firstName || "")[0] || ""}${(user.lastName || "")[0] || ""}`.toUpperCase() : "?";
+  const userFullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "User";
 
   const [viewAsUser, setViewAsUser] = useState<any>(null);
   const [viewAsSearch, setViewAsSearch] = useState("");
-  const [viewAsOpen, setViewAsOpen] = useState(false);
 
   const { data: allUsers = [] } = useQuery<any[]>({
     queryKey: ["/api/admin/users"],
@@ -77,7 +78,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         setViewAsUser(data);
       }
       queryClient.invalidateQueries();
-      setViewAsOpen(false);
     },
   });
 
@@ -185,18 +185,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="sm" className="h-8 gap-2 px-2 hover:bg-accent" data-testid="btn-user-menu">
                   <Avatar className="h-6 w-6 ring-1 ring-border">
-                    <AvatarImage src="https://github.com/shadcn.png" alt="User" />
-                    <AvatarFallback className="text-[10px] font-bold">JD</AvatarFallback>
+                    <AvatarFallback className="text-[10px] font-bold">{userInitials}</AvatarFallback>
                   </Avatar>
-                  <span className="hidden lg:inline text-[13px] font-semibold">John Doe</span>
+                  <span className="hidden lg:inline text-[13px] font-semibold">{userFullName}</span>
                   <ChevronDown className="size-3 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuLabel className="font-normal">
                   <div className="flex flex-col space-y-1">
-                    <p className="text-sm font-semibold">John Doe</p>
-                    <p className="text-xs text-muted-foreground">john@acme.com</p>
+                    <p className="text-sm font-semibold">{userFullName}</p>
+                    <p className="text-xs text-muted-foreground">{user?.email || ""}</p>
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
@@ -284,7 +283,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 )}
 
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="cursor-pointer gap-2" data-testid="menu-logout">
+                <DropdownMenuItem onClick={logout} className="cursor-pointer gap-2" data-testid="menu-logout">
                   <LogOut className="size-4" />
                   Log out
                 </DropdownMenuItem>
