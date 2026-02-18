@@ -76,8 +76,18 @@ import {
   Copy,
   Play,
   Zap,
+  Globe,
+  MapPin,
+  Map,
+  Target,
+  Layers,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  UserPlus,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { apiRequest } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -720,6 +730,7 @@ function PermissionsTab({ users, queryClient }: { users: any[]; queryClient: any
 }
 
 function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: any }) {
+  const { toast } = useToast();
   const [showCreate, setShowCreate] = useState(false);
   const [editingPersona, setEditingPersona] = useState<any>(null);
   const [name, setName] = useState("");
@@ -728,6 +739,59 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
   const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
   const [dashboardLayout, setDashboardLayout] = useState("");
   const [defaultFilters, setDefaultFilters] = useState("");
+  const [territoryLevel, setTerritoryLevel] = useState("territory");
+  const [canEditForecasts, setCanEditForecasts] = useState(true);
+  const [canViewBuilder, setCanViewBuilder] = useState(true);
+  const [canCreateChallenges, setCanCreateChallenges] = useState(false);
+  const [canManageCampaigns, setCanManageCampaigns] = useState(false);
+  const [allowedNavItems, setAllowedNavItems] = useState<string[]>([
+    "dashboard", "forecast", "bridge", "builder", "accounts", "sell-more", "challenges", "my-actions", "alerts", "admin"
+  ]);
+  const [allowedAgentIds, setAllowedAgentIds] = useState("");
+
+  const [showGuide, setShowGuide] = useState(true);
+  const [showAssignDialog, setShowAssignDialog] = useState(false);
+  const [showBulkDialog, setShowBulkDialog] = useState(false);
+  const [assignPersonaId, setAssignPersonaId] = useState("");
+  const [assignUserIds, setAssignUserIds] = useState<number[]>([]);
+  const [assignGeo, setAssignGeo] = useState("");
+  const [assignArea, setAssignArea] = useState("");
+  const [assignRegion, setAssignRegion] = useState("");
+  const [assignMirrors, setAssignMirrors] = useState<number[]>([]);
+  const [userSearch, setUserSearch] = useState("");
+  const [bulkPersonaId, setBulkPersonaId] = useState("");
+  const [bulkTerritoryValue, setBulkTerritoryValue] = useState("");
+
+  const TERRITORY_LEVELS = [
+    { value: "global", label: "Global", desc: "Full system access", icon: Globe },
+    { value: "geo", label: "Geo", desc: "Sees their assigned Geo and below", icon: Layers },
+    { value: "area", label: "Area", desc: "Sees their assigned Area and below", icon: Map },
+    { value: "region", label: "Region", desc: "Sees their assigned Region and below", icon: MapPin },
+    { value: "territory", label: "Territory", desc: "Sees only their territory", icon: Target },
+  ];
+
+  const CAPABILITY_OPTIONS = [
+    { key: "canEditForecasts", label: "Edit Forecasts", state: canEditForecasts, setter: setCanEditForecasts },
+    { key: "canViewBuilder", label: "View Builder", state: canViewBuilder, setter: setCanViewBuilder },
+    { key: "canCreateChallenges", label: "Create Challenges", state: canCreateChallenges, setter: setCanCreateChallenges },
+    { key: "canManageCampaigns", label: "Manage Campaigns", state: canManageCampaigns, setter: setCanManageCampaigns },
+  ];
+
+  const ALL_NAV_ITEMS = [
+    "dashboard", "forecast", "bridge", "builder", "accounts", "sell-more", "challenges", "my-actions", "alerts", "admin"
+  ];
+
+  const TERRITORY_ICON_MAP: Record<string, React.ReactNode> = {
+    global: <Globe className="h-3 w-3" />,
+    geo: <Layers className="h-3 w-3" />,
+    area: <Map className="h-3 w-3" />,
+    region: <MapPin className="h-3 w-3" />,
+    territory: <Target className="h-3 w-3" />,
+  };
+
+  const { data: assignments = [] } = useQuery<any[]>({ queryKey: ["/api/admin/user-assignments"] });
+  const { data: territoryValues } = useQuery<any>({ queryKey: ["/api/admin/territory-values"] });
+  const { data: allUsers = [] } = useQuery<any[]>({ queryKey: ["/api/admin/users"] });
 
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -758,6 +822,51 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     },
   });
 
+  const assignMutation = useMutation({
+    mutationFn: async (data: any) => {
+      await apiRequest("POST", "/api/admin/user-assignments", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/user-assignments"] });
+      setShowAssignDialog(false);
+      resetAssignForm();
+      toast({ title: "Users assigned successfully" });
+    },
+  });
+
+  const deleteAssignmentMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/admin/user-assignments/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/user-assignments"] });
+      toast({ title: "Assignment removed" });
+    },
+  });
+
+  const bulkAssignMutation = useMutation({
+    mutationFn: async (data: any) => {
+      await apiRequest("POST", "/api/admin/user-assignments/bulk", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/user-assignments"] });
+      setShowBulkDialog(false);
+      setBulkPersonaId("");
+      setBulkTerritoryValue("");
+      toast({ title: "Bulk assignment completed" });
+    },
+  });
+
+  const resetAssignForm = () => {
+    setAssignPersonaId("");
+    setAssignUserIds([]);
+    setAssignGeo("");
+    setAssignArea("");
+    setAssignRegion("");
+    setAssignMirrors([]);
+    setUserSearch("");
+  };
+
   const resetForm = () => {
     setShowCreate(false);
     setEditingPersona(null);
@@ -767,6 +876,13 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     setSelectedPerms([]);
     setDashboardLayout("");
     setDefaultFilters("");
+    setTerritoryLevel("territory");
+    setCanEditForecasts(true);
+    setCanViewBuilder(true);
+    setCanCreateChallenges(false);
+    setCanManageCampaigns(false);
+    setAllowedNavItems([...ALL_NAV_ITEMS]);
+    setAllowedAgentIds("");
   };
 
   const startEdit = (persona: any) => {
@@ -777,10 +893,21 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     setSelectedPerms(persona.permissions || []);
     setDashboardLayout(persona.dashboardLayout || "");
     setDefaultFilters(persona.defaultFilters || "");
+    setTerritoryLevel(persona.territoryLevel || "territory");
+    setCanEditForecasts(persona.canEditForecasts ?? true);
+    setCanViewBuilder(persona.canViewBuilder ?? true);
+    setCanCreateChallenges(persona.canCreateChallenges ?? false);
+    setCanManageCampaigns(persona.canManageCampaigns ?? false);
+    setAllowedNavItems(persona.allowedNavItems || [...ALL_NAV_ITEMS]);
+    setAllowedAgentIds((persona.allowedAgentIds || []).join(", "));
     setShowCreate(true);
   };
 
   const handleSave = () => {
+    const agentIds = allowedAgentIds
+      .split(",")
+      .map(s => parseInt(s.trim()))
+      .filter(n => !isNaN(n));
     const data = {
       name,
       description,
@@ -788,6 +915,13 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
       permissions: selectedPerms,
       dashboardLayout: dashboardLayout || null,
       defaultFilters: defaultFilters || null,
+      territoryLevel,
+      canEditForecasts,
+      canViewBuilder,
+      canCreateChallenges,
+      canManageCampaigns,
+      allowedNavItems,
+      allowedAgentIds: agentIds,
     };
     if (editingPersona) {
       updateMutation.mutate({ id: editingPersona.id, data });
@@ -802,14 +936,115 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     );
   };
 
+  const toggleNavItem = (item: string) => {
+    setAllowedNavItems(prev =>
+      prev.includes(item) ? prev.filter(n => n !== item) : [...prev, item]
+    );
+  };
+
   const permsByCategory = AVAILABLE_PERMISSIONS.reduce((acc, p) => {
     if (!acc[p.category]) acc[p.category] = [];
     acc[p.category].push(p);
     return acc;
   }, {} as Record<string, typeof AVAILABLE_PERMISSIONS>);
 
+  const getAssignedUserCount = (personaId: number) => {
+    return (assignments as any[]).filter((a: any) => a.personaId === personaId).length;
+  };
+
+  const filteredUsers = allUsers.filter((u: any) =>
+    !userSearch || (u.name || u.email || "").toLowerCase().includes(userSearch.toLowerCase())
+  );
+
   return (
     <>
+      {showGuide && (
+        <Card className="border-indigo-200 bg-indigo-50/50 dark:bg-indigo-950/20" data-testid="card-setup-guide">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2 text-indigo-700 dark:text-indigo-300">
+                <Layers className="h-5 w-5" />
+                Quick Setup Guide
+              </CardTitle>
+              <Button variant="ghost" size="sm" onClick={() => setShowGuide(false)} data-testid="button-close-guide">
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <CardDescription>Click sections to expand and configure your persona hierarchy</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <Accordion type="multiple" className="w-full">
+              <AccordionItem value="step1" data-testid="guide-step-1">
+                <AccordionTrigger className="text-sm font-medium">
+                  <span className="flex items-center gap-2">
+                    <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">1</Badge>
+                    Define Personas
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <p className="text-sm text-muted-foreground mb-2">
+                    Create personas like "CRO", "Geo VP", "Area VP", "Regional Director", "AE", or "Finance Partner". Each persona defines what a user type can see and do.
+                  </p>
+                  <Button size="sm" variant="outline" onClick={() => { resetForm(); setShowCreate(true); }} data-testid="button-guide-create-persona">
+                    <Plus className="mr-1 h-3 w-3" /> Create a Persona
+                  </Button>
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="step2" data-testid="guide-step-2">
+                <AccordionTrigger className="text-sm font-medium">
+                  <span className="flex items-center gap-2">
+                    <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">2</Badge>
+                    Set Territory Levels
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <p className="text-sm text-muted-foreground mb-2">
+                    Each persona operates at a specific territory level: Global, Geo, Area, Region, or Territory. This controls what data they can see in the hierarchy.
+                  </p>
+                  <div className="flex gap-2 flex-wrap">
+                    {TERRITORY_LEVELS.map(t => (
+                      <Badge key={t.value} variant="secondary" className="text-xs flex items-center gap-1">
+                        <t.icon className="h-3 w-3" />
+                        {t.label}: {t.desc}
+                      </Badge>
+                    ))}
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="step3" data-testid="guide-step-3">
+                <AccordionTrigger className="text-sm font-medium">
+                  <span className="flex items-center gap-2">
+                    <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">3</Badge>
+                    Assign Users to Personas
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <p className="text-sm text-muted-foreground mb-2">
+                    Assign individual users or use bulk assignment to map users by territory. Unassigned users will get a default experience.
+                  </p>
+                  <Button size="sm" variant="outline" onClick={() => setShowAssignDialog(true)} data-testid="button-guide-assign-users">
+                    <UserPlus className="mr-1 h-3 w-3" /> Assign Users
+                  </Button>
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="step4" data-testid="guide-step-4">
+                <AccordionTrigger className="text-sm font-medium">
+                  <span className="flex items-center gap-2">
+                    <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">4</Badge>
+                    Configure Cross-Persona Access
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <p className="text-sm text-muted-foreground mb-2">
+                    Use mirror personas to let users see views from other roles. For example, a Finance Partner can mirror a Sales VP's dashboard to see the same data.
+                  </p>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -822,13 +1057,20 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 Define user archetypes with specific permissions and default views
               </CardDescription>
             </div>
-            <Button
-              data-testid="button-create-persona"
-              onClick={() => { resetForm(); setShowCreate(true); }}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Create Persona
-            </Button>
+            <div className="flex items-center gap-2">
+              {!showGuide && (
+                <Button variant="outline" size="sm" onClick={() => setShowGuide(true)} data-testid="button-show-guide">
+                  <Layers className="mr-1 h-4 w-4" /> Setup Guide
+                </Button>
+              )}
+              <Button
+                data-testid="button-create-persona"
+                onClick={() => { resetForm(); setShowCreate(true); }}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Create Persona
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
@@ -840,57 +1082,80 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
             </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {personas.map((persona: any) => (
-                <Card key={persona.id} className="border" data-testid={`card-persona-${persona.id}`}>
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-2">
-                        {ROLE_ICONS[persona.role] || <User className="h-4 w-4" />}
-                        <CardTitle className="text-base">{persona.name}</CardTitle>
+              {personas.map((persona: any) => {
+                const assignedCount = getAssignedUserCount(persona.id);
+                const agentCount = (persona.allowedAgentIds || []).length;
+                const tLevel = TERRITORY_LEVELS.find(t => t.value === persona.territoryLevel);
+                return (
+                  <Card key={persona.id} className="border" data-testid={`card-persona-${persona.id}`}>
+                    <CardHeader className="pb-3">
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-center gap-2">
+                          {ROLE_ICONS[persona.role] || <User className="h-4 w-4" />}
+                          <CardTitle className="text-base">{persona.name}</CardTitle>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(persona)} data-testid={`button-edit-persona-${persona.id}`}>
+                            <Edit className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-destructive"
+                            onClick={() => {
+                              if (confirm("Delete this persona?")) deleteMutation.mutate(persona.id);
+                            }}
+                            data-testid={`button-delete-persona-${persona.id}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(persona)} data-testid={`button-edit-persona-${persona.id}`}>
-                          <Edit className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-destructive"
-                          onClick={() => {
-                            if (confirm("Delete this persona?")) deleteMutation.mutate(persona.id);
-                          }}
-                          data-testid={`button-delete-persona-${persona.id}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="pt-0 space-y-3">
-                    {persona.description && (
-                      <p className="text-sm text-muted-foreground">{persona.description}</p>
-                    )}
-                    <div className="flex items-center gap-2">
-                      <Badge className={ROLE_COLORS[persona.role] || ""}>{persona.role}</Badge>
-                      {persona.isActive ? (
-                        <Badge variant="outline" className="text-emerald-600 border-emerald-200">Active</Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-gray-400">Inactive</Badge>
+                    </CardHeader>
+                    <CardContent className="pt-0 space-y-3">
+                      {persona.description && (
+                        <p className="text-sm text-muted-foreground">{persona.description}</p>
                       )}
-                    </div>
-                    {persona.permissions?.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {persona.permissions.slice(0, 4).map((p: string) => (
-                          <Badge key={p} variant="secondary" className="text-xs">{p.split('.').pop()}</Badge>
-                        ))}
-                        {persona.permissions.length > 4 && (
-                          <Badge variant="secondary" className="text-xs">+{persona.permissions.length - 4} more</Badge>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Badge className={ROLE_COLORS[persona.role] || ""}>{persona.role}</Badge>
+                        {persona.isActive ? (
+                          <Badge variant="outline" className="text-emerald-600 border-emerald-200">Active</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-gray-400">Inactive</Badge>
+                        )}
+                        {tLevel && (
+                          <Badge variant="outline" className="flex items-center gap-1 text-xs" data-testid={`badge-territory-${persona.id}`}>
+                            {TERRITORY_ICON_MAP[persona.territoryLevel]}
+                            {tLevel.label} Level
+                          </Badge>
                         )}
                       </div>
-                    )}
-                  </CardContent>
-                </Card>
-              ))}
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                        {assignedCount > 0 && (
+                          <span className="flex items-center gap-1" data-testid={`text-assigned-count-${persona.id}`}>
+                            <Users className="h-3 w-3" /> {assignedCount} user{assignedCount !== 1 ? "s" : ""}
+                          </span>
+                        )}
+                        {agentCount > 0 && (
+                          <span className="flex items-center gap-1" data-testid={`text-agent-count-${persona.id}`}>
+                            <Bot className="h-3 w-3" /> {agentCount} agent{agentCount !== 1 ? "s" : ""}
+                          </span>
+                        )}
+                      </div>
+                      {persona.permissions?.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {persona.permissions.slice(0, 4).map((p: string) => (
+                            <Badge key={p} variant="secondary" className="text-xs">{p.split('.').pop()}</Badge>
+                          ))}
+                          {persona.permissions.length > 4 && (
+                            <Badge variant="secondary" className="text-xs">+{persona.permissions.length - 4} more</Badge>
+                          )}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           )}
         </CardContent>
@@ -962,6 +1227,58 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 ))}
               </div>
             </div>
+
+            <div className="space-y-2">
+              <Label>Territory Level</Label>
+              <Select value={territoryLevel} onValueChange={setTerritoryLevel}>
+                <SelectTrigger data-testid="select-territory-level">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TERRITORY_LEVELS.map(t => (
+                    <SelectItem key={t.value} value={t.value}>
+                      <span className="flex items-center gap-2">
+                        <t.icon className="h-4 w-4" />
+                        {t.label} — {t.desc}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-3">
+              <Label>Capabilities</Label>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                {CAPABILITY_OPTIONS.map(cap => (
+                  <label key={cap.key} className="flex items-center gap-2 cursor-pointer text-sm p-2 rounded-lg bg-muted/30 border border-border/50">
+                    <Checkbox
+                      checked={cap.state}
+                      onCheckedChange={(checked) => cap.setter(!!checked)}
+                      data-testid={`checkbox-cap-${cap.key}`}
+                    />
+                    {cap.label}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <Label>Allowed Navigation Items</Label>
+              <div className="grid grid-cols-3 md:grid-cols-5 gap-2">
+                {ALL_NAV_ITEMS.map(item => (
+                  <label key={item} className="flex items-center gap-2 cursor-pointer text-sm p-2 rounded-lg bg-muted/30 border border-border/50">
+                    <Checkbox
+                      checked={allowedNavItems.includes(item)}
+                      onCheckedChange={() => toggleNavItem(item)}
+                      data-testid={`checkbox-nav-${item}`}
+                    />
+                    <span className="capitalize">{item.replace("-", " ")}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Dashboard Layout (optional)</Label>
@@ -982,6 +1299,15 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 />
               </div>
             </div>
+            <div className="space-y-2">
+              <Label>Allowed Agent IDs (optional, comma-separated)</Label>
+              <Input
+                data-testid="input-persona-agent-ids"
+                placeholder='e.g. "agent-1, agent-2"'
+                value={allowedAgentIds}
+                onChange={(e) => setAllowedAgentIds(e.target.value)}
+              />
+            </div>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="outline" onClick={resetForm}>Cancel</Button>
               <Button
@@ -996,6 +1322,301 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
           </CardContent>
         </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="h-5 w-5 text-primary" />
+                User Assignments
+              </CardTitle>
+              <CardDescription>Map users to personas with territory scope and cross-persona mirrors</CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => setShowBulkDialog(true)} data-testid="button-bulk-assign">
+                <Zap className="mr-1 h-4 w-4" /> Auto-Assign by Territory
+              </Button>
+              <Button size="sm" onClick={() => { resetAssignForm(); setShowAssignDialog(true); }} data-testid="button-assign-users">
+                <UserPlus className="mr-1 h-4 w-4" /> Assign Users
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {(assignments as any[]).length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <UserPlus className="h-10 w-10 mx-auto mb-3 opacity-30" />
+              <p className="text-sm font-medium">No user assignments yet</p>
+              <p className="text-xs">Assign users to personas to control their access and views</p>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>User</TableHead>
+                  <TableHead>Persona</TableHead>
+                  <TableHead>Territory Scope</TableHead>
+                  <TableHead>Mirrors</TableHead>
+                  <TableHead className="w-16">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(assignments as any[]).map((a: any) => {
+                  const persona = personas.find((p: any) => p.id === a.personaId);
+                  const user = allUsers.find((u: any) => u.id === a.userId);
+                  const mirrorNames = (a.mirrorPersonaIds || [])
+                    .map((mid: number) => personas.find((p: any) => p.id === mid)?.name)
+                    .filter(Boolean);
+                  return (
+                    <TableRow key={a.id} data-testid={`row-assignment-${a.id}`}>
+                      <TableCell className="font-medium">{user?.name || user?.email || `User #${a.userId}`}</TableCell>
+                      <TableCell>
+                        <Badge className={ROLE_COLORS[persona?.role] || ""} variant="outline">
+                          {persona?.name || `Persona #${a.personaId}`}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex gap-1 flex-wrap">
+                          {a.geo && <Badge variant="secondary" className="text-xs">Geo: {a.geo}</Badge>}
+                          {a.area && <Badge variant="secondary" className="text-xs">Area: {a.area}</Badge>}
+                          {a.region && <Badge variant="secondary" className="text-xs">Region: {a.region}</Badge>}
+                          {!a.geo && !a.area && !a.region && <span className="text-xs text-muted-foreground">—</span>}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {mirrorNames.length > 0 ? (
+                          <div className="flex gap-1 flex-wrap">
+                            {mirrorNames.map((mn: string) => (
+                              <Badge key={mn} variant="outline" className="text-xs">{mn}</Badge>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-destructive"
+                          onClick={() => deleteAssignmentMutation.mutate(a.id)}
+                          data-testid={`button-delete-assignment-${a.id}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Dialog open={showAssignDialog} onOpenChange={setShowAssignDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Assign Users to Persona</DialogTitle>
+            <DialogDescription>Select a persona, users, and optional territory scope</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Persona</Label>
+              <Select value={assignPersonaId} onValueChange={setAssignPersonaId}>
+                <SelectTrigger data-testid="select-assign-persona">
+                  <SelectValue placeholder="Select persona..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {personas.map((p: any) => (
+                    <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Users</Label>
+              <Input
+                placeholder="Search users..."
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                data-testid="input-search-users"
+              />
+              <div className="max-h-40 overflow-y-auto border rounded-md p-2 space-y-1">
+                {filteredUsers.map((u: any) => (
+                  <label key={u.id} className="flex items-center gap-2 cursor-pointer text-sm p-1 hover:bg-muted/50 rounded">
+                    <Checkbox
+                      checked={assignUserIds.includes(u.id)}
+                      onCheckedChange={(checked) => {
+                        setAssignUserIds(prev =>
+                          checked ? [...prev, u.id] : prev.filter(id => id !== u.id)
+                        );
+                      }}
+                      data-testid={`checkbox-assign-user-${u.id}`}
+                    />
+                    {u.name || u.email || `User #${u.id}`}
+                  </label>
+                ))}
+                {filteredUsers.length === 0 && (
+                  <p className="text-xs text-muted-foreground text-center py-2">No users found</p>
+                )}
+              </div>
+              {assignUserIds.length > 0 && (
+                <p className="text-xs text-muted-foreground">{assignUserIds.length} user(s) selected</p>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Geo (optional)</Label>
+                <Select value={assignGeo} onValueChange={setAssignGeo}>
+                  <SelectTrigger data-testid="select-assign-geo">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Any</SelectItem>
+                    {(territoryValues?.geos || []).map((g: string) => (
+                      <SelectItem key={g} value={g}>{g}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Area (optional)</Label>
+                <Select value={assignArea} onValueChange={setAssignArea}>
+                  <SelectTrigger data-testid="select-assign-area">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Any</SelectItem>
+                    {(territoryValues?.areas || []).map((a: string) => (
+                      <SelectItem key={a} value={a}>{a}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Region (optional)</Label>
+                <Select value={assignRegion} onValueChange={setAssignRegion}>
+                  <SelectTrigger data-testid="select-assign-region">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Any</SelectItem>
+                    {(territoryValues?.regions || []).map((r: string) => (
+                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-xs">Mirror Personas (optional)</Label>
+              <div className="flex flex-wrap gap-2">
+                {personas.filter((p: any) => String(p.id) !== assignPersonaId).map((p: any) => (
+                  <label key={p.id} className="flex items-center gap-1.5 text-xs cursor-pointer">
+                    <Checkbox
+                      checked={assignMirrors.includes(p.id)}
+                      onCheckedChange={(checked) => {
+                        setAssignMirrors(prev =>
+                          checked ? [...prev, p.id] : prev.filter(id => id !== p.id)
+                        );
+                      }}
+                      data-testid={`checkbox-mirror-${p.id}`}
+                    />
+                    {p.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAssignDialog(false)}>Cancel</Button>
+            <Button
+              data-testid="button-save-assignment"
+              disabled={!assignPersonaId || assignUserIds.length === 0 || assignMutation.isPending}
+              onClick={() => {
+                assignMutation.mutate({
+                  personaId: Number(assignPersonaId),
+                  userIds: assignUserIds,
+                  geo: assignGeo && assignGeo !== "__none__" ? assignGeo : null,
+                  area: assignArea && assignArea !== "__none__" ? assignArea : null,
+                  region: assignRegion && assignRegion !== "__none__" ? assignRegion : null,
+                  mirrorPersonaIds: assignMirrors.length > 0 ? assignMirrors : null,
+                });
+              }}
+            >
+              {assignMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Assign
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showBulkDialog} onOpenChange={setShowBulkDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Auto-Assign by Territory</DialogTitle>
+            <DialogDescription>
+              Assign all unassigned users matching a territory value to a persona
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Persona</Label>
+              <Select value={bulkPersonaId} onValueChange={setBulkPersonaId}>
+                <SelectTrigger data-testid="select-bulk-persona">
+                  <SelectValue placeholder="Select persona..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {personas.map((p: any) => (
+                    <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Territory Value</Label>
+              <Input
+                data-testid="input-bulk-territory"
+                placeholder='e.g. "Americas", "EMEA", "West"'
+                value={bulkTerritoryValue}
+                onChange={(e) => setBulkTerritoryValue(e.target.value)}
+              />
+              {territoryValues && (
+                <div className="flex gap-1 flex-wrap mt-1">
+                  {[...(territoryValues.geos || []), ...(territoryValues.areas || []), ...(territoryValues.regions || [])].slice(0, 10).map((v: string) => (
+                    <Badge
+                      key={v}
+                      variant="outline"
+                      className="text-xs cursor-pointer hover:bg-primary/10"
+                      onClick={() => setBulkTerritoryValue(v)}
+                    >
+                      {v}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowBulkDialog(false)}>Cancel</Button>
+            <Button
+              data-testid="button-run-bulk-assign"
+              disabled={!bulkPersonaId || !bulkTerritoryValue || bulkAssignMutation.isPending}
+              onClick={() => {
+                bulkAssignMutation.mutate({
+                  personaId: Number(bulkPersonaId),
+                  territoryValue: bulkTerritoryValue,
+                });
+              }}
+            >
+              {bulkAssignMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Auto-Assign
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -1880,9 +2501,14 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
   const [category, setCategory] = useState("general");
   const [agentType, setAgentType] = useState<"account" | "territory">("account");
   const [promptInstructions, setPromptInstructions] = useState("");
+  const [selectedPersonaIds, setSelectedPersonaIds] = useState<number[]>([]);
 
   const { data: templates = [], isLoading } = useQuery<any[]>({
     queryKey: ["/api/agent-actions/templates"],
+  });
+
+  const { data: allPersonas = [] } = useQuery<any[]>({
+    queryKey: ["/api/admin/personas"],
   });
 
   const createMutation = useMutation({
@@ -1941,6 +2567,7 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
     setCategory("general");
     setAgentType("account");
     setPromptInstructions("");
+    setSelectedPersonaIds([]);
   };
 
   const startEdit = (t: any) => {
@@ -1950,11 +2577,12 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
     setCategory(t.category || "general");
     setAgentType(t.agentType || "account");
     setPromptInstructions(t.promptInstructions);
+    setSelectedPersonaIds(t.allowedPersonaIds || []);
     setShowForm(true);
   };
 
   const handleSave = () => {
-    const data = { name, description, category, agentType, promptInstructions };
+    const data = { name, description, category, agentType, promptInstructions, allowedPersonaIds: selectedPersonaIds };
     if (editingId) {
       updateMutation.mutate({ id: editingId, data });
     } else {
@@ -2050,6 +2678,31 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                     data-testid="input-agent-description"
                   />
                 </div>
+                {allPersonas.length > 0 && (
+                  <div className="space-y-2">
+                    <Label>Available to Personas</Label>
+                    <p className="text-xs text-muted-foreground">
+                      When no personas are selected, this agent is available to all users.
+                    </p>
+                    <div className="flex flex-wrap gap-3 p-3 rounded-md border bg-background">
+                      {allPersonas.map((p: any) => (
+                        <label key={p.id} className="flex items-center gap-2 cursor-pointer" data-testid={`checkbox-persona-${p.id}`}>
+                          <Checkbox
+                            checked={selectedPersonaIds.includes(p.id)}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setSelectedPersonaIds(prev => [...prev, p.id]);
+                              } else {
+                                setSelectedPersonaIds(prev => prev.filter(id => id !== p.id));
+                              }
+                            }}
+                          />
+                          <span className="text-sm">{p.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-2">
                   <Label>Prompt Instructions</Label>
                   <p className="text-xs text-muted-foreground">

@@ -287,8 +287,34 @@ export const personas = pgTable("personas", {
   dashboardLayout: text("dashboard_layout"),
   defaultFilters: text("default_filters"),
   isActive: boolean("is_active").notNull().default(true),
+  territoryLevel: text("territory_level").notNull().default("global"),
+  allowedNavItems: text("allowed_nav_items").array().notNull().default(sql`ARRAY[]::text[]`),
+  allowedAgentIds: integer("allowed_agent_ids").array().notNull().default(sql`ARRAY[]::integer[]`),
+  canCreateChallenges: boolean("can_create_challenges").notNull().default(false),
+  canManageCampaigns: boolean("can_manage_campaigns").notNull().default(false),
+  canEditForecasts: boolean("can_edit_forecasts").notNull().default(true),
+  canViewBuilder: boolean("can_view_builder").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
 });
+
+export const userPersonaAssignments = pgTable("user_persona_assignments", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  userId: integer("user_id").notNull(),
+  personaId: integer("persona_id").notNull(),
+  territoryGeo: text("territory_geo"),
+  territoryArea: text("territory_area"),
+  territoryRegion: text("territory_region"),
+  territoryName: text("territory_name"),
+  mirrorPersonaIds: integer("mirror_persona_ids").array().notNull().default(sql`ARRAY[]::integer[]`),
+  isActive: boolean("is_active").notNull().default(true),
+  assignedAt: timestamp("assigned_at").defaultNow(),
+  assignedById: integer("assigned_by_id"),
+});
+
+export const insertUserPersonaAssignmentSchema = createInsertSchema(userPersonaAssignments).omit({ id: true });
+export type UserPersonaAssignment = typeof userPersonaAssignments.$inferSelect;
+export type InsertUserPersonaAssignment = z.infer<typeof insertUserPersonaAssignmentSchema>;
 
 export const dataUploads = pgTable("data_uploads", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
@@ -720,6 +746,7 @@ export const agentActionTemplates = pgTable("agent_action_templates", {
   agentType: text("agent_type").notNull().default("account"),
   promptInstructions: text("prompt_instructions").notNull(),
   isActive: boolean("is_active").notNull().default(true),
+  allowedPersonaIds: integer("allowed_persona_ids").array().notNull().default(sql`ARRAY[]::integer[]`),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

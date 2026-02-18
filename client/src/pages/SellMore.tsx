@@ -460,7 +460,11 @@ export default function SellMore() {
                               {new Date(c.createdAt).toLocaleDateString()} by {c.createdByName}
                             </span>
                           </div>
-                          <p className="text-sm font-medium mb-3 leading-relaxed">{c.command}</p>
+                          <p
+                            className="text-sm font-medium mb-3 leading-relaxed cursor-pointer hover:text-indigo-600 transition-colors"
+                            onClick={() => setLocation(`/app/sell-more/campaign/${c.id}`)}
+                            data-testid={`link-campaign-detail-${c.id}`}
+                          >{c.command}</p>
                           <div className="flex items-center gap-4">
                             <div className="flex items-center gap-6 text-xs">
                               <span className="flex items-center gap-1.5">

@@ -40,6 +40,7 @@ import {
   type SellMoreCampaign, type InsertSellMoreCampaign,
   type SalesChallenge, type InsertSalesChallenge,
   type ChallengeParticipant, type InsertChallengeParticipant,
+  type UserPersonaAssignment, type InsertUserPersonaAssignment,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -53,6 +54,7 @@ import {
   sellMoreCampaigns,
   salesChallenges,
   challengeParticipants,
+  userPersonaAssignments,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -189,6 +191,7 @@ export interface IStorage {
   createSellMoreItem(item: InsertSellMoreItem): Promise<SellMoreItem>;
   updateSellMoreItemStatus(id: number, tenantId: number, status: string, reviewedById: number, reviewedByName: string, reviewNotes?: string, recipientEmails?: string): Promise<SellMoreItem | undefined>;
   deleteSellMoreItem(id: number, tenantId: number): Promise<void>;
+  getSellMoreCampaignItems(campaignId: number, tenantId: number): Promise<SellMoreItem[]>;
   getSellMoreCampaigns(tenantId: number): Promise<SellMoreCampaign[]>;
   getSellMoreCampaign(id: number, tenantId: number): Promise<SellMoreCampaign | undefined>;
   createSellMoreCampaign(campaign: InsertSellMoreCampaign): Promise<SellMoreCampaign>;
@@ -204,6 +207,12 @@ export interface IStorage {
   updateParticipantProgress(id: number, tenantId: number, currentValue: number): Promise<ChallengeParticipant | undefined>;
   getChallengeLeaderboard(challengeId: number, tenantId: number): Promise<ChallengeParticipant[]>;
   getUserChallenges(userId: number, tenantId: number): Promise<ChallengeParticipant[]>;
+  getUserPersonaAssignments(tenantId: number): Promise<UserPersonaAssignment[]>;
+  getUserPersonaAssignment(userId: number, tenantId: number): Promise<UserPersonaAssignment | undefined>;
+  createUserPersonaAssignment(assignment: InsertUserPersonaAssignment): Promise<UserPersonaAssignment>;
+  updateUserPersonaAssignment(id: number, tenantId: number, data: Partial<UserPersonaAssignment>): Promise<UserPersonaAssignment | undefined>;
+  deleteUserPersonaAssignment(id: number, tenantId: number): Promise<void>;
+  bulkCreateUserPersonaAssignments(assignments: InsertUserPersonaAssignment[]): Promise<UserPersonaAssignment[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1342,6 +1351,10 @@ export class DatabaseStorage implements IStorage {
     await db.delete(sellMoreItems).where(and(eq(sellMoreItems.id, id), eq(sellMoreItems.tenantId, tenantId)));
   }
 
+  async getSellMoreCampaignItems(campaignId: number, tenantId: number): Promise<SellMoreItem[]> {
+    return db.select().from(sellMoreItems).where(and(eq(sellMoreItems.campaignId, campaignId), eq(sellMoreItems.tenantId, tenantId)));
+  }
+
   async getSellMoreCampaigns(tenantId: number): Promise<SellMoreCampaign[]> {
     return db.select().from(sellMoreCampaigns).where(eq(sellMoreCampaigns.tenantId, tenantId));
   }
@@ -1422,6 +1435,35 @@ export class DatabaseStorage implements IStorage {
   async getUserChallenges(userId: number, tenantId: number): Promise<ChallengeParticipant[]> {
     return db.select().from(challengeParticipants)
       .where(and(eq(challengeParticipants.userId, userId), eq(challengeParticipants.tenantId, tenantId)));
+  }
+  async getUserPersonaAssignments(tenantId: number): Promise<UserPersonaAssignment[]> {
+    return db.select().from(userPersonaAssignments).where(eq(userPersonaAssignments.tenantId, tenantId));
+  }
+
+  async getUserPersonaAssignment(userId: number, tenantId: number): Promise<UserPersonaAssignment | undefined> {
+    const [assignment] = await db.select().from(userPersonaAssignments)
+      .where(and(eq(userPersonaAssignments.userId, userId), eq(userPersonaAssignments.tenantId, tenantId)));
+    return assignment;
+  }
+
+  async createUserPersonaAssignment(assignment: InsertUserPersonaAssignment): Promise<UserPersonaAssignment> {
+    const [created] = await db.insert(userPersonaAssignments).values(assignment).returning();
+    return created;
+  }
+
+  async updateUserPersonaAssignment(id: number, tenantId: number, data: Partial<UserPersonaAssignment>): Promise<UserPersonaAssignment | undefined> {
+    const [updated] = await db.update(userPersonaAssignments).set(data)
+      .where(and(eq(userPersonaAssignments.id, id), eq(userPersonaAssignments.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async deleteUserPersonaAssignment(id: number, tenantId: number): Promise<void> {
+    await db.delete(userPersonaAssignments).where(and(eq(userPersonaAssignments.id, id), eq(userPersonaAssignments.tenantId, tenantId)));
+  }
+
+  async bulkCreateUserPersonaAssignments(assignments: InsertUserPersonaAssignment[]): Promise<UserPersonaAssignment[]> {
+    if (assignments.length === 0) return [];
+    return db.insert(userPersonaAssignments).values(assignments).returning();
   }
 }
 

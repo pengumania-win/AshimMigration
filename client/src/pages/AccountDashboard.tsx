@@ -479,7 +479,25 @@ export default function AccountDashboard() {
   const { data: agentTemplates = [] } = useQuery<any[]>({
     queryKey: ["/api/agent-actions/templates"],
   });
-  const activeAgentTemplates = agentTemplates.filter((t: any) => t.isActive);
+
+  const { data: myPersona } = useQuery<any>({
+    queryKey: ["/api/me/persona"],
+    staleTime: 300_000,
+  });
+
+  const activeAgentTemplates = useMemo(() => {
+    const active = agentTemplates.filter((t: any) => t.isActive);
+    const personaId = myPersona?.persona?.id;
+    const allowedAgentIds: number[] = myPersona?.persona?.allowedAgentIds || [];
+    return active.filter((t: any) => {
+      if (allowedAgentIds.length > 0 && !allowedAgentIds.includes(t.id)) return false;
+      if (t.allowedPersonaIds && t.allowedPersonaIds.length > 0 && personaId) {
+        return t.allowedPersonaIds.includes(personaId);
+      }
+      if (t.allowedPersonaIds && t.allowedPersonaIds.length > 0 && !personaId) return false;
+      return true;
+    });
+  }, [agentTemplates, myPersona]);
 
   const [selectedRun, setSelectedRun] = useState<any>(null);
   const [copiedRunId, setCopiedRunId] = useState<number | null>(null);

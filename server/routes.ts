@@ -8,7 +8,7 @@ import connectPgSimple from "connect-pg-simple";
 import { z } from "zod";
 import OpenAI from "openai";
 import { eq, and, or, ilike } from "drizzle-orm";
-import { accountFunctionalAssignments, opportunitySnapshots, employees } from "@shared/schema";
+import { accountFunctionalAssignments, opportunitySnapshots, employees, opportunities } from "@shared/schema";
 import { Resend } from "resend";
 
 const scryptAsync = promisify(scrypt);
@@ -400,6 +400,60 @@ async function requireAdmin(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+async function getTerritoryScope(req: Request): Promise<{
+  level: string;
+  geo: string | null;
+  area: string | null;
+  region: string | null;
+  territory: string | null;
+} | null> {
+  const tenantId = req.session.tenantId;
+  if (!tenantId) return null;
+
+  const viewAsUserId = (req.session as any).viewAsUserId;
+  const userId = viewAsUserId || (req as any).user?.id || req.session.userId;
+
+  if (!userId) return null;
+
+  if (!viewAsUserId) {
+    const user = (req as any).user;
+    if (user?.role === "admin") return null;
+  }
+
+  const assignment = await storage.getUserPersonaAssignment(userId, tenantId);
+  if (!assignment) return null;
+
+  const persona = await storage.getPersona(assignment.personaId);
+  if (!persona || persona.territoryLevel === "global") return null;
+
+  return {
+    level: persona.territoryLevel,
+    geo: assignment.territoryGeo,
+    area: assignment.territoryArea,
+    region: assignment.territoryRegion,
+    territory: assignment.territoryName,
+  };
+}
+
+function buildTerritoryFilter(scope: { level: string; geo: string | null; area: string | null; region: string | null; territory: string | null }) {
+  const conditions: any[] = [];
+  if (scope.geo) conditions.push(eq(opportunities.territoryUltimateGeo, scope.geo));
+  if (scope.area) conditions.push(eq(opportunities.territoryArea, scope.area));
+  if (scope.region) conditions.push(eq(opportunities.territoryRegion, scope.region));
+  return conditions;
+}
+
+function applyTerritoryScopeToOpps(opps: any[], scope: { geo: string | null; area: string | null; region: string | null; territory: string | null } | null): any[] {
+  if (!scope) return opps;
+  return opps.filter(o => {
+    if (scope.geo && o.territoryUltimateGeo !== scope.geo) return false;
+    if (scope.area && o.territoryArea !== scope.area) return false;
+    if (scope.region && o.territoryRegion !== scope.region) return false;
+    if (scope.territory && o.territoryName !== scope.territory) return false;
+    return true;
+  });
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -550,7 +604,9 @@ export async function registerRoutes(
   app.get("/api/dashboard/kpis", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       let opps = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
 
       for (const col of FILTERABLE_COLUMNS) {
         const vals = req.query[col.key];
@@ -625,7 +681,9 @@ export async function registerRoutes(
   app.get("/api/dashboard/at-risk", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       let opps = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
 
       for (const col of FILTERABLE_COLUMNS) {
         const vals = req.query[col.key];
@@ -650,7 +708,8 @@ export async function registerRoutes(
   app.get("/api/dashboard/voice-summary", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
-      const opps = await storage.getOpportunities(tenantId);
+      const scope = await getTerritoryScope(req);
+      const opps = applyTerritoryScopeToOpps(await storage.getOpportunities(tenantId), scope);
       const allBillingSegments = await storage.getBillingSegments(tenantId);
       const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments);
       const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
@@ -743,7 +802,9 @@ export async function registerRoutes(
   app.get("/api/opportunities", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
-      const opps = await storage.getOpportunities(tenantId);
+      const scope = await getTerritoryScope(req);
+      let opps = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
       res.json(opps);
     } catch (err) {
       res.status(500).json({ message: "Failed to load opportunities" });
@@ -819,7 +880,9 @@ export async function registerRoutes(
   app.get("/api/forecast/filter-options", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
-      const opps = await storage.getOpportunities(tenantId);
+      const scope = await getTerritoryScope(req);
+      let opps: any[] = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
       const options: Record<string, string[]> = {};
       for (const col of FILTERABLE_COLUMNS) {
         const vals = new Set<string>();
@@ -876,12 +939,14 @@ export async function registerRoutes(
   app.get("/api/forecast/territories", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const quarterParam = req.query.quarter as string | undefined;
       const tenant = await storage.getTenant(tenantId);
       const fiscalStart = tenant?.fiscalYearStart || "jan";
 
       const territories = await storage.getForecastTerritories(tenantId);
       let opps = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
       const allQuotas = await storage.getQuotas(tenantId);
 
       if (quarterParam) {
@@ -1000,10 +1065,12 @@ export async function registerRoutes(
   app.get("/api/forecast/account-view", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const quarterParam = req.query.quarter as string | undefined;
       const tenant = await storage.getTenant(tenantId);
       const fiscalStart = tenant?.fiscalYearStart || "jan";
       let opps = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
 
       if (quarterParam) {
         const range = getFiscalQuarterRange(quarterParam, fiscalStart);
@@ -1119,11 +1186,13 @@ export async function registerRoutes(
   app.get("/api/forecast/account-view/:accountId/opportunities", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const accountId = req.params.accountId;
       const quarterParam = req.query.quarter as string | undefined;
       const tenant = await storage.getTenant(tenantId);
       const fiscalStart = tenant?.fiscalYearStart || "jan";
       let opps = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
 
       if (quarterParam) {
         const range = getFiscalQuarterRange(quarterParam, fiscalStart);
@@ -1166,6 +1235,7 @@ export async function registerRoutes(
   app.get("/api/forecast/finance-model-view", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const quarterParam = req.query.quarter as string | undefined;
       const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
       const dscThreshold = parseFloat(req.query.dscThreshold as string) || 100000;
@@ -1173,6 +1243,7 @@ export async function registerRoutes(
       const tenant = await storage.getTenant(tenantId);
       const fiscalStart = tenant?.fiscalYearStart || "jan";
       let opps = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
 
       if (quarterParam) {
         const range = getFiscalQuarterRange(quarterParam, fiscalStart);
@@ -1327,11 +1398,13 @@ export async function registerRoutes(
   app.get("/api/forecast/territories/:territoryId/opportunities", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const { territoryId } = req.params;
       const quarterParam = req.query.quarter as string | undefined;
       const tenant = await storage.getTenant(tenantId);
       const fiscalStart = tenant?.fiscalYearStart || "jan";
       let opps = await storage.getOpportunities(tenantId);
+      opps = applyTerritoryScopeToOpps(opps, scope);
 
       if (quarterParam) {
         const range = getFiscalQuarterRange(quarterParam, fiscalStart);
@@ -2520,8 +2593,9 @@ export async function registerRoutes(
         enrichSnapshotData(fromSnap.data as any[], tenantId),
         enrichSnapshotData(toSnap.data as any[], tenantId),
       ]);
-      let fromOpps = applyOppFilters(enrichedFrom, req.query as Record<string, any>);
-      let toOpps = applyOppFilters(enrichedTo, req.query as Record<string, any>);
+      const scope = await getTerritoryScope(req);
+      let fromOpps = applyTerritoryScopeToOpps(applyOppFilters(enrichedFrom, req.query as Record<string, any>), scope);
+      let toOpps = applyTerritoryScopeToOpps(applyOppFilters(enrichedTo, req.query as Record<string, any>), scope);
       if (quarterRange) {
         fromOpps = fromOpps.filter(o => oppInQuarterRange(o, quarterRange));
         toOpps = toOpps.filter(o => oppInQuarterRange(o, quarterRange));
@@ -2825,6 +2899,7 @@ export async function registerRoutes(
   app.get("/api/ruby/accounts", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const tenant = await storage.getTenant(tenantId);
       const threshold = tenant?.rubyAccountThreshold ?? 100000;
       const topazThreshold = tenant?.topazAccountThreshold ?? 100000;
@@ -2947,6 +3022,13 @@ export async function registerRoutes(
         });
       }
 
+      const scopedAccounts = scope ? mergedAccounts.filter(a => {
+        if (scope.geo && a.territoryGeo !== scope.geo) return false;
+        if (scope.area && a.territoryArea !== scope.area) return false;
+        if (scope.region && a.territoryRegion !== scope.region) return false;
+        return true;
+      }) : mergedAccounts;
+
       const mapAccount = (a: MergedAccount, tier: "ruby" | "emerald" | "topaz" | "none") => {
         const plan = planMap.get(a.ultimateParentIdLong);
         const products = productByParent.get(a.ultimateParentIdLong);
@@ -2972,12 +3054,12 @@ export async function registerRoutes(
         };
       };
 
-      const rubyAccounts = mergedAccounts
+      const rubyAccounts = scopedAccounts
         .filter(a => a.totalArr >= threshold && a.pipelineSum < 0 && Math.abs(a.pipelineSum) >= 0.03 * a.totalArr)
         .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => mapAccount(a, "ruby"));
 
-      const emeraldAccounts = mergedAccounts
+      const emeraldAccounts = scopedAccounts
         .filter(a => a.totalArr >= threshold && a.pipelineSum > 0 && Math.abs(a.pipelineSum) >= 0.03 * a.totalArr)
         .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => mapAccount(a, "emerald"));
@@ -2987,14 +3069,21 @@ export async function registerRoutes(
         ...emeraldAccounts.map(a => a.ultimateParentIdLong),
       ]);
 
-      const topazAccounts = mergedAccounts
+      const topazAccounts = scopedAccounts
         .filter(a => a.totalArr >= topazThreshold && !rubyEmeraldIds.has(a.ultimateParentIdLong) && (a.pipelineSum === 0 || Math.abs(a.pipelineSum) < 0.03 * a.totalArr))
         .sort((a, b) => b.totalArr - a.totalArr)
         .map(a => mapAccount(a, "topaz"));
 
       const dealThreshold = parseFloat(req.query.dealThreshold as string) || 100000;
 
-      const largeDealsAccounts = oppAggregates
+      const scopedAggregates = scope ? oppAggregates.filter(a => {
+        if (scope.geo && a.geo !== scope.geo) return false;
+        if (scope.area && a.area !== scope.area) return false;
+        if (scope.region && a.region !== scope.region) return false;
+        return true;
+      }) : oppAggregates;
+
+      const largeDealsAccounts = scopedAggregates
         .map(a => {
           const totalForecast = a.closed + a.cwp + a.commit + a.probable;
           return { ...a, totalForecast };
@@ -3621,6 +3710,8 @@ Guidelines:
       const flowConversionRate = settingsFromDb?.flowConversionRate ?? 50;
 
       let opps = await storage.getOpportunities(tenantId);
+      const scope = await getTerritoryScope(req);
+      opps = applyTerritoryScopeToOpps(opps, scope);
 
       let quarterStart: Date | null = null;
       let quarterEnd: Date | null = null;
@@ -5551,6 +5642,24 @@ Return a JSON object with an "items" key containing an array of these objects. E
     }
   });
 
+  // Sell More Campaign Detail
+  app.get("/api/sell-more/campaigns/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const campaignId = parseInt(req.params.id);
+      if (isNaN(campaignId)) return res.status(400).json({ message: "Invalid campaign ID" });
+      const campaign = await storage.getSellMoreCampaign(campaignId, tenantId);
+      if (!campaign) return res.status(404).json({ message: "Campaign not found" });
+      await storage.updateSellMoreCampaignStats(campaignId, tenantId);
+      const updated = await storage.getSellMoreCampaign(campaignId, tenantId);
+      const items = await storage.getSellMoreCampaignItems(campaignId, tenantId);
+      res.json({ ...updated, items });
+    } catch (err) {
+      console.error("Get campaign detail error:", err);
+      res.status(500).json({ message: "Failed to get campaign detail" });
+    }
+  });
+
   // Sell More Campaigns
   app.get("/api/sell-more/campaigns", requireAuth, async (req: Request, res: Response) => {
     try {
@@ -5887,6 +5996,120 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
       console.error("Update progress error:", err);
       res.status(500).json({ message: "Failed to update progress" });
     }
+  });
+
+  app.get("/api/admin/user-assignments", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const assignments = await storage.getUserPersonaAssignments(tenantId);
+    res.json(assignments);
+  });
+
+  app.post("/api/admin/user-assignments", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const userId = (req as any).user?.id || req.session.userId;
+    const { personaId, targetUserId, territoryGeo, territoryArea, territoryRegion, territoryName, mirrorPersonaIds } = req.body;
+    if (!personaId || !targetUserId) return res.status(400).json({ message: "personaId and targetUserId required" });
+    const assignment = await storage.createUserPersonaAssignment({
+      tenantId, userId: targetUserId, personaId,
+      territoryGeo: territoryGeo || null,
+      territoryArea: territoryArea || null,
+      territoryRegion: territoryRegion || null,
+      territoryName: territoryName || null,
+      mirrorPersonaIds: mirrorPersonaIds || [],
+      isActive: true,
+      assignedById: userId,
+    });
+    res.json(assignment);
+  });
+
+  app.patch("/api/admin/user-assignments/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    const updated = await storage.updateUserPersonaAssignment(id, tenantId, req.body);
+    if (!updated) return res.status(404).json({ message: "Assignment not found" });
+    res.json(updated);
+  });
+
+  app.delete("/api/admin/user-assignments/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    await storage.deleteUserPersonaAssignment(id, tenantId);
+    res.json({ success: true });
+  });
+
+  app.post("/api/admin/user-assignments/bulk", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const userId = (req as any).user?.id || req.session.userId;
+    const { assignments } = req.body;
+    if (!assignments || !Array.isArray(assignments)) return res.status(400).json({ message: "assignments array required" });
+    const toCreate = assignments.map((a: any) => ({
+      tenantId, userId: a.targetUserId, personaId: a.personaId,
+      territoryGeo: a.territoryGeo || null,
+      territoryArea: a.territoryArea || null,
+      territoryRegion: a.territoryRegion || null,
+      territoryName: a.territoryName || null,
+      mirrorPersonaIds: a.mirrorPersonaIds || [],
+      isActive: true,
+      assignedById: userId,
+    }));
+    const created = await storage.bulkCreateUserPersonaAssignments(toCreate);
+    res.json(created);
+  });
+
+  app.get("/api/me/persona", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const userId = (req as any).user?.id || req.session.userId;
+    const assignment = await storage.getUserPersonaAssignment(userId!, tenantId);
+    if (!assignment) return res.json({ persona: null, assignment: null, territoryScope: null });
+    const persona = await storage.getPersona(assignment.personaId);
+    res.json({
+      persona,
+      assignment,
+      territoryScope: {
+        level: (persona as any)?.territoryLevel || "global",
+        geo: assignment.territoryGeo,
+        area: assignment.territoryArea,
+        region: assignment.territoryRegion,
+        territory: assignment.territoryName,
+      },
+    });
+  });
+
+  app.post("/api/admin/view-as", requireAuth, async (req, res) => {
+    const currentUser = (req as any).user;
+    if (!currentUser || currentUser.role !== "admin") {
+      return res.status(403).json({ message: "Only admins can use View As" });
+    }
+    const { targetUserId } = req.body;
+    if (targetUserId === null) {
+      (req.session as any).viewAsUserId = null;
+      return res.json({ cleared: true });
+    }
+    const tenantId = req.session.tenantId!;
+    const targetUser = await storage.getUser(targetUserId);
+    if (!targetUser || targetUser.tenantId !== tenantId) {
+      return res.status(404).json({ message: "Target user not found in tenant" });
+    }
+    const assignment = await storage.getUserPersonaAssignment(targetUserId, tenantId);
+    let persona = null;
+    if (assignment) persona = await storage.getPersona(assignment.personaId);
+    (req.session as any).viewAsUserId = targetUserId;
+    res.json({ viewAsUserId: targetUserId, persona, assignment });
+  });
+
+  app.get("/api/admin/territory-values", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const geos = await db.selectDistinct({ value: opportunities.territoryUltimateGeo })
+      .from(opportunities).where(eq(opportunities.tenantId, tenantId));
+    const areas = await db.selectDistinct({ value: opportunities.territoryArea })
+      .from(opportunities).where(eq(opportunities.tenantId, tenantId));
+    const regions = await db.selectDistinct({ value: opportunities.territoryRegion })
+      .from(opportunities).where(eq(opportunities.tenantId, tenantId));
+    res.json({
+      geos: geos.map(g => g.value).filter(Boolean).sort(),
+      areas: areas.map(a => a.value).filter(Boolean).sort(),
+      regions: regions.map(r => r.value).filter(Boolean).sort(),
+    });
   });
 
   return httpServer;

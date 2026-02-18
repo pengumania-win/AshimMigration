@@ -552,10 +552,24 @@ export default function RubyAccounts() {
     staleTime: 300_000,
   });
 
-  const territoryAgents = useMemo(() =>
-    agentTemplates.filter((t: any) => t.agentType === "territory" && t.isActive),
-    [agentTemplates]
-  );
+  const { data: myPersona } = useQuery<any>({
+    queryKey: ["/api/me/persona"],
+    staleTime: 300_000,
+  });
+
+  const territoryAgents = useMemo(() => {
+    const active = agentTemplates.filter((t: any) => t.agentType === "territory" && t.isActive);
+    const personaId = myPersona?.persona?.id;
+    const allowedAgentIds: number[] = myPersona?.persona?.allowedAgentIds || [];
+    return active.filter((t: any) => {
+      if (allowedAgentIds.length > 0 && !allowedAgentIds.includes(t.id)) return false;
+      if (t.allowedPersonaIds && t.allowedPersonaIds.length > 0 && personaId) {
+        return t.allowedPersonaIds.includes(personaId);
+      }
+      if (t.allowedPersonaIds && t.allowedPersonaIds.length > 0 && !personaId) return false;
+      return true;
+    });
+  }, [agentTemplates, myPersona]);
 
   const territoryAgentMutation = useMutation({
     mutationFn: async ({ templateId, accounts }: { templateId: number; accounts: any[] }) => {

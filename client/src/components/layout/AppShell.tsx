@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { 
   LayoutDashboard, 
   BarChart3, 
@@ -21,9 +22,11 @@ import {
   TrendingUp,
   Rocket,
   Trophy,
+  Eye,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,13 +35,52 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useTheme } from "@/lib/theme";
 import { useCompact } from "@/lib/compact";
+import { useAuth } from "@/lib/auth";
+import { apiRequest } from "@/lib/queryClient";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { theme, setTheme, resolved } = useTheme();
   const { compact, toggleCompact } = useCompact();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+
+  const [viewAsUser, setViewAsUser] = useState<any>(null);
+  const [viewAsSearch, setViewAsSearch] = useState("");
+  const [viewAsOpen, setViewAsOpen] = useState(false);
+
+  const { data: allUsers = [] } = useQuery<any[]>({
+    queryKey: ["/api/admin/users"],
+    enabled: user?.role === "admin",
+  });
+
+  const viewAsMutation = useMutation({
+    mutationFn: async (targetUserId: number | null) => {
+      const res = await apiRequest("POST", "/api/admin/view-as", { targetUserId });
+      return res.json();
+    },
+    onSuccess: (data) => {
+      if (data.cleared) {
+        setViewAsUser(null);
+      } else {
+        setViewAsUser(data);
+      }
+      queryClient.invalidateQueries();
+      setViewAsOpen(false);
+    },
+  });
+
+  const filteredUsers = allUsers.filter((u: any) => {
+    if (!viewAsSearch) return true;
+    const search = viewAsSearch.toLowerCase();
+    return (
+      `${u.firstName} ${u.lastName}`.toLowerCase().includes(search) ||
+      u.email.toLowerCase().includes(search)
+    );
+  });
 
   const navigation = [
     { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard },
@@ -133,6 +175,40 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {compact ? <Maximize2 className="size-[15px]" /> : <Minimize2 className="size-[15px]" />}
             </Button>
 
+            {user?.role === "admin" && (
+              <Popover open={viewAsOpen} onOpenChange={setViewAsOpen}>
+                <PopoverTrigger asChild>
+                  <Button variant="ghost" size="sm" className="gap-2 text-xs h-8" data-testid="btn-view-as">
+                    <Eye className="h-3.5 w-3.5" />
+                    {viewAsUser ? `Viewing as: ${viewAsUser.persona?.name || `User #${viewAsUser.viewAsUserId}`}` : "View As"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-80 p-0" align="end">
+                  <div className="p-3 border-b">
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-sm font-semibold" data-testid="text-view-as-title">View As User</h4>
+                      {viewAsUser && (
+                        <Button variant="ghost" size="sm" onClick={() => viewAsMutation.mutate(null)} className="text-xs h-7" data-testid="btn-reset-view-as">
+                          Reset to My View
+                        </Button>
+                      )}
+                    </div>
+                    <Input placeholder="Search users..." value={viewAsSearch} onChange={e => setViewAsSearch(e.target.value)} className="h-8 text-sm" data-testid="input-view-as-search" />
+                  </div>
+                  <div className="max-h-[300px] overflow-y-auto p-1">
+                    {filteredUsers.map((u: any) => (
+                      <button key={u.id} onClick={() => viewAsMutation.mutate(u.id)} className="w-full text-left px-3 py-2 rounded hover:bg-muted text-sm flex items-center justify-between" data-testid={`btn-view-as-user-${u.id}`}>
+                        <div>
+                          <span className="font-medium">{u.firstName} {u.lastName}</span>
+                          <span className="text-xs text-muted-foreground ml-2">{u.email}</span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
+            )}
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" data-testid="btn-theme-toggle">
@@ -195,6 +271,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+
+      {viewAsUser && (
+        <div className="bg-amber-500/10 border-b border-amber-500/30 px-4 py-1.5 flex items-center justify-between text-xs" data-testid="banner-view-as">
+          <span className="flex items-center gap-2">
+            <Eye className="h-3.5 w-3.5 text-amber-600" />
+            Viewing as: <span className="font-semibold">{viewAsUser.persona?.name || `User #${viewAsUser.viewAsUserId}`}</span>
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => viewAsMutation.mutate(null)} className="text-xs h-6" data-testid="btn-exit-view-as">
+            Exit View As
+          </Button>
+        </div>
+      )}
 
       <main className="flex-1 overflow-y-auto" style={compact ? { zoom: 0.8 } : undefined}>
         <div className={compact
