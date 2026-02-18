@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
 import { useLocation } from "wouter";
+import { useQueryClient } from "@tanstack/react-query";
 
 type User = {
   id: number;
@@ -25,6 +26,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
 
   const refetchUser = useCallback(async (): Promise<User | null> => {
     try {
@@ -56,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error(error.message || "Login failed");
       }
       const data = await res.json();
+      queryClient.clear();
       setUser(data);
       setLocation("/app/dashboard");
     } finally {
@@ -87,6 +90,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     fetch("/api/auth/logout", { method: "POST", credentials: "include" })
       .catch(() => {});
+    queryClient.clear();
     setUser(null);
     setLocation("/");
   };
