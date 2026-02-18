@@ -1,0 +1,47 @@
+2/17 EOD CIGNA - Contract Audit Executive Summary
+
+This is our daily end-of-day CIGNA Contract Audit Project Update, intended to provide product leadership with increased visibility to enable timely collaboration between product and delivery as we approach Phase 1 Go Live. A Day 2 Account Plan for CIGNA will include broader strategic updates and will be separately shared by Rashmi Chari in a consolidated report. Thank you.
+
+
+Project Status:  RED (new product capability, under time pressure for complex use case)
+
+Executive Ask: 
+Continue executive sponsorship to sustain momentum on development of new capabilities across IXP and DeepRAG
+P&E completed on 2/17, next meeting scheduled for 2/25
+
+
+---------------------------------------------------------------------------------------------------------------------
+Client Sentiment: Cautious/Closely Monitoring
+UAT started Monday, no feedback other than “ looking for contract size fix, chopped pages will not run for long”.
+
+Top Risks Requiring Exec Attention
+IXP vs DeepRAG Decision - EXEC. OWNER→ Viorel Canja
+Golden Dataset/ Ground Truth Availability - EXEC. OWNER → Shyam Rapaka
+Aggressive Phase I & II Go Lives - EXEC. OWNER → Shyam Rapaka
+
+
+Critical Path_ Next 7-Day Focus  
+[Delivery + Product Owners]
+Secure Golden Dataset + Ground Truth Alignment - [Software Engineering- Shyam Rapaka & Prod IDP- Daniel Lerner]
+Draft and circulate a concise technical justification, outlining why annotated data is critical for validating extraction accuracy and mitigating project risk
+Execute UiPath + business SME annotation workshops -> annotate 10 documents by 2/25
+Validate IXP Extraction Improvements - [Prod IDP- Daniel Lerner]
+Critical fields no longer exhibit issues with extra fields or blank values
+Stabilize rate table prompter instructions
+Re-run precision/recall on minimum 10 samples
+Confirm resolution of duplicate rows & blank values
+Clarify DeepRAG POC Metrics & Production Path - [ FDE - Keith Emanuel; Software Engineering- Jordan Holcombe]
+Continue development
+Collect 30-50 contracts with labeled data in PRD and then compare
+Review with CIGNA after performance is validated
+Advance Rate Table Mapping Validation & Application Demo  - [PS Apps- Erick Enciso & Erick Chavarria]
+The source of truth for Disney documents is nearly complete; with potentially one rate table outstanding. The main remaining risk is building the logic for displaying and comparing rate tables in the app.
+Prepare internal hard-coded comparison demo 2/18
+Finalize data structure logic
+Resolve Gemini Limitation - [PS Program Manager Aditya Kottapalli &  FDE - Keith Emanuel]
+Gemini enabled for DeepRAG, but not yet available for agents- req. for PRD use
+Confirm if BYOG feature can be configured at the project, folder, or tenant level and report back to CIGNA
+Finalize Phase I Go-Live Readiness Plan  [ FDE - Keith Emanuel]
+Document deployment steps -> develop dashboard & alerting model
+
+Thank you,
