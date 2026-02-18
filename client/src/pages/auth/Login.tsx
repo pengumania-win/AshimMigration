@@ -32,8 +32,8 @@ export default function Login() {
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      email: "Meems.gupta@gmail.com",
-      password: "betatest123",
+      email: "",
+      password: "",
     },
   });
 
