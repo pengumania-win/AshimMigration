@@ -14,6 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import UserSelect from "@/components/UserSelect";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -330,12 +331,15 @@ export default function SwatTeamDashboard() {
             </div>
             <div>
               <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Executive Sponsor</label>
-              <Input
-                value={editSponsor}
-                onChange={e => { setEditSponsor(e.target.value); setBriefDirty(true); }}
-                className="mt-1 text-sm"
-                data-testid="input-executive-sponsor"
-              />
+              <div className="mt-1">
+                <UserSelect
+                  value={editSponsor}
+                  onValueChange={v => { setEditSponsor(v); setBriefDirty(true); }}
+                  placeholder="Select sponsor..."
+                  className="w-full"
+                  data-testid="input-executive-sponsor"
+                />
+              </div>
             </div>
             <Button
               size="sm"
@@ -391,7 +395,7 @@ export default function SwatTeamDashboard() {
                       </Select>
                     </TableCell>
                     <TableCell>
-                      <Input value={riskForm.execOwner} onChange={e => setRiskForm(f => ({ ...f, execOwner: e.target.value }))} placeholder="Owner..." className="h-8 text-xs" data-testid="input-risk-owner" />
+                      <UserSelect value={riskForm.execOwner} onValueChange={v => setRiskForm(f => ({ ...f, execOwner: v }))} placeholder="Owner..." className="h-8 text-xs w-full" data-testid="input-risk-owner" />
                     </TableCell>
                     <TableCell><Badge variant="outline" className="text-[10px]">open</Badge></TableCell>
                     <TableCell>
@@ -482,7 +486,7 @@ export default function SwatTeamDashboard() {
             <CardContent className="pt-4 space-y-2">
               <Input value={wsForm.title} onChange={e => setWsForm(f => ({ ...f, title: e.target.value }))} placeholder="Workstream title..." className="text-sm" data-testid="input-ws-title" />
               <div className="flex gap-2">
-                <Input value={wsForm.ownerName} onChange={e => setWsForm(f => ({ ...f, ownerName: e.target.value }))} placeholder="Owner name..." className="text-sm" data-testid="input-ws-owner" />
+                <UserSelect value={wsForm.ownerName} onValueChange={v => setWsForm(f => ({ ...f, ownerName: v }))} placeholder="Owner name..." className="text-sm flex-1" data-testid="input-ws-owner" />
                 <Input value={wsForm.ownerRole} onChange={e => setWsForm(f => ({ ...f, ownerRole: e.target.value }))} placeholder="Role..." className="text-sm w-32" data-testid="input-ws-role" />
                 <Input type="date" value={wsForm.targetDate} onChange={e => setWsForm(f => ({ ...f, targetDate: e.target.value }))} className="text-sm w-40" data-testid="input-ws-target-date" />
               </div>
@@ -606,7 +610,7 @@ export default function SwatTeamDashboard() {
                           </TableCell>
                           <TableCell>
                             <div className="flex gap-1">
-                              <Input value={taskForm.assigneeName} onChange={e => setTaskForm(f => ({ ...f, assigneeName: e.target.value }))} placeholder="Assignee..." className="h-7 text-xs" data-testid="input-task-assignee" />
+                              <UserSelect value={taskForm.assigneeName} onValueChange={v => setTaskForm(f => ({ ...f, assigneeName: v }))} placeholder="Assignee..." className="h-7 text-xs w-full" data-testid="input-task-assignee" />
                             </div>
                           </TableCell>
                           <TableCell>
@@ -653,7 +657,7 @@ export default function SwatTeamDashboard() {
           {addingMember && (
             <div className="mb-4 p-3 border rounded-lg bg-primary/5 space-y-2" data-testid="form-add-member">
               <div className="flex gap-2">
-                <Input value={memberForm.name} onChange={e => setMemberForm(f => ({ ...f, name: e.target.value }))} placeholder="Name..." className="text-sm" data-testid="input-member-name" />
+                <UserSelect value={memberForm.name} onValueChange={v => setMemberForm(f => ({ ...f, name: v }))} placeholder="Select member..." className="text-sm flex-1" data-testid="input-member-name" />
                 <Select value={memberForm.role} onValueChange={v => setMemberForm(f => ({ ...f, role: v }))}>
                   <SelectTrigger className="w-36 text-xs" data-testid="select-member-role"><SelectValue /></SelectTrigger>
                   <SelectContent>

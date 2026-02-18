@@ -599,6 +599,25 @@ export async function registerRoutes(
     { key: "iArrCurrency", dbCol: "i_arr_currency", label: "iARR Currency" },
   ];
 
+  // ---- USER LISTING (for dropdowns / selectors) ----
+
+  app.get("/api/users/list", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const allUsers = await storage.getUsersByTenant(tenantId);
+      const result = allUsers.map(u => ({
+        id: u.id,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        email: u.email,
+        role: u.role,
+      }));
+      res.json(result);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // ---- DASHBOARD / KPI ROUTES ----
 
   app.get("/api/dashboard/kpis", requireAuth, async (req, res) => {
