@@ -1111,8 +1111,8 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
 
         const dataContext = `Data context: ${opps.length} total opportunities, ${openDeals.length} open deals, ${fmt(closedWon)} closed won, ${fmt(commit)} committed, ${fmt(probable)} probable, ${atRiskDeals.length} at-risk deals, ${openActions.length} open action items.`;
 
-        const openai = new OpenAI();
-        const aiResponse = await openai.chat.completions.create({
+        const { openai: chatOpenai } = await import("./replit_integrations/audio/client");
+        const aiResponse = await chatOpenai.chat.completions.create({
           model: "gpt-4o-mini",
           messages: [
             { role: "system", content: `You are a revenue intelligence analyst. Provide a concise, data-driven briefing section based on the user's question. Use the data context provided. Be specific with numbers. Keep it under 150 words. ${dataContext}` },
