@@ -29,6 +29,7 @@ import AccountDashboard from "@/pages/AccountDashboard";
 import SellMore from "@/pages/SellMore";
 import CampaignDetail from "@/pages/CampaignDetail";
 import Challenges from "@/pages/Challenges";
+import SwatTeamDashboard from "@/pages/SwatTeamDashboard";
 import AppShell from "@/components/layout/AppShell";
 
 function Router() {
@@ -63,6 +64,7 @@ function Router() {
                 <Route path="/app/sell-more" component={SellMore} />
                 <Route path="/app/challenges" component={Challenges} />
                 <Route path="/app/my-actions" component={MyActions} />
+                <Route path="/app/swat/:teamId" component={SwatTeamDashboard} />
                 <Route path="/app/admin" component={Admin} />
                 <Route path="/app/admin/risk-rules" component={RiskRules} />
                 <Route path="/app/admin/quotas" component={Quotas} />

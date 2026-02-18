@@ -24,7 +24,8 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
     - **Forecasting**: Real-time forecast rollup by territory, supporting various views and manual call entries.
     - **Forecast Bridge**: Compares time periods with waterfall charts and deal-level change tracking.
     - **Pipeline Inspection**: Detailed pipeline view with filtering and search.
-    - **Account Management**: Identifies and manages "Ruby," "Emerald," and "Topaz" accounts with action plans, status tracking, functional assignments, and AI-powered NLP theme summarization. Features account-level and territory-level AI agent actions.
+    - **Account Management**: Identifies and manages "Ruby," "Emerald," and "Topaz" accounts with action plans, status tracking, functional assignments, and AI-powered NLP theme summarization. Features account-level and territory-level AI agent actions. Includes SWAT Team war rooms for high-priority accounts.
+    - **SWAT Teams**: Cross-functional war rooms for high-priority accounts. Each SWAT team has status (RED/YELLOW/GREEN), client sentiment, executive brief/ask/sponsor, risk register with exec owners, workstreams with subtask checklists, team roster with roles, and AI-generated daily digest summaries. Accessible from Account Dashboard and visible in territory-level overview on Account Management page.
     - **Deal Management**: Detailed deal view with activities, notes, history, and risk analysis.
     - **Forecast Builder**: A workspace for intelligent forecast building with categories (Large Deals, Flow, Large DSC, Small DSC), risk flagging, handicap adjustments, and dual-view modes.
     - **Alerts & Signals**: System for real-time alert management.

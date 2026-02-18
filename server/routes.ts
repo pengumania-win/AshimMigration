@@ -6112,5 +6112,229 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
     });
   });
 
+  app.get("/api/swat-teams", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const teams = await storage.getSwatTeams(tenantId);
+    res.json(teams);
+  });
+
+  app.get("/api/swat-teams/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    const team = await storage.getSwatTeam(id, tenantId);
+    if (!team) return res.status(404).json({ message: "SWAT team not found" });
+    const workstreams = await storage.getSwatWorkstreams(id, tenantId);
+    const tasks = await storage.getSwatTasks(id, tenantId);
+    const risks = await storage.getSwatRisks(id, tenantId);
+    const members = await storage.getSwatMembers(id, tenantId);
+    const updates = await storage.getSwatUpdates(id, tenantId);
+    res.json({ team, workstreams, tasks, risks, members, updates });
+  });
+
+  app.get("/api/swat-teams/account/:accountId", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const teams = await storage.getSwatTeamsByAccount(req.params.accountId, tenantId);
+    res.json(teams);
+  });
+
+  app.post("/api/swat-teams", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const userId = (req as any).user?.id || req.session.userId;
+    const team = await storage.createSwatTeam({ ...req.body, tenantId, createdById: userId });
+    res.json(team);
+  });
+
+  app.patch("/api/swat-teams/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    const updated = await storage.updateSwatTeam(id, tenantId, req.body);
+    if (!updated) return res.status(404).json({ message: "SWAT team not found" });
+    res.json(updated);
+  });
+
+  app.delete("/api/swat-teams/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    await storage.deleteSwatTeam(id, tenantId);
+    res.json({ success: true });
+  });
+
+  app.post("/api/swat-teams/:teamId/workstreams", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const swatTeamId = parseInt(req.params.teamId);
+    const workstream = await storage.createSwatWorkstream({ ...req.body, tenantId, swatTeamId });
+    res.json(workstream);
+  });
+
+  app.patch("/api/swat-workstreams/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    const updated = await storage.updateSwatWorkstream(id, tenantId, req.body);
+    if (!updated) return res.status(404).json({ message: "Workstream not found" });
+    res.json(updated);
+  });
+
+  app.delete("/api/swat-workstreams/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    await storage.deleteSwatWorkstream(id, tenantId);
+    res.json({ success: true });
+  });
+
+  app.post("/api/swat-teams/:teamId/tasks", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const swatTeamId = parseInt(req.params.teamId);
+    const task = await storage.createSwatTask({ ...req.body, tenantId, swatTeamId });
+    res.json(task);
+  });
+
+  app.patch("/api/swat-tasks/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    const updated = await storage.updateSwatTask(id, tenantId, req.body);
+    if (!updated) return res.status(404).json({ message: "Task not found" });
+    res.json(updated);
+  });
+
+  app.delete("/api/swat-tasks/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    await storage.deleteSwatTask(id, tenantId);
+    res.json({ success: true });
+  });
+
+  app.post("/api/swat-teams/:teamId/risks", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const swatTeamId = parseInt(req.params.teamId);
+    const risk = await storage.createSwatRisk({ ...req.body, tenantId, swatTeamId });
+    res.json(risk);
+  });
+
+  app.patch("/api/swat-risks/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    const updated = await storage.updateSwatRisk(id, tenantId, req.body);
+    if (!updated) return res.status(404).json({ message: "Risk not found" });
+    res.json(updated);
+  });
+
+  app.delete("/api/swat-risks/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    await storage.deleteSwatRisk(id, tenantId);
+    res.json({ success: true });
+  });
+
+  app.post("/api/swat-teams/:teamId/members", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const swatTeamId = parseInt(req.params.teamId);
+    const member = await storage.createSwatMember({ ...req.body, tenantId, swatTeamId });
+    res.json(member);
+  });
+
+  app.delete("/api/swat-members/:id", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const id = parseInt(req.params.id);
+    await storage.deleteSwatMember(id, tenantId);
+    res.json({ success: true });
+  });
+
+  app.get("/api/swat-teams/:teamId/updates", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const swatTeamId = parseInt(req.params.teamId);
+    const updates = await storage.getSwatUpdates(swatTeamId, tenantId);
+    res.json(updates);
+  });
+
+  app.post("/api/swat-teams/:teamId/updates", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const swatTeamId = parseInt(req.params.teamId);
+    const userId = (req as any).user?.id || req.session.userId;
+    const user = (req as any).user;
+    const update = await storage.createSwatUpdate({
+      ...req.body,
+      tenantId,
+      swatTeamId,
+      createdById: userId,
+      createdByName: user ? `${user.firstName} ${user.lastName}` : "Unknown",
+    });
+    res.json(update);
+  });
+
+  app.post("/api/swat-teams/:teamId/generate-digest", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const swatTeamId = parseInt(req.params.teamId);
+    const team = await storage.getSwatTeam(swatTeamId, tenantId);
+    if (!team) return res.status(404).json({ message: "SWAT team not found" });
+    const workstreams = await storage.getSwatWorkstreams(swatTeamId, tenantId);
+    const tasks = await storage.getSwatTasks(swatTeamId, tenantId);
+    const risks = await storage.getSwatRisks(swatTeamId, tenantId);
+    const members = await storage.getSwatMembers(swatTeamId, tenantId);
+
+    try {
+      const openai = (await import("openai")).default;
+      const client = new openai();
+
+      const prompt = `Generate a concise end-of-day SWAT team status update email for the following project:
+
+Account: ${team.accountName}
+Project: ${team.title}
+Status: ${team.status?.toUpperCase()}
+Client Sentiment: ${team.clientSentiment}
+Phase: ${team.phase}
+${team.executiveAsk ? `Executive Ask: ${team.executiveAsk}` : ""}
+
+Top Risks:
+${risks.map(r => `- ${r.title} (${r.severity}) - Owner: ${r.execOwner} - Status: ${r.status}`).join("\n")}
+
+Workstreams & Tasks:
+${workstreams.map(ws => {
+  const wsTasks = tasks.filter(t => t.workstreamId === ws.id);
+  return `${ws.title} [${ws.status}] - Owner: ${ws.ownerName} (${ws.ownerRole || ""})
+${wsTasks.map(t => `  - ${t.title} [${t.status}]${t.assigneeName ? " - " + t.assigneeName : ""}`).join("\n")}`;
+}).join("\n\n")}
+
+Team Members:
+${members.map(m => `- ${m.name} (${m.role}${m.department ? ", " + m.department : ""})`).join("\n")}
+
+Format the update as a professional executive summary email, similar to an end-of-day project status report. Include:
+1. Project Status with color indicator
+2. Executive Ask (if any)
+3. Client Sentiment
+4. Top Risks Requiring Exec Attention
+5. Critical Path - Next 7-Day Focus with owners and key subtasks
+Keep it concise but informative. Use clear formatting with headers and bullet points.`;
+
+      const completion = await client.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: "You are a professional project status report writer. Generate concise, actionable executive summaries for cross-functional SWAT teams." },
+          { role: "user", content: prompt },
+        ],
+        max_tokens: 2000,
+      });
+
+      const digest = completion.choices[0]?.message?.content || "Unable to generate digest";
+
+      const userId = (req as any).user?.id || req.session.userId;
+      const user = (req as any).user;
+      const update = await storage.createSwatUpdate({
+        tenantId,
+        swatTeamId,
+        summary: digest,
+        statusAtUpdate: team.status,
+        sentimentAtUpdate: team.clientSentiment,
+        isAiGenerated: true,
+        createdById: userId,
+        createdByName: user ? `${user.firstName} ${user.lastName}` : "AI",
+      });
+
+      res.json(update);
+    } catch (error: any) {
+      console.error("Error generating SWAT digest:", error);
+      res.status(500).json({ message: "Failed to generate digest", error: error.message });
+    }
+  });
+
   return httpServer;
 }

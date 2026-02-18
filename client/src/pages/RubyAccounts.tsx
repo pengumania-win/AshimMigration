@@ -76,6 +76,7 @@ import {
   Bot,
   Zap,
   Clipboard,
+  ArrowRight,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -518,6 +519,10 @@ export default function RubyAccounts() {
 
   const { data: allAssignments } = useQuery<FunctionalAssignment[]>({
     queryKey: ["/api/account-assignments"],
+  });
+
+  const { data: swatTeams = [] } = useQuery<any[]>({
+    queryKey: ["/api/swat-teams"],
   });
 
   const assignmentsByAccount = useMemo(() => {
@@ -1130,6 +1135,57 @@ export default function RubyAccounts() {
           )}
         </CardContent>
       </Card>
+
+      {swatTeams.filter((t: any) => t.isActive).length > 0 && (
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <Shield className="h-5 w-5 text-primary" />
+                  Active SWAT Teams
+                </CardTitle>
+                <CardDescription>Cross-functional war rooms for high-priority accounts</CardDescription>
+              </div>
+              <Badge variant="outline">{swatTeams.filter((t: any) => t.isActive).length} Active</Badge>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3">
+              {swatTeams.filter((t: any) => t.isActive).map((team: any) => {
+                const statusColors: Record<string, string> = {
+                  RED: "bg-red-500",
+                  YELLOW: "bg-amber-500",
+                  GREEN: "bg-green-500",
+                };
+                return (
+                  <div 
+                    key={team.id} 
+                    className="flex items-center justify-between p-4 rounded-lg border hover:bg-muted/50 cursor-pointer transition-colors"
+                    onClick={() => navigate(`/app/swat/${team.id}`)}
+                    data-testid={`card-swat-overview-${team.id}`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className={`h-3 w-3 rounded-full ${statusColors[team.status] || "bg-gray-400"}`} />
+                      <div>
+                        <p className="font-semibold text-sm">{team.accountName}</p>
+                        <p className="text-xs text-muted-foreground">{team.title}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                      <span>{team.phase}</span>
+                      <Badge variant="outline" className="text-xs capitalize">{team.clientSentiment}</Badge>
+                      <Button variant="ghost" size="sm" className="h-7 text-xs gap-1">
+                        Open <ArrowRight className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

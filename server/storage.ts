@@ -41,6 +41,12 @@ import {
   type SalesChallenge, type InsertSalesChallenge,
   type ChallengeParticipant, type InsertChallengeParticipant,
   type UserPersonaAssignment, type InsertUserPersonaAssignment,
+  type SwatTeam, type InsertSwatTeam,
+  type SwatWorkstream, type InsertSwatWorkstream,
+  type SwatTask, type InsertSwatTask,
+  type SwatRisk, type InsertSwatRisk,
+  type SwatMember, type InsertSwatMember,
+  type SwatUpdate, type InsertSwatUpdate,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -55,6 +61,7 @@ import {
   salesChallenges,
   challengeParticipants,
   userPersonaAssignments,
+  swatTeams, swatWorkstreams, swatTasks, swatRisks, swatMembers, swatUpdates,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -213,6 +220,36 @@ export interface IStorage {
   updateUserPersonaAssignment(id: number, tenantId: number, data: Partial<UserPersonaAssignment>): Promise<UserPersonaAssignment | undefined>;
   deleteUserPersonaAssignment(id: number, tenantId: number): Promise<void>;
   bulkCreateUserPersonaAssignments(assignments: InsertUserPersonaAssignment[]): Promise<UserPersonaAssignment[]>;
+
+  getSwatTeams(tenantId: number): Promise<SwatTeam[]>;
+  getSwatTeam(id: number, tenantId: number): Promise<SwatTeam | undefined>;
+  getSwatTeamsByAccount(accountId: string, tenantId: number): Promise<SwatTeam[]>;
+  createSwatTeam(team: InsertSwatTeam): Promise<SwatTeam>;
+  updateSwatTeam(id: number, tenantId: number, data: Partial<SwatTeam>): Promise<SwatTeam | undefined>;
+  deleteSwatTeam(id: number, tenantId: number): Promise<void>;
+
+  getSwatWorkstreams(swatTeamId: number, tenantId: number): Promise<SwatWorkstream[]>;
+  createSwatWorkstream(workstream: InsertSwatWorkstream): Promise<SwatWorkstream>;
+  updateSwatWorkstream(id: number, tenantId: number, data: Partial<SwatWorkstream>): Promise<SwatWorkstream | undefined>;
+  deleteSwatWorkstream(id: number, tenantId: number): Promise<void>;
+
+  getSwatTasks(swatTeamId: number, tenantId: number): Promise<SwatTask[]>;
+  getSwatTasksByWorkstream(workstreamId: number, tenantId: number): Promise<SwatTask[]>;
+  createSwatTask(task: InsertSwatTask): Promise<SwatTask>;
+  updateSwatTask(id: number, tenantId: number, data: Partial<SwatTask>): Promise<SwatTask | undefined>;
+  deleteSwatTask(id: number, tenantId: number): Promise<void>;
+
+  getSwatRisks(swatTeamId: number, tenantId: number): Promise<SwatRisk[]>;
+  createSwatRisk(risk: InsertSwatRisk): Promise<SwatRisk>;
+  updateSwatRisk(id: number, tenantId: number, data: Partial<SwatRisk>): Promise<SwatRisk | undefined>;
+  deleteSwatRisk(id: number, tenantId: number): Promise<void>;
+
+  getSwatMembers(swatTeamId: number, tenantId: number): Promise<SwatMember[]>;
+  createSwatMember(member: InsertSwatMember): Promise<SwatMember>;
+  deleteSwatMember(id: number, tenantId: number): Promise<void>;
+
+  getSwatUpdates(swatTeamId: number, tenantId: number): Promise<SwatUpdate[]>;
+  createSwatUpdate(update: InsertSwatUpdate): Promise<SwatUpdate>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1464,6 +1501,112 @@ export class DatabaseStorage implements IStorage {
   async bulkCreateUserPersonaAssignments(assignments: InsertUserPersonaAssignment[]): Promise<UserPersonaAssignment[]> {
     if (assignments.length === 0) return [];
     return db.insert(userPersonaAssignments).values(assignments).returning();
+  }
+  async getSwatTeams(tenantId: number): Promise<SwatTeam[]> {
+    return db.select().from(swatTeams).where(eq(swatTeams.tenantId, tenantId));
+  }
+
+  async getSwatTeam(id: number, tenantId: number): Promise<SwatTeam | undefined> {
+    const [team] = await db.select().from(swatTeams).where(and(eq(swatTeams.id, id), eq(swatTeams.tenantId, tenantId)));
+    return team;
+  }
+
+  async getSwatTeamsByAccount(accountId: string, tenantId: number): Promise<SwatTeam[]> {
+    return db.select().from(swatTeams).where(and(eq(swatTeams.accountId, accountId), eq(swatTeams.tenantId, tenantId)));
+  }
+
+  async createSwatTeam(team: InsertSwatTeam): Promise<SwatTeam> {
+    const [created] = await db.insert(swatTeams).values(team).returning();
+    return created;
+  }
+
+  async updateSwatTeam(id: number, tenantId: number, data: Partial<SwatTeam>): Promise<SwatTeam | undefined> {
+    const [updated] = await db.update(swatTeams).set(data).where(and(eq(swatTeams.id, id), eq(swatTeams.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async deleteSwatTeam(id: number, tenantId: number): Promise<void> {
+    await db.delete(swatTeams).where(and(eq(swatTeams.id, id), eq(swatTeams.tenantId, tenantId)));
+  }
+
+  async getSwatWorkstreams(swatTeamId: number, tenantId: number): Promise<SwatWorkstream[]> {
+    return db.select().from(swatWorkstreams).where(and(eq(swatWorkstreams.swatTeamId, swatTeamId), eq(swatWorkstreams.tenantId, tenantId))).orderBy(swatWorkstreams.sortOrder);
+  }
+
+  async createSwatWorkstream(workstream: InsertSwatWorkstream): Promise<SwatWorkstream> {
+    const [created] = await db.insert(swatWorkstreams).values(workstream).returning();
+    return created;
+  }
+
+  async updateSwatWorkstream(id: number, tenantId: number, data: Partial<SwatWorkstream>): Promise<SwatWorkstream | undefined> {
+    const [updated] = await db.update(swatWorkstreams).set(data).where(and(eq(swatWorkstreams.id, id), eq(swatWorkstreams.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async deleteSwatWorkstream(id: number, tenantId: number): Promise<void> {
+    await db.delete(swatWorkstreams).where(and(eq(swatWorkstreams.id, id), eq(swatWorkstreams.tenantId, tenantId)));
+  }
+
+  async getSwatTasks(swatTeamId: number, tenantId: number): Promise<SwatTask[]> {
+    return db.select().from(swatTasks).where(and(eq(swatTasks.swatTeamId, swatTeamId), eq(swatTasks.tenantId, tenantId))).orderBy(swatTasks.sortOrder);
+  }
+
+  async getSwatTasksByWorkstream(workstreamId: number, tenantId: number): Promise<SwatTask[]> {
+    return db.select().from(swatTasks).where(and(eq(swatTasks.workstreamId, workstreamId), eq(swatTasks.tenantId, tenantId))).orderBy(swatTasks.sortOrder);
+  }
+
+  async createSwatTask(task: InsertSwatTask): Promise<SwatTask> {
+    const [created] = await db.insert(swatTasks).values(task).returning();
+    return created;
+  }
+
+  async updateSwatTask(id: number, tenantId: number, data: Partial<SwatTask>): Promise<SwatTask | undefined> {
+    const [updated] = await db.update(swatTasks).set(data).where(and(eq(swatTasks.id, id), eq(swatTasks.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async deleteSwatTask(id: number, tenantId: number): Promise<void> {
+    await db.delete(swatTasks).where(and(eq(swatTasks.id, id), eq(swatTasks.tenantId, tenantId)));
+  }
+
+  async getSwatRisks(swatTeamId: number, tenantId: number): Promise<SwatRisk[]> {
+    return db.select().from(swatRisks).where(and(eq(swatRisks.swatTeamId, swatTeamId), eq(swatRisks.tenantId, tenantId))).orderBy(swatRisks.severity);
+  }
+
+  async createSwatRisk(risk: InsertSwatRisk): Promise<SwatRisk> {
+    const [created] = await db.insert(swatRisks).values(risk).returning();
+    return created;
+  }
+
+  async updateSwatRisk(id: number, tenantId: number, data: Partial<SwatRisk>): Promise<SwatRisk | undefined> {
+    const [updated] = await db.update(swatRisks).set(data).where(and(eq(swatRisks.id, id), eq(swatRisks.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async deleteSwatRisk(id: number, tenantId: number): Promise<void> {
+    await db.delete(swatRisks).where(and(eq(swatRisks.id, id), eq(swatRisks.tenantId, tenantId)));
+  }
+
+  async getSwatMembers(swatTeamId: number, tenantId: number): Promise<SwatMember[]> {
+    return db.select().from(swatMembers).where(and(eq(swatMembers.swatTeamId, swatTeamId), eq(swatMembers.tenantId, tenantId))).orderBy(sql`${swatMembers.isLead} DESC`, swatMembers.name);
+  }
+
+  async createSwatMember(member: InsertSwatMember): Promise<SwatMember> {
+    const [created] = await db.insert(swatMembers).values(member).returning();
+    return created;
+  }
+
+  async deleteSwatMember(id: number, tenantId: number): Promise<void> {
+    await db.delete(swatMembers).where(and(eq(swatMembers.id, id), eq(swatMembers.tenantId, tenantId)));
+  }
+
+  async getSwatUpdates(swatTeamId: number, tenantId: number): Promise<SwatUpdate[]> {
+    return db.select().from(swatUpdates).where(and(eq(swatUpdates.swatTeamId, swatTeamId), eq(swatUpdates.tenantId, tenantId))).orderBy(sql`${swatUpdates.createdAt} DESC`);
+  }
+
+  async createSwatUpdate(update: InsertSwatUpdate): Promise<SwatUpdate> {
+    const [created] = await db.insert(swatUpdates).values(update).returning();
+    return created;
   }
 }
 

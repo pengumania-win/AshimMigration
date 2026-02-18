@@ -892,3 +892,112 @@ export const challengeParticipants = pgTable("challenge_participants", {
 export const insertChallengeParticipantSchema = createInsertSchema(challengeParticipants).omit({ id: true });
 export type ChallengeParticipant = typeof challengeParticipants.$inferSelect;
 export type InsertChallengeParticipant = z.infer<typeof insertChallengeParticipantSchema>;
+
+export const swatTeams = pgTable("swat_teams", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  accountName: text("account_name").notNull(),
+  accountId: text("account_id"),
+  title: text("title").notNull(),
+  status: text("status").notNull().default("YELLOW"),
+  clientSentiment: text("client_sentiment").notNull().default("neutral"),
+  executiveSponsor: text("executive_sponsor"),
+  executiveBrief: text("executive_brief"),
+  executiveAsk: text("executive_ask"),
+  phase: text("phase").notNull().default("Phase 1"),
+  phaseGoLiveDate: timestamp("phase_go_live_date"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdById: integer("created_by_id").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertSwatTeamSchema = createInsertSchema(swatTeams).omit({ id: true });
+export type SwatTeam = typeof swatTeams.$inferSelect;
+export type InsertSwatTeam = z.infer<typeof insertSwatTeamSchema>;
+
+export const swatWorkstreams = pgTable("swat_workstreams", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  swatTeamId: integer("swat_team_id").notNull(),
+  title: text("title").notNull(),
+  ownerName: text("owner_name").notNull(),
+  ownerRole: text("owner_role"),
+  status: text("status").notNull().default("in_progress"),
+  targetDate: timestamp("target_date"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSwatWorkstreamSchema = createInsertSchema(swatWorkstreams).omit({ id: true });
+export type SwatWorkstream = typeof swatWorkstreams.$inferSelect;
+export type InsertSwatWorkstream = z.infer<typeof insertSwatWorkstreamSchema>;
+
+export const swatTasks = pgTable("swat_tasks", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  swatTeamId: integer("swat_team_id").notNull(),
+  workstreamId: integer("workstream_id").notNull(),
+  title: text("title").notNull(),
+  assigneeName: text("assignee_name"),
+  assigneeRole: text("assignee_role"),
+  status: text("status").notNull().default("not_started"),
+  dueDate: timestamp("due_date"),
+  completedAt: timestamp("completed_at"),
+  notes: text("notes"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSwatTaskSchema = createInsertSchema(swatTasks).omit({ id: true });
+export type SwatTask = typeof swatTasks.$inferSelect;
+export type InsertSwatTask = z.infer<typeof insertSwatTaskSchema>;
+
+export const swatRisks = pgTable("swat_risks", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  swatTeamId: integer("swat_team_id").notNull(),
+  title: text("title").notNull(),
+  severity: text("severity").notNull().default("medium"),
+  execOwner: text("exec_owner").notNull(),
+  status: text("status").notNull().default("open"),
+  mitigationPlan: text("mitigation_plan"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSwatRiskSchema = createInsertSchema(swatRisks).omit({ id: true });
+export type SwatRisk = typeof swatRisks.$inferSelect;
+export type InsertSwatRisk = z.infer<typeof insertSwatRiskSchema>;
+
+export const swatMembers = pgTable("swat_members", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  swatTeamId: integer("swat_team_id").notNull(),
+  name: text("name").notNull(),
+  role: text("role").notNull(),
+  department: text("department"),
+  email: text("email"),
+  isLead: boolean("is_lead").notNull().default(false),
+  joinedAt: timestamp("joined_at").defaultNow(),
+});
+
+export const insertSwatMemberSchema = createInsertSchema(swatMembers).omit({ id: true });
+export type SwatMember = typeof swatMembers.$inferSelect;
+export type InsertSwatMember = z.infer<typeof insertSwatMemberSchema>;
+
+export const swatUpdates = pgTable("swat_updates", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  swatTeamId: integer("swat_team_id").notNull(),
+  summary: text("summary").notNull(),
+  statusAtUpdate: text("status_at_update").notNull(),
+  sentimentAtUpdate: text("sentiment_at_update").notNull(),
+  isAiGenerated: boolean("is_ai_generated").notNull().default(false),
+  createdById: integer("created_by_id"),
+  createdByName: text("created_by_name"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSwatUpdateSchema = createInsertSchema(swatUpdates).omit({ id: true });
+export type SwatUpdate = typeof swatUpdates.$inferSelect;
+export type InsertSwatUpdate = z.infer<typeof insertSwatUpdateSchema>;
