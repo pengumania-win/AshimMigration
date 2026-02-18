@@ -753,14 +753,16 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
   const [showAssignDialog, setShowAssignDialog] = useState(false);
   const [showBulkDialog, setShowBulkDialog] = useState(false);
   const [assignPersonaId, setAssignPersonaId] = useState("");
-  const [assignUserIds, setAssignUserIds] = useState<number[]>([]);
   const [assignGeo, setAssignGeo] = useState("");
   const [assignArea, setAssignArea] = useState("");
   const [assignRegion, setAssignRegion] = useState("");
   const [assignMirrors, setAssignMirrors] = useState<number[]>([]);
-  const [userSearch, setUserSearch] = useState("");
   const [bulkPersonaId, setBulkPersonaId] = useState("");
   const [bulkTerritoryValue, setBulkTerritoryValue] = useState("");
+  const [employeeSearch, setEmployeeSearch] = useState("");
+  const [employeeResults, setEmployeeResults] = useState<any[]>([]);
+  const [selectedEmployees, setSelectedEmployees] = useState<any[]>([]);
+  const [employeeSearchLoading, setEmployeeSearchLoading] = useState(false);
 
   const TERRITORY_LEVELS = [
     { value: "global", label: "Global", desc: "Full system access", icon: Globe },
@@ -871,14 +873,56 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     },
   });
 
+  const searchEmployeesDebounced = React.useCallback(
+    (() => {
+      let timer: ReturnType<typeof setTimeout>;
+      return (q: string) => {
+        clearTimeout(timer);
+        if (q.length < 2) { setEmployeeResults([]); setEmployeeSearchLoading(false); return; }
+        setEmployeeSearchLoading(true);
+        timer = setTimeout(async () => {
+          try {
+            const res = await fetch(`/api/employees/search?q=${encodeURIComponent(q)}`, { credentials: "include" });
+            if (res.ok) {
+              const data = await res.json();
+              setEmployeeResults(data);
+            }
+          } catch {}
+          setEmployeeSearchLoading(false);
+        }, 300);
+      };
+    })(),
+    []
+  );
+
+  const toggleEmployee = (emp: any) => {
+    setSelectedEmployees(prev => {
+      const exists = prev.find((e: any) => e.id === emp.id);
+      if (exists) return prev.filter((e: any) => e.id !== emp.id);
+      return [...prev, emp];
+    });
+  };
+
+  const matchedUserIds = React.useMemo(() => {
+    return selectedEmployees
+      .map((emp: any) => {
+        const matched = allUsers.find((u: any) =>
+          u.email && emp.emailPrimaryWork &&
+          u.email.toLowerCase() === emp.emailPrimaryWork.toLowerCase()
+        );
+        return matched ? { userId: matched.id, employeeId: emp.id, email: emp.emailPrimaryWork, name: emp.fullName, matched: true } : { userId: null, employeeId: emp.id, email: emp.emailPrimaryWork, name: emp.fullName, matched: false };
+      });
+  }, [selectedEmployees, allUsers]);
+
   const resetAssignForm = () => {
     setAssignPersonaId("");
-    setAssignUserIds([]);
     setAssignGeo("");
     setAssignArea("");
     setAssignRegion("");
     setAssignMirrors([]);
-    setUserSearch("");
+    setEmployeeSearch("");
+    setEmployeeResults([]);
+    setSelectedEmployees([]);
   };
 
   const clearFormFields = () => {
@@ -969,10 +1013,6 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
   const getAssignedUserCount = (personaId: number) => {
     return (assignments as any[]).filter((a: any) => a.personaId === personaId).length;
   };
-
-  const filteredUsers = allUsers.filter((u: any) =>
-    !userSearch || (u.name || u.email || "").toLowerCase().includes(userSearch.toLowerCase())
-  );
 
   return (
     <>
@@ -1399,6 +1439,12 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
         </Card>
       )}
 
+      <div className="relative flex items-center py-4">
+        <div className="flex-grow border-t border-border/60" />
+        <span className="mx-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">User Assignments</span>
+        <div className="flex-grow border-t border-border/60" />
+      </div>
+
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
@@ -1407,7 +1453,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 <Users className="h-5 w-5 text-primary" />
                 User Assignments
               </CardTitle>
-              <CardDescription>Map users to personas with territory scope and cross-persona mirrors</CardDescription>
+              <CardDescription>Map employees to personas with territory scope. Users must exist in the uploaded employee dataset.</CardDescription>
             </div>
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" onClick={() => setShowBulkDialog(true)} data-testid="button-bulk-assign">
@@ -1491,11 +1537,11 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
         </CardContent>
       </Card>
 
-      <Dialog open={showAssignDialog} onOpenChange={setShowAssignDialog}>
+      <Dialog open={showAssignDialog} onOpenChange={(open) => { setShowAssignDialog(open); if (!open) resetAssignForm(); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>Assign Users to Persona</DialogTitle>
-            <DialogDescription>Select a persona, users, and optional territory scope</DialogDescription>
+            <DialogDescription>Search employees from your uploaded dataset. Users are matched by email to their system account.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
@@ -1512,34 +1558,73 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Users</Label>
-              <Input
-                placeholder="Search users..."
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                data-testid="input-search-users"
-              />
-              <div className="max-h-40 overflow-y-auto border rounded-md p-2 space-y-1">
-                {filteredUsers.map((u: any) => (
-                  <label key={u.id} className="flex items-center gap-2 cursor-pointer text-sm p-1 hover:bg-muted/50 rounded">
-                    <Checkbox
-                      checked={assignUserIds.includes(u.id)}
-                      onCheckedChange={(checked) => {
-                        setAssignUserIds(prev =>
-                          checked ? [...prev, u.id] : prev.filter(id => id !== u.id)
-                        );
-                      }}
-                      data-testid={`checkbox-assign-user-${u.id}`}
-                    />
-                    {u.name || u.email || `User #${u.id}`}
-                  </label>
-                ))}
-                {filteredUsers.length === 0 && (
-                  <p className="text-xs text-muted-foreground text-center py-2">No users found</p>
-                )}
+              <Label>Search Employees</Label>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Type name or email to search employees..."
+                  value={employeeSearch}
+                  onChange={(e) => {
+                    setEmployeeSearch(e.target.value);
+                    searchEmployeesDebounced(e.target.value);
+                  }}
+                  className="pl-8"
+                  data-testid="input-search-employees"
+                />
+                {employeeSearchLoading && <Loader2 className="absolute right-2.5 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
               </div>
-              {assignUserIds.length > 0 && (
-                <p className="text-xs text-muted-foreground">{assignUserIds.length} user(s) selected</p>
+              {employeeSearch.length >= 2 && (
+                <div className="max-h-40 overflow-y-auto border rounded-md p-1 space-y-0.5">
+                  {employeeResults.length === 0 && !employeeSearchLoading && (
+                    <p className="text-xs text-muted-foreground text-center py-3">No employees found matching "{employeeSearch}"</p>
+                  )}
+                  {employeeResults.map((emp: any) => {
+                    const isSelected = selectedEmployees.some((e: any) => e.id === emp.id);
+                    const hasUser = allUsers.some((u: any) => u.email?.toLowerCase() === emp.emailPrimaryWork?.toLowerCase());
+                    return (
+                      <button
+                        key={emp.id}
+                        type="button"
+                        className={`w-full flex items-center gap-2 text-left text-sm p-2 rounded transition-colors ${isSelected ? "bg-primary/10 border border-primary/30" : "hover:bg-muted/50"}`}
+                        onClick={() => toggleEmployee(emp)}
+                        data-testid={`btn-select-employee-${emp.id}`}
+                      >
+                        <Checkbox checked={isSelected} className="pointer-events-none" />
+                        <div className="flex-1 min-w-0">
+                          <div className="font-medium truncate">{emp.fullName || "Unknown"}</div>
+                          <div className="text-xs text-muted-foreground truncate">{emp.emailPrimaryWork || "No email"} {emp.businessTitle ? `· ${emp.businessTitle}` : ""}</div>
+                        </div>
+                        {hasUser ? (
+                          <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">Linked</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-xs bg-amber-50 text-amber-700 border-amber-200 shrink-0">No Account</Badge>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              {selectedEmployees.length > 0 && (
+                <div className="space-y-1">
+                  <Label className="text-xs text-muted-foreground">{selectedEmployees.length} employee(s) selected</Label>
+                  <div className="flex flex-wrap gap-1">
+                    {selectedEmployees.map((emp: any) => {
+                      const match = matchedUserIds.find((m: any) => m.employeeId === emp.id);
+                      return (
+                        <Badge key={emp.id} variant={match?.matched ? "default" : "secondary"} className="text-xs gap-1">
+                          {emp.fullName}
+                          {match?.matched ? <CheckCircle2 className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}
+                          <button type="button" onClick={() => toggleEmployee(emp)} className="ml-0.5 hover:text-destructive">
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                  {matchedUserIds.some((m: any) => !m.matched) && (
+                    <p className="text-xs text-amber-600">Some employees don't have matching system accounts (by email). They will be skipped.</p>
+                  )}
+                </div>
               )}
             </div>
             <div className="grid grid-cols-3 gap-3">
@@ -1610,11 +1695,12 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
             <Button variant="outline" onClick={() => setShowAssignDialog(false)}>Cancel</Button>
             <Button
               data-testid="button-save-assignment"
-              disabled={!assignPersonaId || assignUserIds.length === 0 || assignMutation.isPending}
+              disabled={!assignPersonaId || matchedUserIds.filter((m: any) => m.matched).length === 0 || assignMutation.isPending}
               onClick={() => {
+                const validUserIds = matchedUserIds.filter((m: any) => m.matched).map((m: any) => m.userId);
                 assignMutation.mutate({
                   personaId: Number(assignPersonaId),
-                  userIds: assignUserIds,
+                  userIds: validUserIds,
                   geo: assignGeo && assignGeo !== "__none__" ? assignGeo : null,
                   area: assignArea && assignArea !== "__none__" ? assignArea : null,
                   region: assignRegion && assignRegion !== "__none__" ? assignRegion : null,
@@ -1623,7 +1709,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
               }}
             >
               {assignMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Assign
+              Assign {matchedUserIds.filter((m: any) => m.matched).length > 0 ? `(${matchedUserIds.filter((m: any) => m.matched).length})` : ""}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -12,6 +12,9 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform designed to provid
 - All open opportunities = pipeline, closed = closed won
 - Mathematical forecast = closed won + committed + probable
 - Design: Inter for UI, Outfit for headings, deep indigo/slate professional palette
+- App defaults to Dashboard tab on refresh (/app redirects to /app/dashboard)
+- 3-level density mode: Standard (no zoom), Compact (0.8x zoom), Ultra Compact (0.65x zoom) — stored in localStorage as compactLevel
+- User assignment requires employees from uploaded employee dataset, matched by email to system accounts
 
 ## System Architecture
 RevPulse is built as a full-stack application using React, Express, and PostgreSQL.

@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -79,7 +79,9 @@ function Router() {
                 <Route path="/app/admin/risk-rules" component={RiskRules} />
                 <Route path="/app/admin/quotas" component={Quotas} />
                 
-                {/* Fallback within app to 404 */}
+                <Route path="/app">
+                  <Redirect to="/app/dashboard" />
+                </Route>
                 <Route component={NotFound} />
               </Switch>
             </AppShell>

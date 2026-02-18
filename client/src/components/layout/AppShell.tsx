@@ -50,7 +50,7 @@ import { apiRequest } from "@/lib/queryClient";
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { theme, setTheme, resolved } = useTheme();
-  const { compact, toggleCompact } = useCompact();
+  const { compact, compactLevel, setCompactLevel, toggleCompact } = useCompact();
   const { tickerVisible, toggleTicker } = useTicker();
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
@@ -112,8 +112,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex flex-col min-h-screen w-full bg-background">
-      <header className={`border-b border-border/60 bg-background/80 glass sticky top-0 z-50 shrink-0 ${compact ? "h-10" : "h-13"}`}>
-        <div className={`flex items-center h-full gap-1 ${compact ? "px-3" : "px-5"}`}>
+      <header className={`border-b border-border/60 bg-background/80 glass sticky top-0 z-50 shrink-0 ${compactLevel === "ultra" ? "h-9" : compact ? "h-10" : "h-13"}`}>
+        <div className={`flex items-center h-full gap-1 ${compactLevel === "ultra" ? "px-2" : compact ? "px-3" : "px-5"}`}>
           <Link href="/app/dashboard" className="flex items-center gap-2.5 mr-6 shrink-0 group">
             <div className="size-8 rounded-lg bg-foreground flex items-center justify-center text-background shadow-sm transition-transform group-hover:scale-105">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -224,10 +224,29 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
 
-                <DropdownMenuItem onClick={toggleCompact} className="gap-2 cursor-pointer" data-testid="menu-compact-toggle">
-                  {compact ? <Maximize2 className="size-4" /> : <Minimize2 className="size-4" />}
-                  {compact ? "Standard View" : "Compact View"}
-                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="gap-2 cursor-pointer" data-testid="menu-density">
+                    <Minimize2 className="size-4" />
+                    Density
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-40">
+                    <DropdownMenuItem onClick={() => setCompactLevel("standard")} className="gap-2 cursor-pointer" data-testid="menu-density-standard">
+                      <Maximize2 className="size-4" />
+                      Standard
+                      {compactLevel === "standard" && <Check className="size-3 ml-auto" />}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setCompactLevel("compact")} className="gap-2 cursor-pointer" data-testid="menu-density-compact">
+                      <Minimize2 className="size-4" />
+                      Compact
+                      {compactLevel === "compact" && <Check className="size-3 ml-auto" />}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setCompactLevel("ultra")} className="gap-2 cursor-pointer" data-testid="menu-density-ultra">
+                      <Minimize2 className="size-4" />
+                      Ultra Compact
+                      {compactLevel === "ultra" && <Check className="size-3 ml-auto" />}
+                    </DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
 
                 <DropdownMenuItem onClick={toggleTicker} className="gap-2 cursor-pointer" data-testid="menu-ticker-toggle">
                   <TicketCheck className="size-4" />
@@ -305,8 +324,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      <main className="flex-1 overflow-y-auto" style={compact ? { zoom: 0.8 } : undefined}>
-        <div className={compact
+      <main className="flex-1 overflow-y-auto" style={compactLevel === "ultra" ? { zoom: 0.65 } : compactLevel === "compact" ? { zoom: 0.8 } : undefined}>
+        <div className={compactLevel === "ultra"
+          ? "p-1 md:p-2 max-w-full mx-auto w-full space-y-1"
+          : compactLevel === "compact"
           ? "p-2 md:p-3 max-w-full mx-auto w-full space-y-2"
           : `p-4 md:p-6 mx-auto w-full space-y-4 ${location === "/app/forecast-builder" ? "max-w-full" : "max-w-[1800px]"}`
         }>
