@@ -1089,4 +1089,35 @@ export const insertAccountSalesPlaySelectionSchema = createInsertSchema(accountS
 export type AccountSalesPlaySelection = typeof accountSalesPlaySelections.$inferSelect;
 export type InsertAccountSalesPlaySelection = z.infer<typeof insertAccountSalesPlaySelectionSchema>;
 
+export const qmiSessions = pgTable("qmi_sessions", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  userId: integer("user_id").notNull(),
+  userName: text("user_name").notNull(),
+  territory: text("territory"),
+  area: text("area"),
+  geo: text("geo"),
+  status: text("status").notNull().default("in_progress"),
+  summary: text("summary"),
+  themes: jsonb("themes").notNull().default(sql`'[]'::jsonb`),
+  createdAt: timestamp("created_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+});
+
+export const insertQmiSessionSchema = createInsertSchema(qmiSessions).omit({ id: true });
+export type QmiSession = typeof qmiSessions.$inferSelect;
+export type InsertQmiSession = z.infer<typeof insertQmiSessionSchema>;
+
+export const qmiMessages = pgTable("qmi_messages", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  sessionId: integer("session_id").notNull(),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertQmiMessageSchema = createInsertSchema(qmiMessages).omit({ id: true });
+export type QmiMessage = typeof qmiMessages.$inferSelect;
+export type InsertQmiMessage = z.infer<typeof insertQmiMessageSchema>;
+
 export * from "./models/chat";
