@@ -37,6 +37,7 @@ import {
   type AgentActionRun, type InsertAgentActionRun,
   type Employee, type InsertEmployee,
   type SellMoreItem, type InsertSellMoreItem,
+  type SellMoreCampaign, type InsertSellMoreCampaign,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -47,6 +48,7 @@ import {
   snapshotSchedules, dealComments, dealActions, agentActionTemplates, agentActionRuns,
   employees,
   sellMoreItems,
+  sellMoreCampaigns,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -181,8 +183,13 @@ export interface IStorage {
   getSellMoreItems(tenantId: number): Promise<SellMoreItem[]>;
   getSellMoreItem(id: number, tenantId: number): Promise<SellMoreItem | undefined>;
   createSellMoreItem(item: InsertSellMoreItem): Promise<SellMoreItem>;
-  updateSellMoreItemStatus(id: number, tenantId: number, status: string, reviewedById: number, reviewedByName: string, reviewNotes?: string): Promise<SellMoreItem | undefined>;
+  updateSellMoreItemStatus(id: number, tenantId: number, status: string, reviewedById: number, reviewedByName: string, reviewNotes?: string, recipientEmails?: string): Promise<SellMoreItem | undefined>;
   deleteSellMoreItem(id: number, tenantId: number): Promise<void>;
+  getSellMoreCampaigns(tenantId: number): Promise<SellMoreCampaign[]>;
+  getSellMoreCampaign(id: number, tenantId: number): Promise<SellMoreCampaign | undefined>;
+  createSellMoreCampaign(campaign: InsertSellMoreCampaign): Promise<SellMoreCampaign>;
+  updateSellMoreCampaignStats(id: number, tenantId: number): Promise<void>;
+  updateSellMoreCampaignParsedCriteria(id: number, tenantId: number, parsedCriteria: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1307,9 +1314,11 @@ export class DatabaseStorage implements IStorage {
     return created;
   }
 
-  async updateSellMoreItemStatus(id: number, tenantId: number, status: string, reviewedById: number, reviewedByName: string, reviewNotes?: string): Promise<SellMoreItem | undefined> {
+  async updateSellMoreItemStatus(id: number, tenantId: number, status: string, reviewedById: number, reviewedByName: string, reviewNotes?: string, recipientEmails?: string): Promise<SellMoreItem | undefined> {
+    const setData: any = { status, reviewedById, reviewedByName, reviewedAt: new Date(), reviewNotes: reviewNotes || null };
+    if (recipientEmails !== undefined) setData.recipientEmails = recipientEmails;
     const [updated] = await db.update(sellMoreItems)
-      .set({ status, reviewedById, reviewedByName, reviewedAt: new Date(), reviewNotes: reviewNotes || null })
+      .set(setData)
       .where(and(eq(sellMoreItems.id, id), eq(sellMoreItems.tenantId, tenantId)))
       .returning();
     return updated;
@@ -1317,6 +1326,32 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSellMoreItem(id: number, tenantId: number): Promise<void> {
     await db.delete(sellMoreItems).where(and(eq(sellMoreItems.id, id), eq(sellMoreItems.tenantId, tenantId)));
+  }
+
+  async getSellMoreCampaigns(tenantId: number): Promise<SellMoreCampaign[]> {
+    return db.select().from(sellMoreCampaigns).where(eq(sellMoreCampaigns.tenantId, tenantId));
+  }
+
+  async getSellMoreCampaign(id: number, tenantId: number): Promise<SellMoreCampaign | undefined> {
+    const [campaign] = await db.select().from(sellMoreCampaigns).where(and(eq(sellMoreCampaigns.id, id), eq(sellMoreCampaigns.tenantId, tenantId)));
+    return campaign;
+  }
+
+  async createSellMoreCampaign(campaign: InsertSellMoreCampaign): Promise<SellMoreCampaign> {
+    const [created] = await db.insert(sellMoreCampaigns).values(campaign).returning();
+    return created;
+  }
+
+  async updateSellMoreCampaignStats(id: number, tenantId: number): Promise<void> {
+    const items = await db.select().from(sellMoreItems).where(and(eq(sellMoreItems.campaignId, id), eq(sellMoreItems.tenantId, tenantId)));
+    const itemCount = items.length;
+    const approvedCount = items.filter(i => i.status === 'approved').length;
+    const rejectedCount = items.filter(i => i.status === 'rejected').length;
+    await db.update(sellMoreCampaigns).set({ itemCount, approvedCount, rejectedCount }).where(and(eq(sellMoreCampaigns.id, id), eq(sellMoreCampaigns.tenantId, tenantId)));
+  }
+
+  async updateSellMoreCampaignParsedCriteria(id: number, tenantId: number, parsedCriteria: string): Promise<void> {
+    await db.update(sellMoreCampaigns).set({ parsedCriteria }).where(and(eq(sellMoreCampaigns.id, id), eq(sellMoreCampaigns.tenantId, tenantId)));
   }
 }
 

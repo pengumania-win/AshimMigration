@@ -5402,12 +5402,15 @@ Return your response as JSON with this structure:
       const id = parseInt(req.params.id);
       const userId = (req as any).user?.id || req.session.userId;
       const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "System";
-      const { status, reviewNotes } = req.body;
+      const { status, reviewNotes, recipientEmails } = req.body;
       if (!["approved", "rejected"].includes(status)) {
         return res.status(400).json({ message: "Status must be 'approved' or 'rejected'" });
       }
-      const item = await storage.updateSellMoreItemStatus(id, tenantId, status, userId!, userName, reviewNotes);
+      const item = await storage.updateSellMoreItemStatus(id, tenantId, status, userId!, userName, reviewNotes, recipientEmails);
       if (!item) return res.status(404).json({ message: "Item not found" });
+      if (item.campaignId) {
+        await storage.updateSellMoreCampaignStats(item.campaignId, tenantId);
+      }
       res.json(item);
     } catch (err) {
       console.error("Review sell more item error:", err);
@@ -5545,6 +5548,185 @@ Return a JSON object with an "items" key containing an array of these objects. E
     } catch (err) {
       console.error("Generate sell more items error:", err);
       res.status(500).json({ message: "Failed to generate sell more items" });
+    }
+  });
+
+  // Sell More Campaigns
+  app.get("/api/sell-more/campaigns", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const campaigns = await storage.getSellMoreCampaigns(tenantId);
+      for (const c of campaigns) {
+        await storage.updateSellMoreCampaignStats(c.id, tenantId);
+      }
+      const updated = await storage.getSellMoreCampaigns(tenantId);
+      res.json(updated);
+    } catch (err) {
+      console.error("Get sell more campaigns error:", err);
+      res.status(500).json({ message: "Failed to get campaigns" });
+    }
+  });
+
+  app.post("/api/sell-more/campaigns", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = (req as any).user?.id || req.session.userId;
+      const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "System";
+      const { command, accounts } = req.body;
+      
+      if (!command || typeof command !== 'string' || command.trim().length === 0) {
+        return res.status(400).json({ message: "command is required" });
+      }
+      if (!accounts || !Array.isArray(accounts) || accounts.length === 0) {
+        return res.status(400).json({ message: "accounts array is required" });
+      }
+
+      const campaign = await storage.createSellMoreCampaign({
+        tenantId,
+        command: command.trim(),
+        status: "active",
+        itemCount: 0,
+        approvedCount: 0,
+        rejectedCount: 0,
+        createdById: userId!,
+        createdByName: userName,
+      });
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const parseCompletion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a sales operations AI. A manager has given a command to create outreach actions. Parse their command and return a JSON object with:
+- "criteria": a human-readable description of which accounts qualify
+- "filterLogic": object describing the filter, e.g. {"productField": "applicationTesting", "condition": "equals_zero"} or {"productField": "ai", "condition": "less_than_percent", "threshold": 1}
+- "emailTone": the tone/theme for the outreach message
+- "emailKeyPoints": array of key points the email should cover based on the command
+
+Return JSON object only, with keys: criteria, filterLogic, emailTone, emailKeyPoints`
+          },
+          { role: "user", content: command }
+        ],
+        max_tokens: 500,
+        temperature: 0.3,
+        response_format: { type: "json_object" },
+      });
+
+      let parsed: any = {};
+      try {
+        parsed = JSON.parse(parseCompletion.choices[0]?.message?.content || "{}");
+      } catch { parsed = {}; }
+
+      await storage.updateSellMoreCampaignParsedCriteria(campaign.id, tenantId, JSON.stringify(parsed));
+
+      const filterLogic = parsed.filterLogic || {};
+      let qualifyingAccounts = accounts.filter((a: any) => {
+        if (!a.products) return false;
+        const p = a.products;
+        const arr = a.totalArr || 0;
+        
+        if (filterLogic.productField) {
+          const val = p[filterLogic.productField] || 0;
+          if (filterLogic.condition === "equals_zero") return val === 0;
+          if (filterLogic.condition === "less_than_percent" && arr > 0) {
+            return (val / arr) * 100 < (filterLogic.threshold || 1);
+          }
+          if (filterLogic.condition === "less_than") return val < (filterLogic.threshold || 0);
+        }
+        return true;
+      });
+
+      qualifyingAccounts.sort((a: any, b: any) => (b.totalArr || 0) - (a.totalArr || 0));
+      const BATCH_LIMIT = 5;
+      qualifyingAccounts = qualifyingAccounts.slice(0, BATCH_LIMIT);
+
+      if (qualifyingAccounts.length === 0) {
+        await storage.updateSellMoreCampaignStats(campaign.id, tenantId);
+        return res.json({ campaign, items: [], message: "No accounts matched the criteria." });
+      }
+
+      const accountList = qualifyingAccounts.map((a: any) => {
+        const p = a.products || {};
+        return `Account: ${a.name} | ARR: $${(a.totalArr || 0).toLocaleString()} | AE: ${a.ae || 'N/A'} | AI: $${(p.ai || 0).toLocaleString()} | App Testing: $${(p.applicationTesting || 0).toLocaleString()} | RPA: $${((p.rpaUnattended || 0) + (p.rpaUser || 0)).toLocaleString()}`;
+      }).join("\n");
+
+      const msgCompletion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a sales enablement AI. A manager commanded: "${command}"
+          
+Generate a personalized outreach email for EACH account below. The email should be ready for the AE to review and send to the customer.
+
+For each account, return a JSON object in an "items" array with:
+- "accountName": the account name
+- "aeName": the AE name for this account
+- "subject": compelling email subject line
+- "body": professional email (2-3 paragraphs) following the manager's intent
+
+Key points to cover: ${(parsed.emailKeyPoints || []).join(', ')}
+Tone: ${parsed.emailTone || 'professional and enthusiastic'}
+
+Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "body": "..."}]}`
+          },
+          { role: "user", content: `Generate messages for these accounts:\n${accountList}` }
+        ],
+        max_tokens: 3000,
+        temperature: 0.7,
+        response_format: { type: "json_object" },
+      });
+
+      let messages: any[] = [];
+      try {
+        const msgParsed = JSON.parse(msgCompletion.choices[0]?.message?.content || "{}");
+        messages = msgParsed.items || msgParsed.messages || [];
+      } catch { messages = []; }
+
+      const createdItems: any[] = [];
+      for (const qa of qualifyingAccounts) {
+        const msg = messages.find((m: any) => m.accountName === qa.name) || messages[createdItems.length];
+        const p = qa.products || {};
+        const aiPct = qa.totalArr > 0 ? ((p.ai || 0) / qa.totalArr) * 100 : 0;
+        const appTestPct = qa.totalArr > 0 ? ((p.applicationTesting || 0) / qa.totalArr) * 100 : 0;
+        
+        const item = await storage.createSellMoreItem({
+          tenantId,
+          campaignId: campaign.id,
+          assignedToName: msg?.aeName || qa.ae || null,
+          assignedToAe: qa.ae || null,
+          templateId: null,
+          templateName: "Campaign",
+          accountName: qa.name,
+          accountId: qa.id,
+          accountArr: qa.totalArr || 0,
+          accountAiPercent: aiPct,
+          accountAppTestPercent: appTestPct,
+          messageSubject: msg?.subject || `Action Required: ${qa.name}`,
+          messageBody: msg?.body || `Please review this account for expansion opportunities.`,
+          status: "pending_review",
+          createdById: userId!,
+          createdByName: userName,
+        });
+        createdItems.push(item);
+      }
+
+      await storage.updateSellMoreCampaignStats(campaign.id, tenantId);
+      const updatedCampaign = await storage.getSellMoreCampaign(campaign.id, tenantId);
+
+      res.json({
+        campaign: updatedCampaign,
+        items: createdItems,
+        message: `Created ${createdItems.length} action items from ${qualifyingAccounts.length} qualifying accounts`,
+      });
+    } catch (err) {
+      console.error("Create sell more campaign error:", err);
+      res.status(500).json({ message: "Failed to create campaign" });
     }
   });
 

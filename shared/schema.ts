@@ -787,6 +787,10 @@ export const sellMoreItems = pgTable("sell_more_items", {
   accountArr: real("account_arr"),
   accountAiPercent: real("account_ai_percent"),
   accountAppTestPercent: real("account_app_test_percent"),
+  campaignId: integer("campaign_id"),
+  assignedToName: text("assigned_to_name"),
+  assignedToAe: text("assigned_to_ae"),
+  recipientEmails: text("recipient_emails"),
   messageSubject: text("message_subject").notNull().default(""),
   messageBody: text("message_body").notNull().default(""),
   status: text("status").notNull().default("pending_review"),
@@ -802,3 +806,21 @@ export const sellMoreItems = pgTable("sell_more_items", {
 export const insertSellMoreItemSchema = createInsertSchema(sellMoreItems).omit({ id: true });
 export type SellMoreItem = typeof sellMoreItems.$inferSelect;
 export type InsertSellMoreItem = z.infer<typeof insertSellMoreItemSchema>;
+
+export const sellMoreCampaigns = pgTable("sell_more_campaigns", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  command: text("command").notNull(),
+  parsedCriteria: text("parsed_criteria"),
+  status: text("status").notNull().default("active"),
+  itemCount: integer("item_count").notNull().default(0),
+  approvedCount: integer("approved_count").notNull().default(0),
+  rejectedCount: integer("rejected_count").notNull().default(0),
+  createdById: integer("created_by_id").notNull(),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertSellMoreCampaignSchema = createInsertSchema(sellMoreCampaigns).omit({ id: true });
+export type SellMoreCampaign = typeof sellMoreCampaigns.$inferSelect;
+export type InsertSellMoreCampaign = z.infer<typeof insertSellMoreCampaignSchema>;
