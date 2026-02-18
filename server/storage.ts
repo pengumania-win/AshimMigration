@@ -254,7 +254,7 @@ export interface IStorage {
   createSwatUpdate(update: InsertSwatUpdate): Promise<SwatUpdate>;
 
   createForecastCallHistory(data: InsertForecastCallHistory): Promise<ForecastCallHistory>;
-  getForecastCallHistory(tenantId: number, quarter?: string): Promise<ForecastCallHistory[]>;
+  getForecastCallHistory(tenantId: number, quarter?: string, filters?: { submittedById?: number; geo?: string; area?: string; region?: string }): Promise<ForecastCallHistory[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1619,9 +1619,13 @@ export class DatabaseStorage implements IStorage {
     return entry;
   }
 
-  async getForecastCallHistory(tenantId: number, quarter?: string): Promise<ForecastCallHistory[]> {
+  async getForecastCallHistory(tenantId: number, quarter?: string, filters?: { submittedById?: number; geo?: string; area?: string; region?: string }): Promise<ForecastCallHistory[]> {
     const conditions = [eq(forecastCallHistory.tenantId, tenantId)];
     if (quarter) conditions.push(eq(forecastCallHistory.quarter, quarter));
+    if (filters?.submittedById) conditions.push(eq(forecastCallHistory.submittedById, filters.submittedById));
+    if (filters?.geo) conditions.push(sql`${filters.geo} = ANY(${forecastCallHistory.geoScope})`);
+    if (filters?.area) conditions.push(sql`${filters.area} = ANY(${forecastCallHistory.areaScope})`);
+    if (filters?.region) conditions.push(sql`${filters.region} = ANY(${forecastCallHistory.regionScope})`);
     return db.select().from(forecastCallHistory).where(and(...conditions)).orderBy(forecastCallHistory.submittedAt);
   }
 }

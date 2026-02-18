@@ -4407,6 +4407,9 @@ Guidelines:
         probable: Math.round(pr || 0),
         upside: Math.round(up || 0),
         territoryScope: filterLabel,
+        geoScope: geos.length > 0 ? geos : null,
+        areaScope: areas.length > 0 ? areas : null,
+        regionScope: regions.length > 0 ? regions : null,
         keyDeals: keyDeals || null,
         assumptions: assumptions || null,
         submittedById: userId,
@@ -4456,7 +4459,11 @@ Guidelines:
     try {
       const tenantId = req.session.tenantId!;
       const quarter = req.query.quarter as string | undefined;
-      const history = await storage.getForecastCallHistory(tenantId, quarter);
+      const submittedById = req.query.submittedById ? Number(req.query.submittedById) : undefined;
+      const geo = req.query.geo as string | undefined;
+      const area = req.query.area as string | undefined;
+      const region = req.query.region as string | undefined;
+      const history = await storage.getForecastCallHistory(tenantId, quarter, { submittedById, geo, area, region });
       res.json(history);
     } catch (err) {
       console.error("Call history error:", err);
