@@ -1,6 +1,7 @@
-import { useState, useEffect, createContext, useContext } from "react";
+import { useState, useEffect, useCallback, createContext, useContext, useRef } from "react";
 import { useLocation } from "wouter";
 import { BarChart3, Hammer, GitCompareArrows } from "lucide-react";
+import { createPortal } from "react-dom";
 import Forecast from "./Forecast";
 import ForecastBridge from "./ForecastBridge";
 import ForecastBuilder from "./ForecastBuilder";
@@ -20,38 +21,43 @@ function getActiveTab(): TabKey {
   return "forecast";
 }
 
-type ToolbarContextType = {
-  setToolbar: (node: React.ReactNode) => void;
-};
-const ToolbarContext = createContext<ToolbarContextType>({ setToolbar: () => {} });
-export const useToolbar = () => useContext(ToolbarContext);
+const ToolbarPortalContext = createContext<HTMLDivElement | null>(null);
+export function useToolbarPortal() {
+  return useContext(ToolbarPortalContext);
+}
+
+export function ToolbarSlot({ children }: { children: React.ReactNode }) {
+  const container = useToolbarPortal();
+  if (!container) return null;
+  return createPortal(children, container);
+}
 
 export default function ForecastModule() {
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<TabKey>(getActiveTab);
-  const [toolbar, setToolbar] = useState<React.ReactNode>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const [toolbarContainer, setToolbarContainer] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setActiveTab(getActiveTab());
-  }, [window.location.pathname]);
+  }, [location]);
 
   useEffect(() => {
-    const handlePopState = () => setActiveTab(getActiveTab());
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    if (toolbarRef.current) {
+      setToolbarContainer(toolbarRef.current);
+    }
   }, []);
 
-  const handleTabChange = (key: TabKey) => {
+  const handleTabChange = useCallback((key: TabKey) => {
     const tab = tabs.find(t => t.key === key);
     if (tab) {
-      setToolbar(null);
       setLocation(tab.path);
       setActiveTab(key);
     }
-  };
+  }, [setLocation]);
 
   return (
-    <ToolbarContext.Provider value={{ setToolbar }}>
+    <ToolbarPortalContext.Provider value={toolbarContainer}>
       <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-4" data-testid="forecast-module-page">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
@@ -75,17 +81,13 @@ export default function ForecastModule() {
               </button>
             ))}
           </div>
-          {toolbar && (
-            <div className="flex items-center gap-2 flex-wrap">
-              {toolbar}
-            </div>
-          )}
+          <div ref={toolbarRef} className="flex items-center gap-2 flex-wrap" />
         </div>
 
         {activeTab === "forecast" && <Forecast />}
         {activeTab === "builder" && <ForecastBuilder />}
         {activeTab === "bridge" && <ForecastBridge />}
       </div>
-    </ToolbarContext.Provider>
+    </ToolbarPortalContext.Provider>
   );
 }

@@ -52,6 +52,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { useLocation } from "wouter";
+import { ToolbarSlot } from "./ForecastModule";
 
 const formatWithCommas = (n: number) => n.toLocaleString("en-US");
 
@@ -1226,74 +1227,66 @@ export default function Forecast() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
-            <Button
-              variant={viewMode === "opportunity" ? "default" : "ghost"}
-              size="sm"
-              className="h-7 gap-1.5 text-xs rounded-md"
-              onClick={() => { setViewMode("opportunity"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
-              data-testid="button-opportunity-view"
-            >
-              <LayoutList className="h-3.5 w-3.5" />
-              Opportunity
-            </Button>
-            <Button
-              variant={viewMode === "account_sales" ? "default" : "ghost"}
-              size="sm"
-              className="h-7 gap-1.5 text-xs rounded-md"
-              onClick={() => { setViewMode("account_sales"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
-              data-testid="button-account-view"
-            >
-              <Building2 className="h-3.5 w-3.5" />
-              Account Sales
-            </Button>
-            <Button
-              variant={viewMode === "account_finance" ? "default" : "ghost"}
-              size="sm"
-              className="h-7 gap-1.5 text-xs rounded-md"
-              onClick={() => { setViewMode("account_finance"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
-              data-testid="button-finance-view"
-            >
-              <TrendingUp className="h-3.5 w-3.5" />
-              Finance Model
-            </Button>
-          </div>
-          <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-muted-foreground" />
-            <Select value={activeQuarter} onValueChange={setSelectedQuarter} data-testid="select-quarter">
-              <SelectTrigger className="w-[220px] h-9" data-testid="select-quarter-trigger">
-                <SelectValue placeholder="Select quarter" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL" data-testid="select-quarter-all">
-                  All Time Periods
-                </SelectItem>
-                {quarters.map(q => (
-                  <SelectItem key={q.value} value={q.value} data-testid={`select-quarter-${q.value}`}>
-                    <span className="flex items-center gap-2">
-                      {q.label}
-                      {q.isCurrent && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Current</Badge>}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setCollapseKey(k => k + 1)} data-testid="button-collapse-all">
-            <ChevronsDownUp className="mr-2 h-4 w-4" />
-            Collapse All
+    <div className="space-y-4">
+      <ToolbarSlot>
+        <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
+          <Button
+            variant={viewMode === "opportunity" ? "default" : "ghost"}
+            size="sm"
+            className="h-7 gap-1.5 text-xs rounded-md"
+            onClick={() => { setViewMode("opportunity"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
+            data-testid="button-opportunity-view"
+          >
+            <LayoutList className="h-3.5 w-3.5" />
+            Opportunity
           </Button>
-          <Button variant="outline" data-testid="button-export">
-            <Download className="mr-2 h-4 w-4" />
-            Export
+          <Button
+            variant={viewMode === "account_sales" ? "default" : "ghost"}
+            size="sm"
+            className="h-7 gap-1.5 text-xs rounded-md"
+            onClick={() => { setViewMode("account_sales"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
+            data-testid="button-account-view"
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            Account Sales
+          </Button>
+          <Button
+            variant={viewMode === "account_finance" ? "default" : "ghost"}
+            size="sm"
+            className="h-7 gap-1.5 text-xs rounded-md"
+            onClick={() => { setViewMode("account_finance"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
+            data-testid="button-finance-view"
+          >
+            <TrendingUp className="h-3.5 w-3.5" />
+            Finance Model
           </Button>
         </div>
-      </div>
+        <Select value={activeQuarter} onValueChange={setSelectedQuarter} data-testid="select-quarter">
+          <SelectTrigger className="w-[200px] h-8 text-xs" data-testid="select-quarter-trigger">
+            <Calendar className="h-3 w-3 mr-1 shrink-0" />
+            <SelectValue placeholder="Select quarter" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL" data-testid="select-quarter-all">All Time Periods</SelectItem>
+            {quarters.map(q => (
+              <SelectItem key={q.value} value={q.value} data-testid={`select-quarter-${q.value}`}>
+                <span className="flex items-center gap-2">
+                  {q.label}
+                  {q.isCurrent && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Current</Badge>}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setCollapseKey(k => k + 1)} data-testid="button-collapse-all">
+          <ChevronsDownUp className="h-3.5 w-3.5 mr-1" />
+          Collapse
+        </Button>
+        <Button variant="outline" size="sm" className="h-8 text-xs" data-testid="button-export">
+          <Download className="h-3.5 w-3.5 mr-1" />
+          Export
+        </Button>
+      </ToolbarSlot>
 
       <div className="flex items-center gap-2 flex-wrap" data-testid="filter-bar">
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1">

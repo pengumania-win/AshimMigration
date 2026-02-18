@@ -59,6 +59,7 @@ import {
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { ToolbarSlot } from "./ForecastModule";
 
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
@@ -839,59 +840,56 @@ export default function ForecastBuilder() {
 
   return (
     <div className="-mx-4 md:-mx-6 px-4 md:px-6 space-y-4" style={{ minHeight: "calc(100vh - 140px)" }} data-testid="page-forecast-builder">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="bg-muted rounded-lg p-0.5 flex" data-testid="toggle-view-mode">
-            <button
-              className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "deal_type" ? "bg-background shadow-sm" : ""}`}
-              onClick={() => setViewMode("deal_type")}
-              data-testid="btn-view-deal-type"
-            >
-              Deal Type
-            </button>
-            <button
-              className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "to_go" ? "bg-background shadow-sm" : ""}`}
-              onClick={() => setViewMode("to_go")}
-              data-testid="btn-view-to-go"
-            >
-              To Go
-            </button>
-          </div>
-          <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
-            <SelectTrigger className="w-56 h-9" data-testid="select-quarter">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {quarters.map(q => (
-                <SelectItem key={q.value} value={q.value}>
-                  {q.label} {q.isCurrent && "(Current)"}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {builderData?.filters && (
-            <>
-              <div className="w-px h-6 bg-border/60" />
-              <Filter className="size-3.5 text-muted-foreground" />
-              {(!builderData.scopeLevel || builderData.scopeLevel === "global" || builderData.scopeLevel === "geo") && renderFilterSelect("Geo", builderData.filters.geos, geoFilter, setGeoFilter)}
-              {(!builderData.scopeLevel || builderData.scopeLevel === "global" || builderData.scopeLevel === "geo" || builderData.scopeLevel === "area") && renderFilterSelect("Area", builderData.filters.areas, areaFilter, setAreaFilter)}
-              {renderFilterSelect("Region", builderData.filters.regions, regionFilter, setRegionFilter)}
-              {hasActiveFilters && (
-                <Button variant="ghost" size="sm" className="h-8 text-xs gap-1" onClick={() => { setGeoFilter([]); setAreaFilter([]); setRegionFilter([]); }} data-testid="btn-clear-filters">
-                  <X className="size-3" /> Clear
-                </Button>
-              )}
-            </>
-          )}
-          <div className="w-px h-6 bg-border/60" />
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setSettingsOpen(true)} data-testid="btn-builder-settings">
-            <Settings2 className="size-3.5" /> Thresholds
-          </Button>
-          <Button variant="outline" size="sm" className="gap-1.5" onClick={collapseAll} data-testid="btn-collapse-all">
-            <ChevronsDownUp className="size-3.5" /> Collapse All
-          </Button>
+      <ToolbarSlot>
+        <div className="bg-muted rounded-lg p-0.5 flex" data-testid="toggle-view-mode">
+          <button
+            className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "deal_type" ? "bg-background shadow-sm" : ""}`}
+            onClick={() => setViewMode("deal_type")}
+            data-testid="btn-view-deal-type"
+          >
+            Deal Type
+          </button>
+          <button
+            className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "to_go" ? "bg-background shadow-sm" : ""}`}
+            onClick={() => setViewMode("to_go")}
+            data-testid="btn-view-to-go"
+          >
+            To Go
+          </button>
         </div>
-      </div>
+        <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
+          <SelectTrigger className="w-[200px] h-8 text-xs" data-testid="select-quarter">
+            <Calendar className="h-3 w-3 mr-1 shrink-0" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {quarters.map(q => (
+              <SelectItem key={q.value} value={q.value}>
+                {q.label} {q.isCurrent && "(Current)"}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Button variant="outline" size="sm" className="h-8 text-xs gap-1" onClick={() => setSettingsOpen(true)} data-testid="btn-builder-settings">
+          <Settings2 className="size-3.5" /> Thresholds
+        </Button>
+        <Button variant="outline" size="sm" className="h-8 text-xs gap-1" onClick={collapseAll} data-testid="btn-collapse-all">
+          <ChevronsDownUp className="size-3.5" /> Collapse
+        </Button>
+      </ToolbarSlot>
+      {builderData?.filters && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <Filter className="size-3.5 text-muted-foreground" />
+          {(!builderData.scopeLevel || builderData.scopeLevel === "global" || builderData.scopeLevel === "geo") && renderFilterSelect("Geo", builderData.filters.geos, geoFilter, setGeoFilter)}
+          {(!builderData.scopeLevel || builderData.scopeLevel === "global" || builderData.scopeLevel === "geo" || builderData.scopeLevel === "area") && renderFilterSelect("Area", builderData.filters.areas, areaFilter, setAreaFilter)}
+          {renderFilterSelect("Region", builderData.filters.regions, regionFilter, setRegionFilter)}
+          {hasActiveFilters && (
+            <Button variant="ghost" size="sm" className="h-8 text-xs gap-1" onClick={() => { setGeoFilter([]); setAreaFilter([]); setRegionFilter([]); }} data-testid="btn-clear-filters">
+              <X className="size-3" /> Clear
+            </Button>
+          )}
+        </div>
+      )}
 
       {isLoading ? (
         <div className="flex items-center justify-center py-20">

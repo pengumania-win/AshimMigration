@@ -57,6 +57,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
+import { ToolbarSlot } from "./ForecastModule";
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
@@ -533,53 +534,51 @@ export default function ForecastBridge() {
   }, [bridgeData]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
-            <button
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "opportunities" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-              onClick={() => setViewMode("opportunities")}
-              data-testid="button-view-opportunities"
-            >
-              <FileText className="h-3.5 w-3.5" />
-              Opportunities
-            </button>
-            <button
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "accounts" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
-              onClick={() => setViewMode("accounts")}
-              data-testid="button-view-accounts"
-            >
-              <Building2 className="h-3.5 w-3.5" />
-              Accounts
-            </button>
-          </div>
-          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-            <DialogTrigger asChild>
-              <Button data-testid="button-take-snapshot">
-                <Camera className="h-4 w-4 mr-2" />
-                Take Snapshot
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Take Forecast Snapshot</DialogTitle>
-                <DialogDescription>Capture the current state of all opportunities for later comparison.</DialogDescription>
-              </DialogHeader>
-              <div className="space-y-2 py-4">
-                <Label>Snapshot Name</Label>
-                <Input data-testid="input-snapshot-name" placeholder="e.g., Week 6 Forecast" value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)} />
-              </div>
-              <DialogFooter>
-                <Button data-testid="button-save-snapshot" onClick={() => createSnapshotMutation.mutate(snapshotName)} disabled={!snapshotName.trim() || createSnapshotMutation.isPending}>
-                  {createSnapshotMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                  Save Snapshot
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+    <div className="space-y-4">
+      <ToolbarSlot>
+        <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
+          <button
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "opportunities" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            onClick={() => setViewMode("opportunities")}
+            data-testid="button-view-opportunities"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Opportunities
+          </button>
+          <button
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "accounts" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            onClick={() => setViewMode("accounts")}
+            data-testid="button-view-accounts"
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            Accounts
+          </button>
         </div>
-      </div>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogTrigger asChild>
+            <Button size="sm" className="h-8 text-xs" data-testid="button-take-snapshot">
+              <Camera className="h-3.5 w-3.5 mr-1" />
+              Snapshot
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Take Forecast Snapshot</DialogTitle>
+              <DialogDescription>Capture the current state of all opportunities for later comparison.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 py-4">
+              <Label>Snapshot Name</Label>
+              <Input data-testid="input-snapshot-name" placeholder="e.g., Week 6 Forecast" value={snapshotName} onChange={(e) => setSnapshotName(e.target.value)} />
+            </div>
+            <DialogFooter>
+              <Button data-testid="button-save-snapshot" onClick={() => createSnapshotMutation.mutate(snapshotName)} disabled={!snapshotName.trim() || createSnapshotMutation.isPending}>
+                {createSnapshotMutation.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                Save Snapshot
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </ToolbarSlot>
 
       <Card>
         <CardHeader className="pb-3">
