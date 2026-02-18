@@ -143,32 +143,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               );
             })}
 
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-all duration-200 whitespace-nowrap ${
-                    isAdminActive
-                      ? "bg-foreground text-background shadow-sm"
-                      : "text-muted-foreground hover:text-foreground hover:bg-accent"
-                  }`}
-                  data-testid="nav-admin"
-                >
-                  <Settings className="size-[15px]" strokeWidth={isAdminActive ? 2.5 : 2} />
-                  <span className="hidden md:inline">Admin</span>
-                  <ChevronDown className="size-3 opacity-50" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-48">
-                {adminNavigation.map((item) => (
-                  <DropdownMenuItem key={item.name} asChild>
-                    <Link href={item.href} className="flex items-center gap-2 cursor-pointer">
-                      <item.icon className="size-4" />
-                      {item.name}
-                    </Link>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
@@ -296,6 +270,28 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                             </DropdownMenuItem>
                           ))}
                         </div>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  </>
+                )}
+
+                {user?.role === "admin" && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger className="gap-2 cursor-pointer" data-testid="menu-admin">
+                        <Settings className="size-4" />
+                        Admin
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="w-48">
+                        {adminNavigation.map((item) => (
+                          <DropdownMenuItem key={item.name} asChild>
+                            <Link href={item.href} className="flex items-center gap-2 cursor-pointer">
+                              <item.icon className="size-4" />
+                              {item.name}
+                            </Link>
+                          </DropdownMenuItem>
+                        ))}
                       </DropdownMenuSubContent>
                     </DropdownMenuSub>
                   </>

@@ -1606,7 +1606,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 <SelectTrigger data-testid="select-assign-persona">
                   <SelectValue placeholder="Select persona..." />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                   {personas.map((p: any) => (
                     <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
                   ))}
@@ -1692,7 +1692,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                   <SelectTrigger data-testid="select-assign-geo">
                     <SelectValue placeholder="Any" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                     <SelectItem value="__none__">Any</SelectItem>
                     {(territoryValues?.geos || []).map((g: string) => (
                       <SelectItem key={g} value={g}>{g}</SelectItem>
@@ -1706,7 +1706,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                   <SelectTrigger data-testid="select-assign-area">
                     <SelectValue placeholder="Any" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                     <SelectItem value="__none__">Any</SelectItem>
                     {(territoryValues?.areas || []).map((a: string) => (
                       <SelectItem key={a} value={a}>{a}</SelectItem>
@@ -1720,7 +1720,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                   <SelectTrigger data-testid="select-assign-region">
                     <SelectValue placeholder="Any" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                     <SelectItem value="__none__">Any</SelectItem>
                     {(territoryValues?.regions || []).map((r: string) => (
                       <SelectItem key={r} value={r}>{r}</SelectItem>
@@ -1798,7 +1798,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 <SelectTrigger data-testid="select-edit-assign-persona">
                   <SelectValue placeholder="Select persona..." />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                   {personas.map((p: any) => (
                     <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
                   ))}
@@ -1812,7 +1812,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                   <SelectTrigger data-testid="select-edit-assign-geo">
                     <SelectValue placeholder="Any" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                     <SelectItem value="__none__">Any</SelectItem>
                     {(territoryValues?.geos || []).map((g: string) => (
                       <SelectItem key={g} value={g}>{g}</SelectItem>
@@ -1826,7 +1826,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                   <SelectTrigger data-testid="select-edit-assign-area">
                     <SelectValue placeholder="Any" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                     <SelectItem value="__none__">Any</SelectItem>
                     {(territoryValues?.areas || []).map((a: string) => (
                       <SelectItem key={a} value={a}>{a}</SelectItem>
@@ -1840,7 +1840,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                   <SelectTrigger data-testid="select-edit-assign-region">
                     <SelectValue placeholder="Any" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                     <SelectItem value="__none__">Any</SelectItem>
                     {(territoryValues?.regions || []).map((r: string) => (
                       <SelectItem key={r} value={r}>{r}</SelectItem>
@@ -1909,7 +1909,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 <SelectTrigger data-testid="select-bulk-persona">
                   <SelectValue placeholder="Select persona..." />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper" className="max-h-[200px] overflow-y-auto z-[9999]">
                   {personas.map((p: any) => (
                     <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
                   ))}

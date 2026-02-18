@@ -743,7 +743,22 @@ export async function registerRoutes(
         const msSinceFY = cm >= fyStart ? cm - fyStart : 12 - fyStart + cm;
         const cq = Math.floor(msSinceFY / 3) + 1;
         const currentQuarter = `Q${cq}-FY${fy}`;
-        const entries = await storage.getForecastEntries(tenantId, currentQuarter);
+        let entries = await storage.getForecastEntries(tenantId, currentQuarter);
+
+        const hasTerrFilters = !!(req.query.territoryUltimateGeo || req.query.territoryArea || req.query.territoryRegion);
+        if (hasTerrFilters && entries.length > 0) {
+          const matchingTerritoryIds = new Set<string>();
+          for (const o of opps) {
+            const geo = (o as any).territoryUltimateGeo || "Unassigned";
+            const area = (o as any).territoryArea || "Unassigned";
+            const region = (o as any).territoryRegion || "Unassigned";
+            matchingTerritoryIds.add(`geo-${geo}`);
+            matchingTerritoryIds.add(`area-${geo}|${area}`);
+            matchingTerritoryIds.add(`region-${geo}|${area}|${region}`);
+          }
+          entries = entries.filter(e => matchingTerritoryIds.has(e.territoryId));
+        }
+
         if (entries.length > 0) {
           myCall = entries.reduce((s, e) => s + (e.manualForecast || 0), 0);
         }

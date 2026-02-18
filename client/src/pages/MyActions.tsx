@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
+import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ import {
   Clock,
   User,
   MessageSquare,
+  X,
 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -103,6 +105,28 @@ const FUNCTION_TYPES = [
   { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50" },
 ];
 
+const MYACTIONS_FILTER_COLUMNS = [
+  { key: "functionType", label: "Function" },
+  { key: "status", label: "Status" },
+  { key: "accountName", label: "Account" },
+  { key: "assignedPersonName", label: "Assigned To" },
+];
+
+const MYACTIONS_STORAGE_KEY = "revpulse_myactions_visible_filters";
+const MYACTIONS_DEFAULT_FILTERS = ["functionType", "status"];
+
+function loadMyActionsVisibleFilters(): string[] {
+  try {
+    const saved = localStorage.getItem(MYACTIONS_STORAGE_KEY);
+    if (saved) return JSON.parse(saved);
+  } catch {}
+  return MYACTIONS_DEFAULT_FILTERS;
+}
+
+function saveMyActionsVisibleFilters(filters: string[]) {
+  localStorage.setItem(MYACTIONS_STORAGE_KEY, JSON.stringify(filters));
+}
+
 type SourceFilter = "all" | "account" | "deal";
 
 export default function MyActions() {
@@ -114,6 +138,8 @@ export default function MyActions() {
   const [nlpResult, setNlpResult] = useState<NlpResult | null>(null);
   const [nlpLoading, setNlpLoading] = useState(false);
   const [expandedThemes, setExpandedThemes] = useState(false);
+  const [multiFilters, setMultiFilters] = useState<Record<string, string[]>>({});
+  const [visibleFilters, setVisibleFilters] = useState<string[]>(loadMyActionsVisibleFilters);
   const queryClient = useQueryClient();
 
   const { data: assignments, isLoading: accountLoading } = useQuery<AssignmentEntry[]>({
@@ -187,8 +213,20 @@ export default function MyActions() {
         a.notes?.toLowerCase().includes(q)
       );
     }
+    if (multiFilters.functionType?.length) {
+      result = result.filter(a => multiFilters.functionType.includes(a.functionType));
+    }
+    if (multiFilters.status?.length) {
+      result = result.filter(a => multiFilters.status.includes(a.status));
+    }
+    if (multiFilters.accountName?.length) {
+      result = result.filter(a => multiFilters.accountName.includes(a.accountName));
+    }
+    if (multiFilters.assignedPersonName?.length) {
+      result = result.filter(a => multiFilters.assignedPersonName.includes(a.assignedPersonName));
+    }
     return result;
-  }, [accountActions, filterFunction, filterPerson, searchQuery, sourceFilter]);
+  }, [accountActions, filterFunction, filterPerson, searchQuery, sourceFilter, multiFilters]);
 
   const filteredDealActivity = useMemo<DealActivityItem[]>(() => {
     if (sourceFilter === "account") return [];
@@ -214,14 +252,29 @@ export default function MyActions() {
       })
       .map(c => ({ type: "comment" as const, data: c }));
 
-    const combined = [...actions, ...comments];
+    let combined = [...actions, ...comments];
     combined.sort((a, b) => {
       const dateA = new Date(a.data.createdAt).getTime();
       const dateB = new Date(b.data.createdAt).getTime();
       return dateB - dateA;
     });
+    if (multiFilters.status?.length) {
+      combined = combined.filter(item => {
+        if (item.type === "action") return multiFilters.status.includes(item.data.status);
+        return true;
+      });
+    }
+    if (multiFilters.accountName?.length) {
+      combined = combined.filter(item => multiFilters.accountName.includes(item.data.accountName));
+    }
+    if (multiFilters.assignedPersonName?.length) {
+      combined = combined.filter(item => {
+        if (item.type === "action") return multiFilters.assignedPersonName.includes(item.data.assignedTo);
+        return multiFilters.assignedPersonName.includes(item.data.authorName);
+      });
+    }
     return combined;
-  }, [dealActions, dealComments, filterPerson, searchQuery, sourceFilter]);
+  }, [dealActions, dealComments, filterPerson, searchQuery, sourceFilter, multiFilters]);
 
   const functionCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -233,6 +286,64 @@ export default function MyActions() {
 
   const totalAccountActions = accountActions.length;
   const totalDealActivity = dealActions.length + dealComments.length;
+
+  const filterOptionValues = useMemo(() => {
+    const sets: Record<string, Set<string>> = {
+      functionType: new Set(),
+      status: new Set(),
+      accountName: new Set(),
+      assignedPersonName: new Set(),
+    };
+    accountActions.forEach(a => {
+      if (a.functionType) sets.functionType.add(a.functionType);
+      if (a.status) sets.status.add(a.status);
+      if (a.accountName) sets.accountName.add(a.accountName);
+      if (a.assignedPersonName) sets.assignedPersonName.add(a.assignedPersonName);
+    });
+    dealActions.forEach(a => {
+      if (a.status) sets.status.add(a.status);
+      if (a.accountName) sets.accountName.add(a.accountName);
+      if (a.assignedTo) sets.assignedPersonName.add(a.assignedTo);
+    });
+    dealComments.forEach(c => {
+      if (c.accountName) sets.accountName.add(c.accountName);
+      if (c.authorName) sets.assignedPersonName.add(c.authorName);
+    });
+    const opts: Record<string, string[]> = {};
+    Object.keys(sets).forEach(k => { opts[k] = Array.from(sets[k]).sort(); });
+    return opts;
+  }, [accountActions, dealActions, dealComments]);
+
+  const scopedFilterColumns = useMemo(() => {
+    return MYACTIONS_FILTER_COLUMNS;
+  }, []);
+
+  useEffect(() => {
+    const allowedKeys = scopedFilterColumns.map(c => c.key);
+    setVisibleFilters(prev => {
+      const reconciled = prev.filter(k => allowedKeys.includes(k));
+      if (reconciled.length === prev.length) return prev;
+      return reconciled.length > 0 ? reconciled : allowedKeys.slice(0, 2);
+    });
+  }, [scopedFilterColumns]);
+
+  const handleMultiFilterChange = useCallback((key: string, values: string[]) => {
+    setMultiFilters(prev => ({ ...prev, [key]: values }));
+  }, []);
+
+  const handleToggleVisibleFilter = useCallback((key: string) => {
+    setVisibleFilters(prev => {
+      const next = prev.includes(key) ? prev.filter(k => k !== key) : [...prev, key];
+      saveMyActionsVisibleFilters(next);
+      return next;
+    });
+  }, []);
+
+  const clearAllMultiFilters = useCallback(() => {
+    setMultiFilters({});
+  }, []);
+
+  const hasActiveMultiFilters = Object.values(multiFilters).some(v => v.length > 0);
 
   const runNlpSummary = async () => {
     setNlpLoading(true);
@@ -343,6 +454,40 @@ export default function MyActions() {
             </Button>
           )}
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2" data-testid="myactions-multi-filters">
+        {visibleFilters.map(fk => {
+          const col = scopedFilterColumns.find(c => c.key === fk);
+          if (!col) return null;
+          return (
+            <MultiSelectFilter
+              key={fk}
+              label={col.label}
+              filterKey={fk}
+              options={filterOptionValues[fk] || []}
+              selected={multiFilters[fk] || []}
+              onChange={handleMultiFilterChange}
+            />
+          );
+        })}
+        <FilterCustomizer
+          allColumns={scopedFilterColumns}
+          visibleFilters={visibleFilters}
+          onToggle={handleToggleVisibleFilter}
+        />
+        {hasActiveMultiFilters && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+            onClick={clearAllMultiFilters}
+            data-testid="button-clear-all-myactions-filters"
+          >
+            <X className="h-3 w-3" />
+            Clear All
+          </Button>
+        )}
       </div>
 
       {sourceFilter !== "deal" && (
