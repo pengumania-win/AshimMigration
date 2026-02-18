@@ -826,29 +826,63 @@ export async function registerRoutes(
         const isGlobalScope = !scope;
         const hasTerrFilters = !!(req.query.territoryUltimateGeo || req.query.territoryArea || req.query.territoryRegion);
 
-        if (!isGlobalScope || hasTerrFilters) {
-          const userId = req.session.userId!;
-          const userEntries = entries.filter(e => e.submittedBy === userId);
-          if (userEntries.length > 0) {
-            entries = userEntries;
-          }
+        const matchingTerritoryIds = new Set<string>();
+        for (const o of opps) {
+          const geo = (o as any).territoryUltimateGeo || "Unassigned";
+          const area = (o as any).territoryArea || "Unassigned";
+          const region = (o as any).territoryRegion || "Unassigned";
+          matchingTerritoryIds.add(`geo-${geo}`);
+          matchingTerritoryIds.add(`area-${geo}|${area}`);
+          matchingTerritoryIds.add(`region-${geo}|${area}|${region}`);
         }
 
-        if (hasTerrFilters && entries.length > 0) {
-          const matchingTerritoryIds = new Set<string>();
-          for (const o of opps) {
-            const geo = (o as any).territoryUltimateGeo || "Unassigned";
-            const area = (o as any).territoryArea || "Unassigned";
-            const region = (o as any).territoryRegion || "Unassigned";
-            matchingTerritoryIds.add(`geo-${geo}`);
-            matchingTerritoryIds.add(`area-${geo}|${area}`);
-            matchingTerritoryIds.add(`region-${geo}|${area}|${region}`);
+        if (isGlobalScope && !hasTerrFilters) {
+          if (entries.length > 0) {
+            const geoEntries = entries.filter(e => e.territoryId.startsWith("geo-"));
+            if (geoEntries.length > 0) {
+              myCall = geoEntries.reduce((s, e) => s + (e.manualForecast || 0), 0);
+            } else {
+              myCall = entries.reduce((s, e) => s + (e.manualForecast || 0), 0);
+            }
           }
-          entries = entries.filter(e => matchingTerritoryIds.has(e.territoryId));
-        }
+        } else {
+          const scopeLevel = getEffectiveScopeLevel(scope);
+          const allowedPrefixes: string[] = [];
+          if (scopeLevel === "area") {
+            allowedPrefixes.push("area-", "region-");
+          } else if (scopeLevel === "region") {
+            allowedPrefixes.push("region-");
+          } else {
+            allowedPrefixes.push("geo-", "area-", "region-");
+          }
 
-        if (entries.length > 0) {
-          myCall = entries.reduce((s, e) => s + (e.manualForecast || 0), 0);
+          const scopeMatched = entries.filter(e =>
+            matchingTerritoryIds.has(e.territoryId) &&
+            allowedPrefixes.some(p => e.territoryId.startsWith(p))
+          );
+
+          if (scopeMatched.length > 0) {
+            const rootPrefix = allowedPrefixes[0];
+            const rootMatched = scopeMatched.filter(e => e.territoryId.startsWith(rootPrefix));
+            if (rootMatched.length > 0) {
+              myCall = rootMatched.reduce((s, e) => s + (e.manualForecast || 0), 0);
+            } else {
+              myCall = scopeMatched.reduce((s, e) => s + (e.manualForecast || 0), 0);
+            }
+          } else {
+            let qOpps = opps;
+            const qRange = getFiscalQuarterRange(currentQuarter, (tenant?.fiscalYearStart || "jan").toLowerCase());
+            if (qRange) {
+              qOpps = qOpps.filter(o => oppInQuarterRange(o, qRange));
+            }
+            const cwBooked = qOpps.filter(o => o.stage === "Closed Won Booked").reduce((s, o) => s + getOppIarr(o), 0);
+            const cwPending = qOpps.filter(o => o.stage === "Closed Won Pending").reduce((s, o) => s + getOppIarr(o), 0);
+            const cw = cwBooked + cwPending;
+            const remaining = qOpps.filter(o => o.stage !== "Closed Won Booked" && o.stage !== "Closed Won Pending" && isOpen(o.stage));
+            const commitForecast = remaining.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getOppIarr(o), 0);
+            const probableForecast = remaining.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getOppIarr(o), 0);
+            myCall = cw + commitForecast + probableForecast;
+          }
         }
       } catch (_) {}
 
