@@ -6060,19 +6060,85 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
   app.post("/api/admin/user-assignments", requireAuth, async (req, res) => {
     const tenantId = req.session.tenantId!;
     const userId = (req as any).user?.id || req.session.userId;
-    const { personaId, targetUserId, territoryGeo, territoryArea, territoryRegion, territoryName, mirrorPersonaIds } = req.body;
-    if (!personaId || !targetUserId) return res.status(400).json({ message: "personaId and targetUserId required" });
-    const assignment = await storage.createUserPersonaAssignment({
-      tenantId, userId: targetUserId, personaId,
-      territoryGeo: territoryGeo || null,
-      territoryArea: territoryArea || null,
-      territoryRegion: territoryRegion || null,
-      territoryName: territoryName || null,
-      mirrorPersonaIds: mirrorPersonaIds || [],
-      isActive: true,
-      assignedById: userId,
-    });
-    res.json(assignment);
+    const { personaId, targetUserId, employees: employeeList, territoryGeo, territoryArea, territoryRegion, territoryName, mirrorPersonaIds, geo, area, region } = req.body;
+    if (!personaId) return res.status(400).json({ message: "personaId required" });
+
+    const geoVal = geo || territoryGeo || null;
+    const areaVal = area || territoryArea || null;
+    const regionVal = region || territoryRegion || null;
+
+    if (targetUserId) {
+      const assignment = await storage.createUserPersonaAssignment({
+        tenantId, userId: targetUserId, personaId,
+        territoryGeo: geoVal,
+        territoryArea: areaVal,
+        territoryRegion: regionVal,
+        territoryName: territoryName || null,
+        mirrorPersonaIds: mirrorPersonaIds || [],
+        isActive: true,
+        assignedById: userId,
+      });
+      return res.json(assignment);
+    }
+
+    if (employeeList && Array.isArray(employeeList) && employeeList.length > 0) {
+      const DEFAULT_PASSWORD = "betatest321";
+      const hashedPw = await hashPassword(DEFAULT_PASSWORD);
+      const results: any[] = [];
+      const seenEmails = new Set<string>();
+
+      for (const emp of employeeList) {
+        const rawEmail = emp.email || emp.emailPrimaryWork;
+        if (!rawEmail) continue;
+        const email = rawEmail.trim().toLowerCase();
+        if (seenEmails.has(email)) continue;
+        seenEmails.add(email);
+
+        let existingUser = await storage.getUserByEmail(email);
+        let autoCreated = false;
+
+        if (existingUser && existingUser.tenantId !== tenantId) {
+          continue;
+        }
+
+        if (!existingUser) {
+          try {
+            const nameParts = (emp.fullName || emp.name || "").trim().split(/\s+/);
+            const firstName = nameParts[0] || "User";
+            const lastName = nameParts.slice(1).join(" ") || "";
+            existingUser = await storage.createUser({
+              email,
+              password: hashedPw,
+              firstName,
+              lastName,
+              role: "user",
+              tenantId,
+            });
+            autoCreated = true;
+          } catch (e: any) {
+            continue;
+          }
+        }
+
+        const assignment = await storage.createUserPersonaAssignment({
+          tenantId,
+          userId: existingUser.id,
+          personaId,
+          territoryGeo: geoVal,
+          territoryArea: areaVal,
+          territoryRegion: regionVal,
+          territoryName: territoryName || null,
+          mirrorPersonaIds: mirrorPersonaIds || [],
+          isActive: true,
+          assignedById: userId,
+        });
+        results.push({ assignment, user: { id: existingUser.id, email: existingUser.email }, autoCreated });
+      }
+
+      return res.json({ assignments: results, count: results.length });
+    }
+
+    return res.status(400).json({ message: "Either targetUserId or employees array required" });
   });
 
   app.patch("/api/admin/user-assignments/:id", requireAuth, async (req, res) => {

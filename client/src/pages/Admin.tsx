@@ -840,13 +840,23 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
 
   const assignMutation = useMutation({
     mutationFn: async (data: any) => {
-      await apiRequest("POST", "/api/admin/user-assignments", data);
+      const res = await apiRequest("POST", "/api/admin/user-assignments", data);
+      return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/user-assignments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
       setShowAssignDialog(false);
       resetAssignForm();
-      toast({ title: "Users assigned successfully" });
+      const count = data?.count || 1;
+      const autoCreated = data?.assignments?.filter((a: any) => a.autoCreated)?.length || 0;
+      toast({
+        title: `${count} user(s) assigned successfully`,
+        description: autoCreated > 0 ? `${autoCreated} new account(s) were auto-created.` : undefined,
+      });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to assign users", description: err.message || "Please try again.", variant: "destructive" });
     },
   });
 
@@ -1589,7 +1599,9 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                         onClick={() => toggleEmployee(emp)}
                         data-testid={`btn-select-employee-${emp.id}`}
                       >
-                        <Checkbox checked={isSelected} className="pointer-events-none" />
+                        <div className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 ${isSelected ? "bg-primary border-primary" : "border-muted-foreground/40"}`}>
+                          {isSelected && <CheckCircle2 className="h-3 w-3 text-primary-foreground" />}
+                        </div>
                         <div className="flex-1 min-w-0">
                           <div className="font-medium truncate">{emp.fullName || "Unknown"}</div>
                           <div className="text-xs text-muted-foreground truncate">{emp.emailPrimaryWork || "No email"} {emp.businessTitle ? `· ${emp.businessTitle}` : ""}</div>
@@ -1597,7 +1609,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                         {hasUser ? (
                           <Badge variant="outline" className="text-xs bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">Linked</Badge>
                         ) : (
-                          <Badge variant="outline" className="text-xs bg-amber-50 text-amber-700 border-amber-200 shrink-0">No Account</Badge>
+                          <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200 shrink-0">Auto-Create</Badge>
                         )}
                       </button>
                     );
@@ -1622,7 +1634,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                     })}
                   </div>
                   {matchedUserIds.some((m: any) => !m.matched) && (
-                    <p className="text-xs text-amber-600">Some employees don't have matching system accounts (by email). They will be skipped.</p>
+                    <p className="text-xs text-blue-600">Employees without existing accounts will have one created automatically with their email.</p>
                   )}
                 </div>
               )}
@@ -1695,12 +1707,17 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
             <Button variant="outline" onClick={() => setShowAssignDialog(false)}>Cancel</Button>
             <Button
               data-testid="button-save-assignment"
-              disabled={!assignPersonaId || matchedUserIds.filter((m: any) => m.matched).length === 0 || assignMutation.isPending}
+              disabled={!assignPersonaId || selectedEmployees.length === 0 || assignMutation.isPending}
               onClick={() => {
-                const validUserIds = matchedUserIds.filter((m: any) => m.matched).map((m: any) => m.userId);
+                const empPayload = selectedEmployees.map((emp: any) => ({
+                  emailPrimaryWork: emp.emailPrimaryWork,
+                  fullName: emp.fullName,
+                  employeeId: emp.id,
+                  matched: matchedUserIds.find((m: any) => m.employeeId === emp.id)?.matched || false,
+                }));
                 assignMutation.mutate({
                   personaId: Number(assignPersonaId),
-                  userIds: validUserIds,
+                  employees: empPayload,
                   geo: assignGeo && assignGeo !== "__none__" ? assignGeo : null,
                   area: assignArea && assignArea !== "__none__" ? assignArea : null,
                   region: assignRegion && assignRegion !== "__none__" ? assignRegion : null,
@@ -1709,7 +1726,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
               }}
             >
               {assignMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Assign {matchedUserIds.filter((m: any) => m.matched).length > 0 ? `(${matchedUserIds.filter((m: any) => m.matched).length})` : ""}
+              Assign ({selectedEmployees.length})
             </Button>
           </DialogFooter>
         </DialogContent>
