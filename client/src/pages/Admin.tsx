@@ -973,19 +973,27 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
             <CardDescription>Click sections to expand and configure your persona hierarchy</CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
-            <Accordion type="multiple" className="w-full">
+            <Accordion type="multiple" defaultValue={["step1"]} className="w-full">
               <AccordionItem value="step1" data-testid="guide-step-1">
                 <AccordionTrigger className="text-sm font-medium">
                   <span className="flex items-center gap-2">
                     <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">1</Badge>
-                    Define Personas
+                    Define Personas & Territory Levels
                   </span>
                 </AccordionTrigger>
                 <AccordionContent>
                   <p className="text-sm text-muted-foreground mb-2">
-                    Create personas like "CRO", "Geo VP", "Area VP", "Regional Director", "AE", or "Finance Partner". Each persona defines what a user type can see and do.
+                    Create personas like "CRO", "Geo VP", "Area VP", "Regional Director", "AE", or "Finance Partner". Each persona defines what a user type can see and do, including their territory level (Global, Geo, Area, Region, or Territory) which controls data visibility.
                   </p>
-                  <Button size="sm" variant="outline" onClick={() => { resetForm(); setShowCreate(true); }} data-testid="button-guide-create-persona">
+                  <div className="flex gap-2 flex-wrap mb-3">
+                    {TERRITORY_LEVELS.map(t => (
+                      <Badge key={t.value} variant="secondary" className="text-xs flex items-center gap-1">
+                        <t.icon className="h-3 w-3" />
+                        {t.label}: {t.desc}
+                      </Badge>
+                    ))}
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => { resetForm(); setShowCreate(true); setTimeout(() => document.getElementById("persona-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }} data-testid="button-guide-create-persona">
                     <Plus className="mr-1 h-3 w-3" /> Create a Persona
                   </Button>
                 </AccordionContent>
@@ -994,27 +1002,6 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 <AccordionTrigger className="text-sm font-medium">
                   <span className="flex items-center gap-2">
                     <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">2</Badge>
-                    Set Territory Levels
-                  </span>
-                </AccordionTrigger>
-                <AccordionContent>
-                  <p className="text-sm text-muted-foreground mb-2">
-                    Each persona operates at a specific territory level: Global, Geo, Area, Region, or Territory. This controls what data they can see in the hierarchy.
-                  </p>
-                  <div className="flex gap-2 flex-wrap">
-                    {TERRITORY_LEVELS.map(t => (
-                      <Badge key={t.value} variant="secondary" className="text-xs flex items-center gap-1">
-                        <t.icon className="h-3 w-3" />
-                        {t.label}: {t.desc}
-                      </Badge>
-                    ))}
-                  </div>
-                </AccordionContent>
-              </AccordionItem>
-              <AccordionItem value="step3" data-testid="guide-step-3">
-                <AccordionTrigger className="text-sm font-medium">
-                  <span className="flex items-center gap-2">
-                    <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">3</Badge>
                     Assign Users to Personas
                   </span>
                 </AccordionTrigger>
@@ -1027,10 +1014,10 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                   </Button>
                 </AccordionContent>
               </AccordionItem>
-              <AccordionItem value="step4" data-testid="guide-step-4">
+              <AccordionItem value="step3" data-testid="guide-step-3">
                 <AccordionTrigger className="text-sm font-medium">
                   <span className="flex items-center gap-2">
-                    <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">4</Badge>
+                    <Badge variant="outline" className="bg-indigo-100 text-indigo-700 border-indigo-200">3</Badge>
                     Configure Cross-Persona Access
                   </span>
                 </AccordionTrigger>
@@ -1065,7 +1052,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
               )}
               <Button
                 data-testid="button-create-persona"
-                onClick={() => { resetForm(); setShowCreate(true); }}
+                onClick={() => { resetForm(); setShowCreate(true); setTimeout(() => document.getElementById("persona-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }}
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Create Persona
@@ -1162,7 +1149,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
       </Card>
 
       {showCreate && (
-        <Card className="border-primary/30">
+        <Card id="persona-form" className="border-primary/30">
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle>{editingPersona ? "Edit Persona" : "Create Persona"}</CardTitle>
