@@ -81,6 +81,30 @@ function Router() {
         )}
       </Route>
 
+      <Route path="/app/forecast/bridge">
+        {() => (
+          <ProtectedRoute>
+            <RouteGuard>
+              <AppShell>
+                <ForecastModule />
+              </AppShell>
+            </RouteGuard>
+          </ProtectedRoute>
+        )}
+      </Route>
+
+      <Route path="/app/forecast/builder">
+        {() => (
+          <ProtectedRoute>
+            <RouteGuard>
+              <AppShell>
+                <ForecastModule />
+              </AppShell>
+            </RouteGuard>
+          </ProtectedRoute>
+        )}
+      </Route>
+
       <Route path="/app/:rest*">
         {(params) => (
           <ProtectedRoute>
@@ -88,8 +112,6 @@ function Router() {
               <AppShell>
                 <Switch>
                   <Route path="/app/dashboard" component={Dashboard} />
-                  <Route path="/app/forecast/bridge" component={ForecastModule} />
-                  <Route path="/app/forecast/builder" component={ForecastModule} />
                   <Route path="/app/forecast" component={ForecastModule} />
                   <Route path="/app/bridge">{() => <Redirect to="/app/forecast/bridge" />}</Route>
                   <Route path="/app/builder">{() => <Redirect to="/app/forecast/builder" />}</Route>
