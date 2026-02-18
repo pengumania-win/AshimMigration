@@ -463,6 +463,18 @@ function applyTerritoryScopeToOpps(opps: any[], scope: { geo: string | null; are
   });
 }
 
+async function getScopedAccountKeys(tenantId: number, scope: { geo: string | null; area: string | null; region: string | null; territory: string | null } | null): Promise<Set<string> | null> {
+  if (!scope) return null;
+  const opps = await storage.getOpportunities(tenantId);
+  const scopedOpps = applyTerritoryScopeToOpps(opps, scope);
+  const keys = new Set<string>();
+  for (const o of scopedOpps) {
+    if (o.ultimateParentIdLong) keys.add(o.ultimateParentIdLong);
+    if (o.accountIdLong) keys.add(o.accountIdLong);
+  }
+  return keys;
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -4374,13 +4386,18 @@ Guidelines:
   app.get("/api/deal-workspace/all", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const [actions, comments, opps] = await Promise.all([
         storage.getAllDealActions(tenantId),
         storage.getAllDealComments(tenantId),
         storage.getOpportunities(tenantId),
       ]);
+      const scopedOpps = applyTerritoryScopeToOpps(opps, scope);
+      const scopedKeys = new Set<string>();
       const nameMap = new Map<string, string>();
-      for (const o of opps) {
+      for (const o of scopedOpps) {
+        if (o.ultimateParentIdLong) scopedKeys.add(o.ultimateParentIdLong);
+        if (o.accountIdLong) scopedKeys.add(o.accountIdLong);
         if (o.customerName && !nameMap.has(o.accountIdLong || "")) {
           nameMap.set(o.accountIdLong || "", o.customerName);
         }
@@ -4388,8 +4405,10 @@ Guidelines:
           nameMap.set(o.ultimateParentIdLong || "", o.customerName);
         }
       }
-      const resolvedActions = actions.map(a => ({ ...a, accountName: nameMap.get(a.accountKey) || a.accountKey }));
-      const resolvedComments = comments.map(c => ({ ...c, accountName: nameMap.get(c.accountKey) || c.accountKey }));
+      const filteredActions = scope ? actions.filter(a => scopedKeys.has(a.accountKey)) : actions;
+      const filteredComments = scope ? comments.filter(c => scopedKeys.has(c.accountKey)) : comments;
+      const resolvedActions = filteredActions.map(a => ({ ...a, accountName: nameMap.get(a.accountKey) || a.accountKey }));
+      const resolvedComments = filteredComments.map(c => ({ ...c, accountName: nameMap.get(c.accountKey) || c.accountKey }));
       res.json({ actions: resolvedActions, comments: resolvedComments });
     } catch (err) {
       res.status(500).json({ message: "Failed to load deal workspace data" });
@@ -4557,8 +4576,11 @@ Guidelines:
   app.get("/api/account-assignments/my-actions", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = (req as any).user.tenantId;
+      const scope = await getTerritoryScope(req);
       const assignments = await storage.getAccountFunctionalAssignments(tenantId);
-      res.json(assignments);
+      const scopedKeys = await getScopedAccountKeys(tenantId, scope);
+      const filtered = scopedKeys ? assignments.filter(a => scopedKeys.has(a.accountKey)) : assignments;
+      res.json(filtered);
     } catch (err) {
       console.error("My actions error:", err);
       res.status(500).json({ message: "Failed to load your actions" });
@@ -5661,8 +5683,11 @@ Return your response as JSON with this structure:
   app.get("/api/sell-more/items", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const items = await storage.getSellMoreItems(tenantId);
-      res.json(items);
+      const scopedKeys = await getScopedAccountKeys(tenantId, scope);
+      const filtered = scopedKeys ? items.filter(i => scopedKeys.has(i.accountId)) : items;
+      res.json(filtered);
     } catch (err) {
       console.error("Get sell more items error:", err);
       res.status(500).json({ message: "Failed to get sell more items" });
@@ -5834,7 +5859,10 @@ Return a JSON object with an "items" key containing an array of these objects. E
       if (!campaign) return res.status(404).json({ message: "Campaign not found" });
       await storage.updateSellMoreCampaignStats(campaignId, tenantId);
       const updated = await storage.getSellMoreCampaign(campaignId, tenantId);
-      const items = await storage.getSellMoreCampaignItems(campaignId, tenantId);
+      const allItems = await storage.getSellMoreCampaignItems(campaignId, tenantId);
+      const scope = await getTerritoryScope(req);
+      const scopedKeys = await getScopedAccountKeys(tenantId, scope);
+      const items = scopedKeys ? allItems.filter(i => scopedKeys.has(i.accountId)) : allItems;
       res.json({ ...updated, items });
     } catch (err) {
       console.error("Get campaign detail error:", err);
@@ -5846,12 +5874,27 @@ Return a JSON object with an "items" key containing an array of these objects. E
   app.get("/api/sell-more/campaigns", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
       const campaigns = await storage.getSellMoreCampaigns(tenantId);
       for (const c of campaigns) {
         await storage.updateSellMoreCampaignStats(c.id, tenantId);
       }
       const updated = await storage.getSellMoreCampaigns(tenantId);
-      res.json(updated);
+      if (!scope) {
+        res.json(updated);
+        return;
+      }
+      const scopedKeys = await getScopedAccountKeys(tenantId, scope);
+      if (!scopedKeys) { res.json(updated); return; }
+      const allItems = await storage.getSellMoreItems(tenantId);
+      const scopedItemCampaignIds = new Set<number>();
+      for (const item of allItems) {
+        if (scopedKeys.has(item.accountId) && item.campaignId) {
+          scopedItemCampaignIds.add(item.campaignId);
+        }
+      }
+      const filtered = updated.filter(c => scopedItemCampaignIds.has(c.id));
+      res.json(filtered);
     } catch (err) {
       console.error("Get sell more campaigns error:", err);
       res.status(500).json({ message: "Failed to get campaigns" });
