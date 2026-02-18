@@ -6,15 +6,6 @@ import {
   CardHeader, 
   CardTitle 
 } from "@/components/ui/card";
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { 
@@ -33,12 +24,9 @@ import {
 import { 
   ArrowUpRight, 
   ArrowDownRight, 
-  AlertTriangle, 
-  TrendingUp, 
   DollarSign, 
   Target, 
   Briefcase,
-  Zap,
   GripHorizontal,
   Loader2,
   Volume2,
@@ -154,11 +142,6 @@ const kpiColorMap: Record<string, { gradient: string; border: string }> = {
   "indigo-500": { gradient: "linear-gradient(135deg, rgba(99,102,241,0.1) 0%, transparent 60%)", border: "rgba(99,102,241,0.18)" },
 };
 
-const statColorMap: Record<string, string> = {
-  good: "linear-gradient(135deg, rgba(52,211,153,0.06) 0%, transparent 60%)",
-  warning: "linear-gradient(135deg, rgba(245,158,11,0.06) 0%, transparent 60%)",
-  bad: "linear-gradient(135deg, rgba(239,68,68,0.06) 0%, transparent 60%)",
-};
 
 const DASH_STORAGE_KEY = "revpulse_dashboard_visible_filters";
 const DASH_DEFAULT_FILTERS = ["forecastCategory", "territoryUltimateGeo", "territoryArea", "stage"];
@@ -196,15 +179,9 @@ export default function Dashboard() {
     return filterQueryString ? `${base}?${filterQueryString}` : base;
   }, [filterQueryString]);
 
-  const atRiskUrl = useMemo(() => {
-    const base = "/api/dashboard/at-risk";
-    return filterQueryString ? `${base}?${filterQueryString}` : base;
-  }, [filterQueryString]);
-
   const { data: filterOptionsData } = useQuery<any>({ queryKey: ["/api/forecast/filter-options"] });
   const { data: kpiData, isLoading: kpiLoading } = useQuery<any>({ queryKey: [kpiUrl] });
   const { data: trendData, isLoading: trendLoading } = useQuery<any[]>({ queryKey: ["/api/dashboard/trend"] });
-  const { data: atRiskData, isLoading: riskLoading } = useQuery<any[]>({ queryKey: [atRiskUrl] });
 
   const currentQuarter = useMemo(() => {
     const now = new Date();
@@ -215,6 +192,36 @@ export default function Dashboard() {
   const { data: callHistoryData } = useQuery<any[]>({ queryKey: [`/api/dashboard/call-history?quarter=${currentQuarter}`] });
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [aiSummaryLoading, setAiSummaryLoading] = useState(false);
+  const [aiSummaryFetched, setAiSummaryFetched] = useState(false);
+
+  useEffect(() => {
+    if (!callHistoryData || callHistoryData.length === 0 || aiSummaryFetched || aiSummaryLoading) return;
+    setAiSummaryFetched(true);
+    setAiSummaryLoading(true);
+    const latest = callHistoryData[callHistoryData.length - 1];
+    authFetch("/api/dashboard/call-summary", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        callAmount: latest.callAmount,
+        closedWon: latest.closedWon,
+        committed: latest.committed,
+        probable: latest.probable,
+        upside: latest.upside,
+        quota: kpiData?.quota || 0,
+        prediction: kpiData?.prediction || 0,
+        keyDeals: latest.keyDeals,
+        assumptions: latest.assumptions,
+      }),
+    })
+      .then(resp => {
+        if (!resp.ok) throw new Error("API error");
+        return resp.json();
+      })
+      .then(data => setAiSummary(data.summary || "Unable to generate summary."))
+      .catch(() => setAiSummary("Unable to generate summary."))
+      .finally(() => setAiSummaryLoading(false));
+  }, [callHistoryData, kpiData, aiSummaryFetched, aiSummaryLoading]);
 
   const dashScopeLevel = filterOptionsData?.scopeLevel || "global";
   const filterColumns: { key: string; label: string }[] = useMemo(() => {
@@ -250,7 +257,6 @@ export default function Dashboard() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/kpis"] });
       queryClient.invalidateQueries({ queryKey: ["/api/dashboard/trend"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/at-risk"] });
     }
   });
 
@@ -300,7 +306,6 @@ export default function Dashboard() {
     }
   };
 
-  const atRiskDeals = atRiskData || [];
 
   const forecastTrend = (trendData || []).map((item: any) => ({
     name: item.week,
@@ -378,7 +383,7 @@ export default function Dashboard() {
     return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
   };
 
-  const isLoading = kpiLoading || trendLoading || riskLoading;
+  const isLoading = kpiLoading || trendLoading;
 
   if (isLoading) {
     return (
@@ -456,8 +461,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="flex gap-4 animate-in fade-in slide-in-from-bottom-4 duration-500" style={{ height: "calc(100vh - 120px)" }}>
-      <div className="flex-1 space-y-6 overflow-y-auto pr-2 scrollbar-thin" style={{ flex: "1" }}>
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight">Executive Overview</h1>
@@ -564,56 +568,11 @@ export default function Dashboard() {
       {(callHistoryData && callHistoryData.length > 0) && (
         <Card className="shadow-sm border-0" data-testid="card-call-history" style={{ background: "rgba(15,23,42,0.02)", backdropFilter: "blur(8px)", border: "1px solid rgba(148,163,184,0.1)" }}>
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-base font-semibold tracking-tight">Forecast Call History</CardTitle>
-                <CardDescription className="text-xs opacity-60">
-                  Your submitted forecast calls over time
-                </CardDescription>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 text-xs"
-                disabled={aiSummaryLoading}
-                data-testid="button-ai-summary"
-                onClick={async () => {
-                  setAiSummaryLoading(true);
-                  setAiSummary(null);
-                  try {
-                    const latest = callHistoryData[callHistoryData.length - 1];
-                    const resp = await authFetch("/api/dashboard/call-summary", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        callAmount: latest.callAmount,
-                        closedWon: latest.closedWon,
-                        committed: latest.committed,
-                        probable: latest.probable,
-                        upside: latest.upside,
-                        quota: kpiData?.quota || 0,
-                        prediction: kpiData?.prediction || 0,
-                        keyDeals: latest.keyDeals,
-                        assumptions: latest.assumptions,
-                      }),
-                    });
-                    if (!resp.ok) throw new Error("API error");
-                    const data = await resp.json();
-                    setAiSummary(data.summary || "Unable to generate summary.");
-                  } catch {
-                    setAiSummary("Unable to generate summary.");
-                  } finally {
-                    setAiSummaryLoading(false);
-                  }
-                }}
-              >
-                {aiSummaryLoading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5" />
-                )}
-                AI Summary
-              </Button>
+            <div>
+              <CardTitle className="text-base font-semibold tracking-tight">Forecast Call History</CardTitle>
+              <CardDescription className="text-xs opacity-60">
+                Your submitted forecast calls over time
+              </CardDescription>
             </div>
           </CardHeader>
           <CardContent>
@@ -686,11 +645,17 @@ export default function Dashboard() {
                 </div>
               ))}
             </div>
-            {aiSummary && (
+            {(aiSummaryLoading || aiSummary) && (
               <div className="mt-3 p-3 rounded-lg" style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.12)" }} data-testid="text-ai-summary">
                 <div className="flex items-start gap-2">
-                  <Sparkles className="h-3.5 w-3.5 mt-0.5 text-indigo-400 shrink-0" />
-                  <p className="text-xs leading-relaxed" style={{ color: "rgba(148,163,184,0.9)" }}>{aiSummary}</p>
+                  {aiSummaryLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 mt-0.5 text-indigo-400 shrink-0 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5 mt-0.5 text-indigo-400 shrink-0" />
+                  )}
+                  <p className="text-xs leading-relaxed" style={{ color: "rgba(148,163,184,0.9)" }}>
+                    {aiSummaryLoading ? "Generating AI summary..." : aiSummary}
+                  </p>
                 </div>
               </div>
             )}
@@ -698,8 +663,7 @@ export default function Dashboard() {
         </Card>
       )}
 
-      <div className="grid gap-4 md:grid-cols-7">
-        <Card className="col-span-4 shadow-sm border-0" style={{ background: "rgba(15,23,42,0.02)", backdropFilter: "blur(8px)", border: "1px solid rgba(148,163,184,0.1)" }}>
+      <Card className="shadow-sm border-0" style={{ background: "rgba(15,23,42,0.02)", backdropFilter: "blur(8px)", border: "1px solid rgba(148,163,184,0.1)" }}>
           <CardHeader>
             <CardTitle className="text-base font-semibold tracking-tight">Forecast Trend</CardTitle>
             <CardDescription className="text-xs opacity-60">
@@ -750,114 +714,7 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card className="col-span-3 shadow-sm flex flex-col">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-500" />
-              At Risk Deals
-            </CardTitle>
-            <CardDescription>
-              High value opportunities with recent risk signals
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex-1 overflow-auto p-0">
-             <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead>Deal</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="text-right">Score</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {atRiskDeals.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={3} className="text-center text-muted-foreground py-8">
-                        No at-risk deals found. Click "Run Sync" to seed demo data.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    atRiskDeals.map((deal: any) => (
-                      <TableRow key={deal.id} className="group cursor-pointer hover:bg-muted/50" data-testid={`row-deal-${deal.id}`}>
-                        <TableCell className="font-medium">
-                          <Link href={`/app/deal/${deal.id}`}>
-                             <div className="flex flex-col">
-                               <span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">{deal.accountName}</span>
-                               <span className="text-xs text-muted-foreground truncate max-w-[120px]">{deal.name}</span>
-                             </div>
-                          </Link>
-                        </TableCell>
-                        <TableCell className="text-right font-mono text-xs">
-                          {formatCurrency(deal.iArr)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                           <Badge variant={deal.riskScore > 80 ? "destructive" : "secondary"} className="font-mono">
-                             {deal.riskScore}
-                           </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-          </CardContent>
-          <div className="p-4 border-t border-border bg-muted/20">
-             <Button variant="ghost" size="sm" className="w-full text-xs" asChild>
-                <Link href="/app/pipeline">View all pipeline risks</Link>
-             </Button>
-          </div>
-        </Card>
-      </div>
-
-       <div className="grid gap-4 md:grid-cols-3">
-         {[
-           { label: "Pipeline Coverage", value: pipeline && gap ? `${(pipeline / gap).toFixed(1)}x` : "0.0x", desc: pipeline && gap && (pipeline / gap) > 3 ? "Healthy (>3.0x)" : "Below target (<3.0x)", status: "good" },
-           { label: "Slipped Deals", value: "12", desc: "$450k pushed to next qtr", status: "bad" },
-           { label: "Stale Opportunities", value: "8", desc: "No activity > 14 days", status: "warning" },
-         ].map((stat, i) => (
-           <Card
-             key={i}
-             className="shadow-sm border-0 overflow-hidden relative"
-             style={{
-               background: statColorMap[stat.status] || statColorMap.warning,
-               backdropFilter: "blur(12px)",
-               WebkitBackdropFilter: "blur(12px)",
-               border: "1px solid rgba(148,163,184,0.1)",
-             }}
-           >
-             <div
-               style={{
-                 position: "absolute",
-                 top: 0,
-                 left: 0,
-                 right: 0,
-                 height: "40%",
-                 background: "linear-gradient(180deg, rgba(255,255,255,0.04) 0%, transparent 100%)",
-                 pointerEvents: "none",
-               }}
-             />
-             <CardHeader className="pb-2 relative">
-               <CardTitle className="text-sm font-medium text-muted-foreground">{stat.label}</CardTitle>
-             </CardHeader>
-             <CardContent className="relative">
-                <div className="text-3xl font-extrabold tracking-tight">{stat.value}</div>
-                <div className={
-                  `text-xs mt-1.5 font-semibold ${
-                    stat.status === 'good' ? 'text-emerald-500' : 
-                    stat.status === 'bad' ? 'text-destructive' : 
-                    'text-amber-500'
-                  }`
-                }>
-                  {stat.desc}
-                </div>
-             </CardContent>
-           </Card>
-         ))}
-      </div>
-      </div>
-      <div className="hidden lg:block shrink-0" style={{ width: "18%" }}>
-        <AIChatPanel />
-      </div>
+      <AIChatPanel />
     </div>
   );
 }
