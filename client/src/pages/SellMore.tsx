@@ -10,16 +10,19 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
 } from "@/components/ui/dialog";
 import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import {
   Rocket, Search, Check, X, Trash2, Eye, Copy,
   Loader2, Zap, Mail, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, Clock, BarChart3, Send,
-  MessageSquare, Megaphone, Users, Plus,
+  MessageSquare, Megaphone, Users, Plus, Trophy, Target,
 } from "lucide-react";
 
 type SellMoreItem = {
@@ -67,6 +70,25 @@ const fmtCurrency = (v: number) =>
   `$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 const fmtPct = (v: number | null) => v != null ? `${v.toFixed(2)}%` : "—";
 
+const GAMIFY_METRICS = [
+  { value: "actions_completed", label: "Actions Completed (#)" },
+  { value: "closed_won_iarr", label: "Closed Won iARR ($)" },
+  { value: "pipeline_created", label: "Pipeline Created ($)" },
+  { value: "deals_closed", label: "Deals Closed (#)" },
+  { value: "meetings_booked", label: "Meetings Booked (#)" },
+];
+
+const GAMIFY_BADGES = [
+  { emoji: "🏆", name: "Champion" },
+  { emoji: "🔥", name: "On Fire" },
+  { emoji: "⭐", name: "Star Seller" },
+  { emoji: "🚀", name: "Rocket" },
+  { emoji: "💎", name: "Diamond" },
+  { emoji: "🎯", name: "Sharpshooter" },
+  { emoji: "👑", name: "King/Queen" },
+  { emoji: "⚡", name: "Lightning" },
+];
+
 export default function SellMore() {
   const { toast } = useToast();
   const qc = useQueryClient();
@@ -80,6 +102,13 @@ export default function SellMore() {
   const [copied, setCopied] = useState<number | null>(null);
   const [commandText, setCommandText] = useState("");
   const [expandedCampaigns, setExpandedCampaigns] = useState<Set<number>>(new Set());
+  const [gamifyOpen, setGamifyOpen] = useState(false);
+  const [gamifyCampaignCommand, setGamifyCampaignCommand] = useState("");
+  const [gamifyTitle, setGamifyTitle] = useState("");
+  const [gamifyMetric, setGamifyMetric] = useState("actions_completed");
+  const [gamifyTarget, setGamifyTarget] = useState("");
+  const [gamifyEndDate, setGamifyEndDate] = useState("");
+  const [gamifyBadge, setGamifyBadge] = useState("🏆");
 
   const { data: items = [], isLoading } = useQuery<SellMoreItem[]>({
     queryKey: ["/api/sell-more/items"],
@@ -156,12 +185,23 @@ export default function SellMore() {
     onSuccess: (data: any) => {
       qc.invalidateQueries({ queryKey: ["/api/sell-more/items"] });
       qc.invalidateQueries({ queryKey: ["/api/sell-more/campaigns"] });
+      const savedCommand = commandText.trim();
       setCommandText("");
       if (data.items?.length > 0) {
         toast({
           title: "Campaign created",
           description: `Created ${data.items.length} action items`,
         });
+        setGamifyCampaignCommand(savedCommand);
+        const shortTitle = savedCommand.length > 60 ? savedCommand.slice(0, 60) + "..." : savedCommand;
+        setGamifyTitle(shortTitle);
+        setGamifyTarget(String(data.items.length));
+        const twoWeeks = new Date();
+        twoWeeks.setDate(twoWeeks.getDate() + 14);
+        setGamifyEndDate(twoWeeks.toISOString().split("T")[0]);
+        setGamifyMetric("actions_completed");
+        setGamifyBadge("🏆");
+        setGamifyOpen(true);
       } else {
         toast({
           title: "Campaign created",
@@ -221,9 +261,39 @@ export default function SellMore() {
     setTimeout(() => setCopied(null), 2000);
   };
 
+  const gamifyMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", "/api/challenges", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["/api/challenges"] });
+      toast({ title: "Challenge created!", description: "Your team can now compete on the leaderboard." });
+      setGamifyOpen(false);
+    },
+    onError: (e: any) => toast({ title: "Failed to create challenge", description: e.message, variant: "destructive" }),
+  });
+
   const handleSubmitCommand = () => {
     if (!commandText.trim()) return;
     campaignMutation.mutate(commandText.trim());
+  };
+
+  const handleCreateChallenge = () => {
+    if (!gamifyTitle || !gamifyTarget || !gamifyEndDate) return;
+    const today = new Date().toISOString().split("T")[0];
+    gamifyMutation.mutate({
+      title: gamifyTitle,
+      description: gamifyCampaignCommand,
+      metric: gamifyMetric,
+      metricLabel: GAMIFY_METRICS.find(m => m.value === gamifyMetric)?.label || gamifyMetric,
+      targetValue: gamifyTarget,
+      challengeType: "individual",
+      startDate: today,
+      endDate: gamifyEndDate,
+      badgeEmoji: gamifyBadge,
+      badgeName: GAMIFY_BADGES.find(b => b.emoji === gamifyBadge)?.name || "Champion",
+    });
   };
 
   const statusBadge = (status: string) => {
@@ -626,6 +696,73 @@ export default function SellMore() {
           </Tabs>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={gamifyOpen} onOpenChange={setGamifyOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Trophy className="h-5 w-5 text-amber-500" />
+              Gamify This Campaign?
+            </DialogTitle>
+          </DialogHeader>
+          <DialogDescription>
+            Turn this campaign into a challenge so your team can compete, track progress, and earn badges on the leaderboard.
+          </DialogDescription>
+          <div className="space-y-4 mt-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Challenge Title</label>
+              <Input value={gamifyTitle} onChange={e => setGamifyTitle(e.target.value)} placeholder="e.g. App Testing Outreach Sprint" data-testid="input-gamify-title" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">Metric</label>
+                <Select value={gamifyMetric} onValueChange={setGamifyMetric}>
+                  <SelectTrigger data-testid="select-gamify-metric"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {GAMIFY_METRICS.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-muted-foreground mb-1 block">Target</label>
+                <Input type="number" value={gamifyTarget} onChange={e => setGamifyTarget(e.target.value)} placeholder="e.g. 10" data-testid="input-gamify-target" />
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">End Date</label>
+              <Input type="date" value={gamifyEndDate} onChange={e => setGamifyEndDate(e.target.value)} data-testid="input-gamify-end" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground mb-1 block">Badge</label>
+              <div className="flex gap-1.5 flex-wrap">
+                {GAMIFY_BADGES.map((b) => (
+                  <button
+                    key={b.emoji}
+                    onClick={() => setGamifyBadge(b.emoji)}
+                    className={`text-xl p-1 rounded-lg border-2 transition-all ${gamifyBadge === b.emoji ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/30 scale-110' : 'border-transparent hover:border-muted-foreground/30'}`}
+                    title={b.name}
+                    data-testid={`btn-gamify-badge-${b.name.toLowerCase().replace(/\//g, '-')}`}
+                  >
+                    {b.emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="mt-4 gap-2">
+            <Button variant="outline" onClick={() => setGamifyOpen(false)} data-testid="btn-skip-gamify">Skip</Button>
+            <Button
+              onClick={handleCreateChallenge}
+              disabled={!gamifyTitle || !gamifyTarget || !gamifyEndDate || gamifyMutation.isPending}
+              className="gap-1.5 bg-amber-500 hover:bg-amber-600 text-white"
+              data-testid="btn-submit-gamify"
+            >
+              {gamifyMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trophy className="h-4 w-4" />}
+              Create Challenge
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!previewItem} onOpenChange={open => { if (!open) setPreviewItem(null); }}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
