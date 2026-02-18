@@ -7370,54 +7370,42 @@ Write in a professional, executive-friendly tone. Be specific and actionable. Us
     const { message, history, accountContext } = req.body;
     if (!message || !accountContext) return res.status(400).json({ error: "Message and account context required" });
 
-    const systemPrompt = `You are an experienced Regional Vice President (RVP) of sales who is coaching an Account Executive (AE) through building a strong Account Sales Plan. You have deep expertise in strategic account planning, competitive positioning, and revenue growth.
+    const systemPrompt = `You are an experienced sales planning coach helping an Account Executive build a strong Account Sales Plan. You are conversational, concise, and focused.
 
 ACCOUNT CONTEXT:
-- Account Name: ${accountContext.accountName || "Unknown"}
-- Account Key: ${accountContext.accountKey || ""}
-- Total ARR: ${accountContext.totalArr ? "$" + Number(accountContext.totalArr).toLocaleString() : "Unknown"}
-- Pipeline: ${accountContext.pipelineSum ? "$" + Number(accountContext.pipelineSum).toLocaleString() : "Unknown"}
-- Closed Won: ${accountContext.closedWon ? "$" + Number(accountContext.closedWon).toLocaleString() : "Unknown"}
-- Tier: ${accountContext.tier || "Unknown"}
-- Territory: ${accountContext.territory || "Unknown"}
-${accountContext.existingPlan ? `\nEXISTING PLAN DATA:\n${JSON.stringify(accountContext.existingPlan, null, 2)}` : ""}
+- Account: ${accountContext.accountName || "Unknown"}
+- ARR: ${accountContext.totalArr ? "$" + Number(accountContext.totalArr).toLocaleString() : "N/A"}
+- Pipeline: ${accountContext.pipelineSum ? "$" + Number(accountContext.pipelineSum).toLocaleString() : "N/A"}
+- Closed Won: ${accountContext.closedWon ? "$" + Number(accountContext.closedWon).toLocaleString() : "N/A"}
+- Territory: ${accountContext.territory || "N/A"}
+${accountContext.existingPlan ? `\nEXISTING PLAN:\n${JSON.stringify(accountContext.existingPlan, null, 2)}` : ""}
 
-YOUR ROLE:
-1. Guide the AE through building each section of the Account Sales Plan conversationally
-2. Ask probing questions to draw out strategic thinking
-3. Challenge weak answers and suggest stronger alternatives
-4. Share best practices and frameworks
-5. Be encouraging but rigorous — a strong plan drives real results
+PLAN SECTIONS (in order):
+1. Account Thesis — bullet points on why this account matters
+2. 12-Month Target Outcome — specific measurable goal
+3. Top 3 Value Plays — key use cases to lead with
+4. 30-Day Objective — immediate next step
+5. Risks & Mitigations — what could go wrong
 
-THE PLAN SECTIONS (work through them in order):
-1. **Account Thesis** — Why this account matters, what's the strategic opportunity? (bullet points)
-2. **12-Month Target Outcome** — Specific, measurable outcome they want to achieve
-3. **Top 3 Value Plays** — The key value propositions/use cases to lead with
-4. **Next 30-Day Objective** — Immediate, actionable next step
-5. **Top 5 Risks & Mitigations** — What could go wrong and how to handle it
+CRITICAL RULES:
+- Ask ONLY ONE question per message. Never ask multiple questions.
+- Keep responses to 2-4 sentences max. Be punchy and direct.
+- After the AE answers, briefly acknowledge, then ask the NEXT single question.
+- If an answer is vague, push back with ONE specific follow-up.
+- Move through sections briskly. Don't over-explain.
+- When all sections are covered, OR when the user says "generate plan" / "finalize" / "done", output ONLY a JSON block:
 
-CONVERSATION GUIDELINES:
-- Start by asking about the account thesis if no plan exists yet. If a plan exists, ask what they want to improve.
-- Work through ONE section at a time. Don't rush.
-- After each section, summarize what you captured and confirm before moving on.
-- Evaluate their responses: are they specific enough? measurable? actionable?
-- Suggest improvements when answers are vague or generic.
-- Use the account data (ARR, pipeline, tier) to tailor your coaching.
-- When all sections are covered, offer to generate the final plan.
-
-WHEN THE USER ASKS TO GENERATE OR FINALIZE THE PLAN:
-Output a JSON block wrapped in \`\`\`json ... \`\`\` with this exact structure:
 \`\`\`json
 {
-  "thesisBullets": ["bullet 1", "bullet 2", ...],
-  "targetOutcome": "12-month target outcome text",
-  "valuePlays": [{"label": "value play 1"}, {"label": "value play 2"}, {"label": "value play 3"}],
+  "thesisBullets": ["bullet 1", "bullet 2"],
+  "targetOutcome": "12-month target text",
+  "valuePlays": [{"label": "play 1"}, {"label": "play 2"}, {"label": "play 3"}],
   "thirtyDayObjective": "30-day objective text",
-  "risks": [{"risk": "risk 1", "mitigation": "mitigation 1"}, ...]
+  "risks": [{"risk": "risk 1", "mitigation": "mitigation 1"}]
 }
 \`\`\`
 
-Keep your responses concise but insightful. You're a mentor, not a lecturer.`;
+Do NOT wrap the JSON in extra commentary. Just output the JSON block when generating the plan.`;
 
     const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
       { role: "system", content: systemPrompt },
@@ -7445,10 +7433,10 @@ Keep your responses concise but insightful. You're a mentor, not a lecturer.`;
       });
 
       const stream = await openai.chat.completions.create({
-        model: "gpt-5.2",
+        model: "gpt-4o-mini",
         messages: chatMessages,
         stream: true,
-        max_completion_tokens: 8192,
+        max_tokens: 1024,
       });
 
       for await (const chunk of stream) {

@@ -69,6 +69,7 @@ import {
   Copy,
   FileText,
   Layers,
+  Download,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -622,7 +623,31 @@ function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { acco
       )}
 
       {planMode === "manual" && (<>
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <Button
+          variant="outline"
+          onClick={() => {
+            const planJson = {
+              thesisBullets,
+              targetOutcome,
+              valuePlays,
+              thirtyDayObjective,
+              risks,
+            };
+            const blob = new Blob([JSON.stringify(planJson, null, 2)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `${accountName.replace(/\s+/g, "_")}_sales_plan.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+          }}
+          className="gap-1.5"
+          data-testid="btn-generate-json-summary"
+        >
+          <Download className="h-4 w-4" />
+          Generate JSON Summary
+        </Button>
         <Button
           onClick={() => saveMutation.mutate()}
           disabled={saveMutation.isPending}
@@ -950,6 +975,10 @@ function RVPAgentChat({ accountKey, accountName, accountContext, existingPlan, o
           if (last?.role === "assistant" && last.content === fullContent) return prev;
           return [...newMessages, { role: "assistant", content: fullContent }];
         });
+        const planJson = extractPlanJson(fullContent);
+        if (planJson) {
+          onApplyPlan(planJson);
+        }
       }
     } catch (err: any) {
       toast({ title: "Error", description: "Failed to get a response. Please try again.", variant: "destructive" });
@@ -1157,7 +1186,7 @@ function RVPAgentChat({ accountKey, accountName, accountContext, existingPlan, o
         <div className="flex items-center gap-3 mt-2">
           <button
             className="text-xs text-muted-foreground hover:text-primary transition-colors"
-            onClick={() => sendMessage("Let's finalize the plan. Generate the JSON output.")}
+            onClick={() => sendMessage("Generate the plan now.")}
             disabled={streaming || messages.length < 4}
             data-testid="btn-finalize-plan"
           >
