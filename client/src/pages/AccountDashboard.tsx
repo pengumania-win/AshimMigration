@@ -591,6 +591,7 @@ export default function AccountDashboard() {
 
   const [selectedRun, setSelectedRun] = useState<any>(null);
   const [copiedRunId, setCopiedRunId] = useState<number | null>(null);
+  const [oppsExpanded, setOppsExpanded] = useState(false);
 
   const agentExecuteMutation = useMutation({
     mutationFn: async (templateId: number) => {
@@ -1053,52 +1054,63 @@ export default function AccountDashboard() {
       <SwatTeamSection accountKey={accountKey} accountName={data.accountName} navigate={navigate} />
 
       <Card>
-        <CardHeader>
-          <CardTitle>Opportunities ({data.opportunities.length})</CardTitle>
-          <CardDescription>All deals associated with this account</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {data.opportunities.length === 0 ? (
-            <p className="text-center py-8 text-sm text-muted-foreground/50">No opportunities found</p>
-          ) : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead className="text-right w-[110px]">iARR</TableHead>
-                    <TableHead className="w-[110px]">Stage</TableHead>
-                    <TableHead className="w-[110px]">Category</TableHead>
-                    <TableHead className="w-[100px]">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.opportunities.map(opp => {
-                    const isClosed = (opp.status || "").toLowerCase().includes("closed") || (opp.forecastCategory || "").toLowerCase().includes("closed");
-                    return (
-                      <TableRow key={opp.id} data-testid={`row-opp-${opp.id}`}>
-                        <TableCell>
-                          <div>
-                            <p className="text-sm font-medium">{opp.name}</p>
-                            <p className="text-xs text-muted-foreground">{opp.accountName}</p>
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(opp.iArr)}</TableCell>
-                        <TableCell><Badge variant="outline" className="text-xs">{opp.stage}</Badge></TableCell>
-                        <TableCell>
-                          <Badge variant={isClosed ? "default" : "secondary"} className="text-xs">{opp.forecastCategory}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <span className={`text-xs font-medium ${isClosed ? "text-green-600" : "text-blue-600"}`}>{opp.status || "Open"}</span>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+        <CardHeader 
+          className="cursor-pointer select-none" 
+          onClick={() => setOppsExpanded(!oppsExpanded)}
+          data-testid="toggle-opportunities-card"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>Opportunities ({data.opportunities.length})</CardTitle>
+              <CardDescription>All deals associated with this account</CardDescription>
             </div>
-          )}
-        </CardContent>
+            {oppsExpanded ? <ChevronUp className="h-5 w-5 text-muted-foreground" /> : <ChevronDown className="h-5 w-5 text-muted-foreground" />}
+          </div>
+        </CardHeader>
+        {oppsExpanded && (
+          <CardContent>
+            {data.opportunities.length === 0 ? (
+              <p className="text-center py-8 text-sm text-muted-foreground/50">No opportunities found</p>
+            ) : (
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead className="text-right w-[110px]">iARR</TableHead>
+                      <TableHead className="w-[110px]">Stage</TableHead>
+                      <TableHead className="w-[110px]">Category</TableHead>
+                      <TableHead className="w-[100px]">Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.opportunities.map(opp => {
+                      const isClosed = (opp.status || "").toLowerCase().includes("closed") || (opp.forecastCategory || "").toLowerCase().includes("closed");
+                      return (
+                        <TableRow key={opp.id} data-testid={`row-opp-${opp.id}`}>
+                          <TableCell>
+                            <div>
+                              <p className="text-sm font-medium">{opp.name}</p>
+                              <p className="text-xs text-muted-foreground">{opp.accountName}</p>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-semibold tabular-nums">{formatCurrency(opp.iArr)}</TableCell>
+                          <TableCell><Badge variant="outline" className="text-xs">{opp.stage}</Badge></TableCell>
+                          <TableCell>
+                            <Badge variant={isClosed ? "default" : "secondary"} className="text-xs">{opp.forecastCategory}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            <span className={`text-xs font-medium ${isClosed ? "text-green-600" : "text-blue-600"}`}>{opp.status || "Open"}</span>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        )}
       </Card>
 
       <Dialog open={!!selectedRun} onOpenChange={() => setSelectedRun(null)}>

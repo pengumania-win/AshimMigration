@@ -91,16 +91,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   });
 
   const navigation = [
-    { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard },
-    { name: "Forecast", href: "/app/forecast", icon: BarChart3 },
-    { name: "Bridge", href: "/app/bridge", icon: GitCompareArrows },
-    { name: "Builder", href: "/app/builder", icon: Hammer },
-    { name: "Accounts", href: "/app/ruby", icon: Gem },
-    { name: "Sell More", href: "/app/sell-more", icon: Rocket },
-    { name: "Challenges", href: "/app/challenges", icon: Trophy },
-    { name: "My Actions", href: "/app/my-actions", icon: ClipboardList },
-    { name: "Alerts", href: "/app/alerts", icon: Bell },
+    { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard, slug: "dashboard" },
+    { name: "Forecast", href: "/app/forecast", icon: BarChart3, slug: "forecast" },
+    { name: "Bridge", href: "/app/bridge", icon: GitCompareArrows, slug: "bridge" },
+    { name: "Builder", href: "/app/builder", icon: Hammer, slug: "builder" },
+    { name: "Accounts", href: "/app/ruby", icon: Gem, slug: "accounts" },
+    { name: "Sell More", href: "/app/sell-more", icon: Rocket, slug: "sell-more" },
+    { name: "Challenges", href: "/app/challenges", icon: Trophy, slug: "challenges" },
+    { name: "My Actions", href: "/app/my-actions", icon: ClipboardList, slug: "my-actions" },
+    { name: "Alerts", href: "/app/alerts", icon: Bell, slug: "alerts" },
   ];
+
+  const allowedNav = user?.allowedNavItems;
+  const filteredNavigation = (!allowedNav || allowedNav.length === 0)
+    ? navigation
+    : navigation.filter(item => allowedNav.includes(item.slug));
 
   const adminNavigation = [
     { name: "Admin Center", href: "/app/admin", icon: Settings },
@@ -124,7 +129,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <nav className="flex items-center gap-0.5 overflow-x-auto scrollbar-none">
-            {navigation.map((item) => {
+            {filteredNavigation.map((item) => {
               const isActive = location === item.href || location.startsWith(`${item.href}/`);
               return (
                 <Link key={item.name} href={item.href}>

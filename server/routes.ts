@@ -475,6 +475,56 @@ async function getScopedAccountKeys(tenantId: number, scope: { geo: string | nul
   return keys;
 }
 
+async function getUserPersonaInfo(req: Request): Promise<{ personaName: string; userEmail: string } | null> {
+  const tenantId = req.session?.tenantId ?? (req as any).user?.tenantId;
+  const userId = req.session?.userId ?? (req as any).user?.id;
+  if (!userId || !tenantId) return null;
+
+  const assignment = await storage.getUserPersonaAssignment(userId, tenantId);
+  if (!assignment) return null;
+
+  const persona = await storage.getPersona(assignment.personaId);
+  if (!persona) return null;
+
+  const user = await storage.getUser(userId);
+  return { personaName: persona.name, userEmail: user?.email || "" };
+}
+
+async function getPersonaScopedAccountKeys(req: Request): Promise<Set<string> | null> {
+  const info = await getUserPersonaInfo(req);
+  if (!info) return null;
+
+  const pName = info.personaName.toLowerCase();
+  const tenantId = req.session?.tenantId ?? (req as any).user?.tenantId;
+  if (!tenantId) return null;
+
+  if (pName === "customer success manager" || pName === "execution user") {
+    const keys = new Set<string>();
+
+    const assignments = await storage.getAccountFunctionalAssignments(tenantId);
+    for (const a of assignments) {
+      if (a.assignedPersonEmail && a.assignedPersonEmail.toLowerCase() === info.userEmail.toLowerCase()) {
+        keys.add(a.accountKey);
+      }
+    }
+
+    if (pName === "execution user") {
+      const allSwatTeams = await storage.getSwatTeams(tenantId);
+      for (const team of allSwatTeams) {
+        const members = await storage.getSwatMembers(team.id, tenantId);
+        const isMember = members.some(m => m.email && m.email.toLowerCase() === info.userEmail.toLowerCase());
+        if (isMember && team.accountKey) {
+          keys.add(team.accountKey);
+        }
+      }
+    }
+
+    return keys;
+  }
+
+  return null;
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -653,6 +703,16 @@ export async function registerRoutes(
     if (!user) {
       return res.status(401).json({ message: "User not found" });
     }
+    let allowedNavItems: string[] = [];
+    if (user.tenantId) {
+      const assignment = await storage.getUserPersonaAssignment(user.id, user.tenantId);
+      if (assignment) {
+        const persona = await storage.getPersona(assignment.personaId);
+        if (persona && persona.allowedNavItems) {
+          allowedNavItems = persona.allowedNavItems;
+        }
+      }
+    }
     res.json({
       id: user.id,
       email: user.email,
@@ -660,6 +720,7 @@ export async function registerRoutes(
       lastName: user.lastName,
       role: user.role,
       tenantId: user.tenantId,
+      allowedNavItems,
     });
   });
 
@@ -3232,12 +3293,17 @@ export async function registerRoutes(
         });
       }
 
-      const scopedAccounts = scope ? mergedAccounts.filter(a => {
+      let scopedAccounts = scope ? mergedAccounts.filter(a => {
         if (scope.geo && a.territoryGeo !== scope.geo) return false;
         if (scope.area && a.territoryArea !== scope.area) return false;
         if (scope.region && a.territoryRegion !== scope.region) return false;
         return true;
       }) : mergedAccounts;
+
+      const personaKeys = await getPersonaScopedAccountKeys(req);
+      if (personaKeys) {
+        scopedAccounts = scopedAccounts.filter(a => personaKeys.has(a.ultimateParentIdLong));
+      }
 
       const mapAccount = (a: MergedAccount, tier: "ruby" | "emerald" | "topaz" | "none") => {
         const plan = planMap.get(a.ultimateParentIdLong);
@@ -4491,6 +4557,11 @@ Guidelines:
       const accountKey = req.params.accountKey;
       const groupBy = (req.query.groupBy as string) || "parent";
 
+      const personaKeys = await getPersonaScopedAccountKeys(req);
+      if (personaKeys && !personaKeys.has(accountKey)) {
+        return res.status(403).json({ message: "Access denied for this account" });
+      }
+
       const allOpps = await storage.getOpportunities(tenantId);
       const opps = allOpps.filter(o => {
         if (groupBy === "account") {
@@ -4597,7 +4668,13 @@ Guidelines:
       const scope = await getTerritoryScope(req);
       const assignments = await storage.getAccountFunctionalAssignments(tenantId);
       const scopedKeys = await getScopedAccountKeys(tenantId, scope);
-      const filtered = scopedKeys ? assignments.filter(a => scopedKeys.has(a.accountKey)) : assignments;
+      let filtered = scopedKeys ? assignments.filter(a => scopedKeys.has(a.accountKey)) : assignments;
+
+      const personaKeys = await getPersonaScopedAccountKeys(req);
+      if (personaKeys) {
+        filtered = filtered.filter(a => personaKeys.has(a.accountKey));
+      }
+
       res.json(filtered);
     } catch (err) {
       console.error("My actions error:", err);
@@ -6423,12 +6500,20 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
 
   app.get("/api/swat-teams", requireAuth, async (req, res) => {
     const tenantId = req.session.tenantId!;
-    const teams = await storage.getSwatTeams(tenantId);
+    let teams = await storage.getSwatTeams(tenantId);
+    const personaKeys = await getPersonaScopedAccountKeys(req);
+    if (personaKeys) {
+      teams = teams.filter(t => t.accountKey && personaKeys.has(t.accountKey));
+    }
     res.json(teams);
   });
 
   app.get("/api/swat-teams/account/:accountId", requireAuth, async (req, res) => {
     const tenantId = req.session.tenantId!;
+    const personaKeys = await getPersonaScopedAccountKeys(req);
+    if (personaKeys && !personaKeys.has(req.params.accountId)) {
+      return res.json([]);
+    }
     const teams = await storage.getSwatTeamsByAccount(req.params.accountId, tenantId);
     res.json(teams);
   });
@@ -6438,6 +6523,10 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
     const id = parseInt(req.params.id);
     const team = await storage.getSwatTeam(id, tenantId);
     if (!team) return res.status(404).json({ message: "SWAT team not found" });
+    const personaKeys = await getPersonaScopedAccountKeys(req);
+    if (personaKeys && team.accountKey && !personaKeys.has(team.accountKey)) {
+      return res.status(403).json({ message: "Access denied" });
+    }
     const workstreams = await storage.getSwatWorkstreams(id, tenantId);
     const tasks = await storage.getSwatTasks(id, tenantId);
     const risks = await storage.getSwatRisks(id, tenantId);

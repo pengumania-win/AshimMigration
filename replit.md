@@ -35,7 +35,7 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
     - **Admin Center**: Comprehensive administration for user/role management, persona definitions, data uploads (CSV/JSON for opportunities, account ARR, employee, product info), tenant settings, quota management, risk rule configuration, and snapshot management. Includes a robust permission system based on territory levels and persona capabilities.
     - **Challenges & Leaderboards**: Gamification module for sales challenges with configurable metrics, participant tracking, and leaderboards.
     - **Sell More**: AI-driven action queue for personalized marketing messages based on territory agent outputs, with approval workflows and campaign management.
-    - **Territory-based Permissions**: Granular access control based on user personas and assigned territories, impacting data visibility and feature access.
+    - **Territory-based Permissions**: Granular access control based on user personas and assigned territories, impacting data visibility and feature access. Navigation items filtered by persona's `allowedNavItems` array (enforced in AppShell + server-side). Persona types: AVP (full access), Customer Success Director (same as AVP), Customer Success Manager (My Actions + Accounts only, scoped to tagged accounts), Execution User (My Actions + Accounts only, scoped to tagged accounts + SWAT team membership). Server-side persona scoping applied to accounts, my-actions, account-dashboard, and SWAT team endpoints.
     - **View As Impersonation**: Admin-only feature for impersonating other users to validate permissions and data scope.
     - **Data Scoping**: API endpoints dynamically filter data based on the user's assigned territory and persona permissions.
 

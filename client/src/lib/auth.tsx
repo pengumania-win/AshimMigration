@@ -10,6 +10,7 @@ type User = {
   lastName: string;
   role: string;
   tenantId: number | null;
+  allowedNavItems?: string[];
 };
 
 type AuthContextType = {
