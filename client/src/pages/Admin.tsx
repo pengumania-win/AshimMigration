@@ -1199,74 +1199,145 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
               />
             </div>
             <div className="space-y-3">
-              <Label>Permissions</Label>
+              <div className="flex items-center justify-between">
+                <Label>Permissions & Capabilities</Label>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs h-7"
+                  data-testid="button-toggle-all-perms"
+                  onClick={() => {
+                    const allPermKeys = AVAILABLE_PERMISSIONS.map(p => p.key);
+                    const allCapKeys = CAPABILITY_OPTIONS.map(c => c.key);
+                    const allSelected = allPermKeys.every(k => selectedPerms.includes(k)) && CAPABILITY_OPTIONS.every(c => c.state);
+                    if (allSelected) {
+                      setSelectedPerms([]);
+                      CAPABILITY_OPTIONS.forEach(c => c.setter(false));
+                    } else {
+                      setSelectedPerms(allPermKeys);
+                      CAPABILITY_OPTIONS.forEach(c => c.setter(true));
+                    }
+                  }}
+                >
+                  {AVAILABLE_PERMISSIONS.every(p => selectedPerms.includes(p.key)) && CAPABILITY_OPTIONS.every(c => c.state) ? "Deselect All" : "Select All"}
+                </Button>
+              </div>
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                {Object.entries(permsByCategory).map(([category, perms]) => (
-                  <div key={category} className="space-y-2 p-3 rounded-lg bg-muted/30 border border-border/50">
-                    <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{category}</div>
-                    {perms.map((perm) => (
-                      <label key={perm.key} className="flex items-center gap-2 cursor-pointer text-sm">
-                        <Checkbox
-                          checked={selectedPerms.includes(perm.key)}
-                          onCheckedChange={() => togglePerm(perm.key)}
-                          data-testid={`checkbox-perm-${perm.key}`}
-                        />
-                        {perm.label.replace(category + " ", "").replace("View ", "View").replace("Edit ", "Edit").replace("Manage ", "Manage")}
-                      </label>
-                    ))}
+                {Object.entries(permsByCategory).map(([category, perms]) => {
+                  const allCatSelected = perms.every(p => selectedPerms.includes(p.key));
+                  return (
+                    <div key={category} className="space-y-2 p-3 rounded-lg bg-muted/30 border border-border/50">
+                      <div className="flex items-center justify-between">
+                        <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">{category}</div>
+                        <button
+                          type="button"
+                          className="text-[10px] text-primary hover:underline cursor-pointer"
+                          data-testid={`button-toggle-${category.toLowerCase()}`}
+                          onClick={() => {
+                            if (allCatSelected) {
+                              setSelectedPerms(prev => prev.filter(k => !perms.some(p => p.key === k)));
+                            } else {
+                              setSelectedPerms(prev => Array.from(new Set([...prev, ...perms.map(p => p.key)])));
+                            }
+                          }}
+                        >
+                          {allCatSelected ? "None" : "All"}
+                        </button>
+                      </div>
+                      {perms.map((perm) => (
+                        <label key={perm.key} className="flex items-center gap-2 cursor-pointer text-sm">
+                          <Checkbox
+                            checked={selectedPerms.includes(perm.key)}
+                            onCheckedChange={() => togglePerm(perm.key)}
+                            data-testid={`checkbox-perm-${perm.key}`}
+                          />
+                          {perm.label.replace(category + " ", "").replace("View ", "View").replace("Edit ", "Edit").replace("Manage ", "Manage")}
+                        </label>
+                      ))}
+                    </div>
+                  );
+                })}
+                <div className="space-y-2 p-3 rounded-lg bg-muted/30 border border-border/50">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Features</div>
+                    <button
+                      type="button"
+                      className="text-[10px] text-primary hover:underline cursor-pointer"
+                      data-testid="button-toggle-features"
+                      onClick={() => {
+                        const allOn = CAPABILITY_OPTIONS.every(c => c.state);
+                        CAPABILITY_OPTIONS.forEach(c => c.setter(!allOn));
+                      }}
+                    >
+                      {CAPABILITY_OPTIONS.every(c => c.state) ? "None" : "All"}
+                    </button>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Label>Territory Level</Label>
-              <Select value={territoryLevel} onValueChange={setTerritoryLevel}>
-                <SelectTrigger data-testid="select-territory-level">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TERRITORY_LEVELS.map(t => (
-                    <SelectItem key={t.value} value={t.value}>
-                      <span className="flex items-center gap-2">
-                        <t.icon className="h-4 w-4" />
-                        {t.label} — {t.desc}
-                      </span>
-                    </SelectItem>
+                  {CAPABILITY_OPTIONS.map(cap => (
+                    <label key={cap.key} className="flex items-center gap-2 cursor-pointer text-sm">
+                      <Checkbox
+                        checked={cap.state}
+                        onCheckedChange={(checked) => cap.setter(!!checked)}
+                        data-testid={`checkbox-cap-${cap.key}`}
+                      />
+                      {cap.label}
+                    </label>
                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-3">
-              <Label>Capabilities</Label>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {CAPABILITY_OPTIONS.map(cap => (
-                  <label key={cap.key} className="flex items-center gap-2 cursor-pointer text-sm p-2 rounded-lg bg-muted/30 border border-border/50">
-                    <Checkbox
-                      checked={cap.state}
-                      onCheckedChange={(checked) => cap.setter(!!checked)}
-                      data-testid={`checkbox-cap-${cap.key}`}
-                    />
-                    {cap.label}
-                  </label>
-                ))}
+                </div>
               </div>
             </div>
 
-            <div className="space-y-3">
-              <Label>Allowed Navigation Items</Label>
-              <div className="grid grid-cols-3 md:grid-cols-5 gap-2">
-                {ALL_NAV_ITEMS.map(item => (
-                  <label key={item} className="flex items-center gap-2 cursor-pointer text-sm p-2 rounded-lg bg-muted/30 border border-border/50">
-                    <Checkbox
-                      checked={allowedNavItems.includes(item)}
-                      onCheckedChange={() => toggleNavItem(item)}
-                      data-testid={`checkbox-nav-${item}`}
-                    />
-                    <span className="capitalize">{item.replace("-", " ")}</span>
-                  </label>
-                ))}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Territory Level</Label>
+                <Select value={territoryLevel} onValueChange={setTerritoryLevel}>
+                  <SelectTrigger data-testid="select-territory-level">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {TERRITORY_LEVELS.map(t => (
+                      <SelectItem key={t.value} value={t.value}>
+                        <span className="flex items-center gap-2">
+                          <t.icon className="h-4 w-4" />
+                          {t.label} — {t.desc}
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label>Navigation Access</Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs h-7"
+                    data-testid="button-toggle-all-nav"
+                    onClick={() => {
+                      if (allowedNavItems.length === ALL_NAV_ITEMS.length) {
+                        setAllowedNavItems([]);
+                      } else {
+                        setAllowedNavItems([...ALL_NAV_ITEMS]);
+                      }
+                    }}
+                  >
+                    {allowedNavItems.length === ALL_NAV_ITEMS.length ? "Deselect All" : "Select All"}
+                  </Button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {ALL_NAV_ITEMS.map(item => (
+                    <label key={item} className="flex items-center gap-2 cursor-pointer text-sm p-1.5 rounded bg-muted/30 border border-border/50">
+                      <Checkbox
+                        checked={allowedNavItems.includes(item)}
+                        onCheckedChange={() => toggleNavItem(item)}
+                        data-testid={`checkbox-nav-${item}`}
+                      />
+                      <span className="capitalize text-xs">{item.replace("-", " ")}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
             </div>
 
