@@ -23,6 +23,9 @@ import {
   Rocket,
   Trophy,
   Eye,
+  Check,
+  TicketCheck,
+  User,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -34,10 +37,14 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useTheme } from "@/lib/theme";
 import { useCompact } from "@/lib/compact";
+import { useTicker } from "@/lib/ticker";
 import { useAuth } from "@/lib/auth";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -45,6 +52,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
   const { theme, setTheme, resolved } = useTheme();
   const { compact, toggleCompact } = useCompact();
+  const { tickerVisible, toggleTicker } = useTicker();
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
@@ -164,76 +172,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-              onClick={toggleCompact}
-              title={compact ? "Switch to standard view" : "Switch to compact view"}
-              data-testid="btn-compact-toggle"
-            >
-              {compact ? <Maximize2 className="size-[15px]" /> : <Minimize2 className="size-[15px]" />}
-            </Button>
-
-            {user?.role === "admin" && (
-              <Popover open={viewAsOpen} onOpenChange={setViewAsOpen}>
-                <PopoverTrigger asChild>
-                  <Button variant="ghost" size="sm" className="gap-2 text-xs h-8" data-testid="btn-view-as">
-                    <Eye className="h-3.5 w-3.5" />
-                    {viewAsUser ? `Viewing as: ${viewAsUser.persona?.name || `User #${viewAsUser.viewAsUserId}`}` : "View As"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-80 p-0" align="end">
-                  <div className="p-3 border-b">
-                    <div className="flex items-center justify-between mb-2">
-                      <h4 className="text-sm font-semibold" data-testid="text-view-as-title">View As User</h4>
-                      {viewAsUser && (
-                        <Button variant="ghost" size="sm" onClick={() => viewAsMutation.mutate(null)} className="text-xs h-7" data-testid="btn-reset-view-as">
-                          Reset to My View
-                        </Button>
-                      )}
-                    </div>
-                    <Input placeholder="Search users..." value={viewAsSearch} onChange={e => setViewAsSearch(e.target.value)} className="h-8 text-sm" data-testid="input-view-as-search" />
-                  </div>
-                  <div className="max-h-[300px] overflow-y-auto p-1">
-                    {filteredUsers.map((u: any) => (
-                      <button key={u.id} onClick={() => viewAsMutation.mutate(u.id)} className="w-full text-left px-3 py-2 rounded hover:bg-muted text-sm flex items-center justify-between" data-testid={`btn-view-as-user-${u.id}`}>
-                        <div>
-                          <span className="font-medium">{u.firstName} {u.lastName}</span>
-                          <span className="text-xs text-muted-foreground ml-2">{u.email}</span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            )}
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" data-testid="btn-theme-toggle">
-                  {resolved === "dark" ? <Moon className="size-[15px]" /> : <Sun className="size-[15px]" />}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-36">
-                <DropdownMenuItem onClick={() => setTheme("light")} className="gap-2 cursor-pointer">
-                  <Sun className="size-4" />
-                  Light
-                  {theme === "light" && <span className="ml-auto text-xs text-muted-foreground">&#10003;</span>}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setTheme("dark")} className="gap-2 cursor-pointer">
-                  <Moon className="size-4" />
-                  Dark
-                  {theme === "dark" && <span className="ml-auto text-xs text-muted-foreground">&#10003;</span>}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setTheme("system")} className="gap-2 cursor-pointer">
-                  <Monitor className="size-4" />
-                  System
-                  {theme === "system" && <span className="ml-auto text-xs text-muted-foreground">&#10003;</span>}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
             <Link href="/app/alerts">
               <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground relative" data-testid="btn-alerts-top">
                 <Bell className="size-[15px]" />
@@ -254,7 +192,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   <ChevronDown className="size-3 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuLabel className="font-normal">
                   <div className="flex flex-col space-y-1">
                     <p className="text-sm font-semibold">John Doe</p>
@@ -262,7 +200,91 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   </div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="cursor-pointer gap-2">
+
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger className="gap-2 cursor-pointer" data-testid="menu-theme">
+                    {resolved === "dark" ? <Moon className="size-4" /> : <Sun className="size-4" />}
+                    Theme
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="w-36">
+                    <DropdownMenuItem onClick={() => setTheme("light")} className="gap-2 cursor-pointer" data-testid="menu-theme-light">
+                      <Sun className="size-4" />
+                      Light
+                      {theme === "light" && <Check className="size-3 ml-auto" />}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setTheme("dark")} className="gap-2 cursor-pointer" data-testid="menu-theme-dark">
+                      <Moon className="size-4" />
+                      Dark
+                      {theme === "dark" && <Check className="size-3 ml-auto" />}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setTheme("system")} className="gap-2 cursor-pointer" data-testid="menu-theme-system">
+                      <Monitor className="size-4" />
+                      System
+                      {theme === "system" && <Check className="size-3 ml-auto" />}
+                    </DropdownMenuItem>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+
+                <DropdownMenuItem onClick={toggleCompact} className="gap-2 cursor-pointer" data-testid="menu-compact-toggle">
+                  {compact ? <Maximize2 className="size-4" /> : <Minimize2 className="size-4" />}
+                  {compact ? "Standard View" : "Compact View"}
+                </DropdownMenuItem>
+
+                <DropdownMenuItem onClick={toggleTicker} className="gap-2 cursor-pointer" data-testid="menu-ticker-toggle">
+                  <TicketCheck className="size-4" />
+                  {tickerVisible ? "Hide Deal Ticker" : "Show Deal Ticker"}
+                </DropdownMenuItem>
+
+                {user?.role === "admin" && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger className="gap-2 cursor-pointer" data-testid="menu-view-as">
+                        <Eye className="size-4" />
+                        {viewAsUser ? `Viewing: ${viewAsUser.persona?.name || `User #${viewAsUser.viewAsUserId}`}` : "View As"}
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent className="w-72 p-0">
+                        <div className="p-2 border-b">
+                          <Input
+                            placeholder="Search users..."
+                            value={viewAsSearch}
+                            onChange={e => setViewAsSearch(e.target.value)}
+                            className="h-8 text-sm"
+                            data-testid="input-view-as-search"
+                            onClick={e => e.stopPropagation()}
+                            onKeyDown={e => e.stopPropagation()}
+                          />
+                        </div>
+                        {viewAsUser && (
+                          <div className="p-1 border-b">
+                            <DropdownMenuItem onClick={() => viewAsMutation.mutate(null)} className="gap-2 cursor-pointer text-xs" data-testid="btn-reset-view-as">
+                              <User className="size-3.5" />
+                              Reset to My View
+                            </DropdownMenuItem>
+                          </div>
+                        )}
+                        <div className="max-h-[250px] overflow-y-auto p-1">
+                          {filteredUsers.map((u: any) => (
+                            <DropdownMenuItem
+                              key={u.id}
+                              onClick={() => viewAsMutation.mutate(u.id)}
+                              className="cursor-pointer flex items-center gap-2"
+                              data-testid={`btn-view-as-user-${u.id}`}
+                            >
+                              <div className="flex flex-col">
+                                <span className="text-sm font-medium">{u.firstName} {u.lastName}</span>
+                                <span className="text-xs text-muted-foreground">{u.email}</span>
+                              </div>
+                            </DropdownMenuItem>
+                          ))}
+                        </div>
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  </>
+                )}
+
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="cursor-pointer gap-2" data-testid="menu-logout">
                   <LogOut className="size-4" />
                   Log out
                 </DropdownMenuItem>
@@ -293,8 +315,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </main>
 
-      <div className="h-[68px] shrink-0" />
-      <ClosedDealTicker />
+      {tickerVisible && <div className="h-[68px] shrink-0" />}
+      {tickerVisible && <ClosedDealTicker />}
     </div>
   );
 }

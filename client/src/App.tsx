@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, ProtectedRoute } from "@/lib/auth";
 import { ThemeProvider } from "@/lib/theme";
 import { CompactProvider } from "@/lib/compact";
+import { TickerProvider } from "@/lib/ticker";
 
 import NotFound from "@/pages/not-found";
 import Landing from "@/pages/Landing";
@@ -97,12 +98,14 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <CompactProvider>
-          <AuthProvider>
-            <TooltipProvider>
-              <Toaster />
-              <Router />
-            </TooltipProvider>
-          </AuthProvider>
+          <TickerProvider>
+            <AuthProvider>
+              <TooltipProvider>
+                <Toaster />
+                <Router />
+              </TooltipProvider>
+            </AuthProvider>
+          </TickerProvider>
         </CompactProvider>
       </ThemeProvider>
     </QueryClientProvider>
