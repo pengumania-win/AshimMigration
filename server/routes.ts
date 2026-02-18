@@ -811,6 +811,12 @@ export async function registerRoutes(
         const currentQuarter = `Q${cq}-FY${fy}`;
         let entries = await storage.getForecastEntries(tenantId, currentQuarter);
 
+        const userId = req.session.userId!;
+        const userEntries = entries.filter(e => e.submittedBy === userId);
+        if (userEntries.length > 0) {
+          entries = userEntries;
+        }
+
         const hasTerrFilters = !!(req.query.territoryUltimateGeo || req.query.territoryArea || req.query.territoryRegion);
         if (hasTerrFilters && entries.length > 0) {
           const matchingTerritoryIds = new Set<string>();
