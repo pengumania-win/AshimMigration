@@ -23,6 +23,8 @@ import {
   Send,
   ChevronLeft,
   Mic,
+  FileText,
+  CalendarDays,
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 
@@ -361,7 +363,7 @@ function VoiceOfFieldTab() {
             Back
           </Button>
           <div className="flex-1" />
-          {!isCompleted && messages.length >= 4 && (
+          {!isCompleted && messages.length >= 2 && (
             <Button
               variant="outline"
               size="sm"
@@ -512,54 +514,93 @@ function VoiceOfFieldTab() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
-          {sessions.map((session) => (
-            <Card
-              key={session.id}
-              className="apple-card cursor-pointer hover:shadow-md transition-shadow"
-              onClick={() => setActiveSessionId(session.id)}
-              data-testid={`qmi-session-${session.id}`}
-            >
-              <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-2">
-                      {session.status === "completed" ? (
-                        <Badge variant="outline" className="text-[11px] rounded-full bg-emerald-50 text-emerald-700 border-emerald-200 gap-1">
-                          <CheckCircle2 className="h-3 w-3" />
-                          Completed
-                        </Badge>
-                      ) : (
+        <div className="space-y-6">
+          {sessions.filter(s => s.status !== "completed").length > 0 && (
+            <div className="space-y-3">
+              <h3 className="text-[14px] font-semibold text-foreground flex items-center gap-2">
+                <Clock className="h-4 w-4 text-amber-500" />
+                In Progress
+              </h3>
+              {sessions.filter(s => s.status !== "completed").map((session) => (
+                <Card
+                  key={session.id}
+                  className="apple-card cursor-pointer hover:shadow-md transition-shadow"
+                  onClick={() => setActiveSessionId(session.id)}
+                  data-testid={`qmi-session-${session.id}`}
+                >
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
                         <Badge variant="outline" className="text-[11px] rounded-full bg-amber-50 text-amber-700 border-amber-200 gap-1">
                           <Clock className="h-3 w-3" />
                           In Progress
                         </Badge>
-                      )}
-                      <span className="text-[12px] text-muted-foreground">
-                        {new Date(session.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                      </span>
+                        <span className="text-[12px] text-muted-foreground">
+                          Started {new Date(session.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at {new Date(session.createdAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                        </span>
+                      </div>
+                      <ArrowUpRight className="h-4 w-4 text-muted-foreground/40" />
                     </div>
-                    {session.summary ? (
-                      <p className="text-[13px] text-foreground/80 line-clamp-2">{session.summary}</p>
-                    ) : (
-                      <p className="text-[13px] text-muted-foreground italic">Interview in progress...</p>
-                    )}
-                    {Array.isArray(session.themes) && session.themes.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 mt-2">
-                        {(session.themes as string[]).slice(0, 4).map((theme, i) => (
-                          <Badge key={i} variant="outline" className="text-[10px] rounded-full bg-blue-50/50 text-blue-600 border-blue-100">{theme}</Badge>
-                        ))}
-                        {session.themes.length > 4 && (
-                          <Badge variant="outline" className="text-[10px] rounded-full text-muted-foreground">+{session.themes.length - 4}</Badge>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
+          {sessions.filter(s => s.status === "completed").length > 0 && (
+            <div className="space-y-3">
+              <h3 className="text-[14px] font-semibold text-foreground flex items-center gap-2">
+                <FileText className="h-4 w-4 text-emerald-600" />
+                Interview History
+                <Badge variant="outline" className="text-[11px] rounded-full ml-1">
+                  {sessions.filter(s => s.status === "completed").length}
+                </Badge>
+              </h3>
+              {sessions.filter(s => s.status === "completed").map((session) => (
+                <Card
+                  key={session.id}
+                  className="apple-card cursor-pointer hover:shadow-md transition-shadow"
+                  onClick={() => setActiveSessionId(session.id)}
+                  data-testid={`qmi-session-${session.id}`}
+                >
+                  <CardContent className="p-5">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Badge variant="outline" className="text-[11px] rounded-full bg-emerald-50 text-emerald-700 border-emerald-200 gap-1">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Completed
+                          </Badge>
+                          <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                            <CalendarDays className="h-3 w-3" />
+                            {new Date(session.completedAt || session.createdAt).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" })}
+                            {" at "}
+                            {new Date(session.completedAt || session.createdAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                          </div>
+                        </div>
+                        {session.summary ? (
+                          <p className="text-[13px] text-foreground/80 line-clamp-3 mt-1">{session.summary}</p>
+                        ) : (
+                          <p className="text-[13px] text-muted-foreground italic">No summary available</p>
+                        )}
+                        {Array.isArray(session.themes) && session.themes.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mt-3">
+                            {(session.themes as string[]).slice(0, 5).map((theme, i) => (
+                              <Badge key={i} variant="outline" className="text-[10px] rounded-full bg-blue-50/50 text-blue-600 border-blue-100">{theme}</Badge>
+                            ))}
+                            {session.themes.length > 5 && (
+                              <Badge variant="outline" className="text-[10px] rounded-full text-muted-foreground">+{session.themes.length - 5}</Badge>
+                            )}
+                          </div>
                         )}
                       </div>
-                    )}
-                  </div>
-                  <ArrowUpRight className="h-4 w-4 text-muted-foreground/40 shrink-0 ml-4 mt-1" />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                      <ArrowUpRight className="h-4 w-4 text-muted-foreground/40 shrink-0 ml-4 mt-1" />
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
