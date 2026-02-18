@@ -225,8 +225,8 @@ interface BuilderData {
 }
 
 const COL = {
-  label: "w-[220px] min-w-[220px]",
-  num: "w-[110px] min-w-[110px]",
+  label: "w-[180px] min-w-[180px]",
+  num: "w-[100px] min-w-[100px]",
 };
 
 export default function ForecastBuilder() {
@@ -906,8 +906,8 @@ export default function ForecastBuilder() {
           <Loader2 className="size-6 animate-spin text-muted-foreground" />
         </div>
       ) : builderData ? (
-        <div className="flex gap-4 items-start">
-        <div className="w-1/2 space-y-4 overflow-y-auto">
+        <div className="flex flex-col lg:flex-row gap-4 items-start">
+        <div className="w-full lg:flex-1 lg:min-w-0 space-y-4 overflow-y-auto">
           {timing && (
             <Card className="border-border/60" data-testid="card-quarter-timing">
               <CardContent className="pt-4 pb-3">
@@ -2053,7 +2053,7 @@ export default function ForecastBuilder() {
         )}
       </Card>
       </div>
-      <div className="w-1/2 sticky top-0" style={{ maxHeight: "calc(100vh - 140px)" }}>
+      <div className="w-full lg:w-[420px] lg:shrink-0 lg:sticky lg:top-0" style={{ maxHeight: "calc(100vh - 140px)" }}>
         {!selectedAccount ? (
           <div className="h-full border border-dashed border-border/40 rounded-lg flex flex-col items-center justify-center text-muted-foreground/40 gap-2">
             <ExternalLink className="size-8" />
