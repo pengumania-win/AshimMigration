@@ -153,6 +153,7 @@ const FUNCTION_TYPES = [
   { key: "services", label: "Services", fullLabel: "Professional Services", icon: Wrench, color: "text-orange-600", bg: "bg-orange-50", border: "border-orange-200" },
   { key: "marketing", label: "Marketing", fullLabel: "Marketing", icon: Megaphone, color: "text-pink-600", bg: "bg-pink-50", border: "border-pink-200" },
   { key: "legal", label: "Legal", fullLabel: "Legal", icon: Scale, color: "text-cyan-600", bg: "bg-cyan-50", border: "border-cyan-200" },
+  { key: "pricing", label: "Pricing", fullLabel: "Pricing", icon: DollarSign, color: "text-amber-600", bg: "bg-amber-50", border: "border-amber-200" },
   { key: "exec1", label: "Exec 1", fullLabel: "Executive Sponsor 1", icon: Crown, color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-200" },
   { key: "exec2", label: "Exec 2", fullLabel: "Executive Sponsor 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50", border: "border-slate-200" },
 ];
@@ -263,7 +264,7 @@ function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved, embed
 
   const fnLabelMap: Record<string, string> = {
     cs: "CS", tam: "TAM", product: "Product", services: "Services",
-    marketing: "Marketing", legal: "Legal", exec1: "Exec 1", exec2: "Exec 2",
+    marketing: "Marketing", legal: "Legal", pricing: "Pricing", exec1: "Exec 1", exec2: "Exec 2",
   };
 
   return (

@@ -78,6 +78,7 @@ import {
   Clipboard,
   ArrowRight,
   Scale,
+  DollarSign,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { apiRequest, authFetch } from "@/lib/queryClient";
@@ -137,6 +138,7 @@ const FUNCTION_TYPES = [
   { key: "services", label: "Services", icon: Wrench, color: "text-orange-600 bg-orange-50" },
   { key: "marketing", label: "Marketing", icon: Megaphone, color: "text-pink-600 bg-pink-50" },
   { key: "legal", label: "Legal", icon: Scale, color: "text-cyan-600 bg-cyan-50" },
+  { key: "pricing", label: "Pricing", icon: DollarSign, color: "text-amber-600 bg-amber-50" },
   { key: "exec1", label: "Exec 1", icon: Crown, color: "text-indigo-600 bg-indigo-50" },
   { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600 bg-slate-50" },
 ];

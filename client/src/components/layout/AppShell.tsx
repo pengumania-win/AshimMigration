@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { 
   LayoutDashboard, 
   BarChart3, 
@@ -25,6 +25,13 @@ import {
   Check,
   TicketCheck,
   User,
+  Volume2,
+  Square,
+  Loader2,
+  BarChart,
+  AlertTriangle,
+  ClipboardCheck,
+  Briefcase,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -70,6 +77,48 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const userInitials = user ? `${(user.firstName || "")[0] || ""}${(user.lastName || "")[0] || ""}`.toUpperCase() : "?";
   const userFullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "User";
+
+  const [voiceState, setVoiceState] = useState<"idle" | "loading" | "playing">("idle");
+  const [voiceTopic, setVoiceTopic] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const VOICE_TOPICS = [
+    { key: "full_briefing", label: "Full Executive Briefing", icon: Briefcase, description: "Complete overview of forecast, deals, risks, and actions" },
+    { key: "forecast", label: "Forecast Summary", icon: BarChart, description: "Quota attainment, pipeline categories" },
+    { key: "top_deals", label: "Top Deals Update", icon: TrendingUp, description: "Your biggest committed and probable deals" },
+    { key: "action_items", label: "Action Items Status", icon: ClipboardCheck, description: "Open actions, past due items, priorities" },
+    { key: "at_risk", label: "At-Risk Deals", icon: AlertTriangle, description: "Deals with high risk scores needing attention" },
+  ];
+
+  const handleVoicePlay = async (topic: string) => {
+    if (voiceState === "playing" && audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      setVoiceState("idle");
+      setVoiceTopic(null);
+      return;
+    }
+    setVoiceState("loading");
+    setVoiceTopic(topic);
+    try {
+      const response = await authFetch(`/api/voice-summary?topic=${topic}`);
+      if (!response.ok) throw new Error("Failed to generate voice summary");
+      const arrayBuffer = await response.arrayBuffer();
+      if (arrayBuffer.byteLength === 0) throw new Error("Empty audio");
+      const blob = new Blob([arrayBuffer], { type: response.headers.get("content-type") || "audio/mpeg" });
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => { setVoiceState("idle"); setVoiceTopic(null); URL.revokeObjectURL(url); };
+      audio.onerror = () => { setVoiceState("idle"); setVoiceTopic(null); URL.revokeObjectURL(url); };
+      await audio.play();
+      setVoiceState("playing");
+    } catch (err) {
+      console.error("Voice error:", err);
+      setVoiceState("idle");
+      setVoiceTopic(null);
+    }
+  };
 
   const [viewAsUser, setViewAsUser] = useState<any>(null);
   const [viewAsSearch, setViewAsSearch] = useState("");
@@ -132,14 +181,65 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col min-h-screen w-full bg-background">
       <header className={`border-b border-border/60 bg-background/80 glass sticky top-0 z-50 shrink-0 ${compactLevel === "ultra" ? "h-9" : compact ? "h-10" : "h-13"}`}>
         <div className={`flex items-center h-full gap-1 ${compactLevel === "ultra" ? "px-2" : compact ? "px-3" : "px-5"}`}>
-          <Link href="/app/dashboard" className="flex items-center gap-2.5 mr-6 shrink-0 group">
-            <div className="size-8 rounded-lg bg-foreground flex items-center justify-center text-background shadow-sm transition-transform group-hover:scale-105">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-              </svg>
-            </div>
-            <span className="font-extrabold text-[15px] tracking-tight hidden sm:inline" data-testid="text-app-name">RevPulse</span>
-          </Link>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex items-center gap-2.5 mr-6 shrink-0 group cursor-pointer" data-testid="btn-voice-menu">
+                <div className={`size-8 rounded-lg flex items-center justify-center shadow-sm transition-all ${voiceState === "playing" ? "bg-blue-600 animate-pulse" : voiceState === "loading" ? "bg-blue-500" : "bg-foreground"} text-background`}>
+                  {voiceState === "loading" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : voiceState === "playing" ? (
+                    <Volume2 className="size-4" />
+                  ) : (
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+                    </svg>
+                  )}
+                </div>
+                <span className="font-extrabold text-[15px] tracking-tight hidden sm:inline" data-testid="text-app-name">RevPulse</span>
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-[280px]">
+              <DropdownMenuLabel className="flex items-center gap-2">
+                <Volume2 className="size-4" />
+                Voice Briefings
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {voiceState === "playing" ? (
+                <DropdownMenuItem onClick={() => handleVoicePlay("")} className="cursor-pointer gap-3" data-testid="btn-voice-stop">
+                  <Square className="size-4 text-red-500" />
+                  <div>
+                    <p className="text-sm font-medium">Stop Playing</p>
+                    <p className="text-xs text-muted-foreground">
+                      {VOICE_TOPICS.find(t => t.key === voiceTopic)?.label || "Playing..."}
+                    </p>
+                  </div>
+                </DropdownMenuItem>
+              ) : (
+                VOICE_TOPICS.map(topic => (
+                  <DropdownMenuItem
+                    key={topic.key}
+                    onClick={() => handleVoicePlay(topic.key)}
+                    className="cursor-pointer gap-3"
+                    disabled={voiceState === "loading"}
+                    data-testid={`btn-voice-${topic.key}`}
+                  >
+                    <topic.icon className="size-4 shrink-0 text-muted-foreground" />
+                    <div>
+                      <p className="text-sm font-medium">{topic.label}</p>
+                      <p className="text-xs text-muted-foreground">{topic.description}</p>
+                    </div>
+                  </DropdownMenuItem>
+                ))
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild className="cursor-pointer gap-3">
+                <Link href="/app/dashboard">
+                  <LayoutDashboard className="size-4 text-muted-foreground" />
+                  <span className="text-sm">Go to Dashboard</span>
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
 
           <nav className="flex items-center gap-0.5 overflow-x-auto scrollbar-none">
             {filteredNavigation.map((item) => {

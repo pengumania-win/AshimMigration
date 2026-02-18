@@ -70,6 +70,29 @@ function getOppIarr(o: any): number {
   return o.segmentReportingQuarterIarrConverted ?? 0;
 }
 
+async function computeActionPriority(tenantId: number, accountKey: string, storage: any): Promise<string> {
+  try {
+    const opps = await storage.getOpportunities(tenantId);
+    const accountOpps = opps.filter((o: any) =>
+      (o.ultimateParentIdLong === accountKey || o.accountIdLong === accountKey) &&
+      !isClosedWon(o.stage) && isOpen(o.stage)
+    );
+    const totalAccountValue = accountOpps.reduce((s: number, o: any) => s + (o.segmentReportingQuarterIarrConverted ?? 0), 0);
+    const allOpenOpps = opps.filter((o: any) => isOpen(o.stage));
+    const allValues = allOpenOpps.map((o: any) => o.segmentReportingQuarterIarrConverted ?? 0).sort((a: number, b: number) => b - a);
+    const p90Threshold = allValues.length > 0 ? allValues[Math.floor(allValues.length * 0.1)] || 0 : 0;
+    const medianValue = allValues.length > 0 ? allValues[Math.floor(allValues.length * 0.5)] || 0 : 0;
+    const hasCommitDeals = accountOpps.some((o: any) => o.forecastCategory === "Commit");
+    const hasHighRisk = accountOpps.some((o: any) => o.riskScore > 60);
+    if (totalAccountValue >= p90Threshold && p90Threshold > 0) return "P1";
+    if (totalAccountValue >= medianValue && medianValue > 0 || hasCommitDeals || hasHighRisk) return "P2";
+    if (totalAccountValue > 0) return "P3";
+    return "P4";
+  } catch {
+    return "P3";
+  }
+}
+
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
   jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
   jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
@@ -1011,55 +1034,104 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     }
   });
 
-  app.get("/api/dashboard/voice-summary", requireAuth, async (req: Request, res: Response) => {
+  app.get("/api/voice-summary", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
+      const topic = (req.query.topic as string) || "forecast";
       const scope = await getTerritoryScope(req);
       const opps = applyTerritoryScopeToOpps(await storage.getOpportunities(tenantId), scope);
       const allBillingSegments = await storage.getBillingSegments(tenantId);
       const bsIarrMap = buildBillingSegmentIarrMap(allBillingSegments);
       const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
-
-      const closedWon = opps.filter(o => o.forecastCategory === "Closed" || (isClosedWon(o.stage) && !o.forecastCategory)).reduce((s, o) => s + getAmount(o), 0);
-      const commit = opps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
-      const probable = opps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getAmount(o), 0);
-      const upside = opps.filter(o => o.forecastCategory === "Pipeline" || o.forecastCategory === "Upside" || o.forecastCategory === "Best Case").reduce((s, o) => s + getAmount(o), 0);
-      const quotas = await storage.getQuotas(tenantId);
-      const totalQuota = quotas.reduce((s, q) => s + q.q1, 0) || 2500000;
-      const totalForecast = closedWon + commit + probable;
-      const gap = Math.max(0, totalQuota - totalForecast);
-      const attainment = totalQuota > 0 ? Math.round((totalForecast / totalQuota) * 100) : 0;
-
-      const topDeals = opps
-        .filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit" || o.forecastCategory === "Probable"))
-        .sort((a, b) => getAmount(b) - getAmount(a))
-        .slice(0, 5);
-
-      const atRiskDeals = opps
-        .filter(o => o.riskScore > 60 && isOpen(o.stage))
-        .sort((a, b) => b.riskScore - a.riskScore)
-        .slice(0, 3);
-
       const fmt = (v: number) => {
         const abs = Math.abs(v);
         if (abs >= 1000000) return `$${(v / 1000000).toFixed(1)} million`;
         if (abs >= 1000) return `$${(v / 1000).toFixed(0)} thousand`;
         return `$${v.toFixed(0)}`;
       };
-      const topDealsText = topDeals.length > 0
-        ? topDeals.map(d => `${d.name} with ${d.customerName} at ${fmt(getAmount(d))}, tagged ${d.forecastCategory}`).join(". ")
-        : "No key deals in pipeline";
 
-      const riskText = atRiskDeals.length > 0
-        ? atRiskDeals.map(d => `${d.name} with ${d.customerName}, risk score ${d.riskScore}`).join(". ")
-        : "No deals flagged at risk";
+      let summaryText = "";
 
-      const summaryText = `Here is your executive forecast summary. ` +
-        `Total forecast stands at ${fmt(totalForecast)}, which is ${attainment} percent of your ${fmt(totalQuota)} quota. ` +
-        `Closed won is ${fmt(closedWon)}. Committed pipeline is ${fmt(commit)}. Probable pipeline is ${fmt(probable)}. Upside is ${fmt(upside)}. ` +
-        (gap > 0 ? `You have a gap of ${fmt(gap)} to close to hit quota. ` : `You are on track to exceed quota. `) +
-        `Your top deals are: ${topDealsText}. ` +
-        (atRiskDeals.length > 0 ? `Deals to watch: ${riskText}.` : `No significant risk signals at this time.`);
+      if (topic === "forecast") {
+        const closedWon = opps.filter(o => o.forecastCategory === "Closed" || (isClosedWon(o.stage) && !o.forecastCategory)).reduce((s, o) => s + getAmount(o), 0);
+        const commit = opps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
+        const probable = opps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getAmount(o), 0);
+        const upside = opps.filter(o => o.forecastCategory === "Pipeline" || o.forecastCategory === "Upside" || o.forecastCategory === "Best Case").reduce((s, o) => s + getAmount(o), 0);
+        const quotas = await storage.getQuotas(tenantId);
+        const totalQuota = quotas.reduce((s, q) => s + q.q1, 0) || 2500000;
+        const totalForecast = closedWon + commit + probable;
+        const gap = Math.max(0, totalQuota - totalForecast);
+        const attainment = totalQuota > 0 ? Math.round((totalForecast / totalQuota) * 100) : 0;
+        summaryText = `Here is your executive forecast summary. ` +
+          `Total forecast stands at ${fmt(totalForecast)}, which is ${attainment} percent of your ${fmt(totalQuota)} quota. ` +
+          `Closed won is ${fmt(closedWon)}. Committed pipeline is ${fmt(commit)}. Probable pipeline is ${fmt(probable)}. Upside is ${fmt(upside)}. ` +
+          (gap > 0 ? `You have a gap of ${fmt(gap)} to close to hit quota. ` : `You are on track to exceed quota. `);
+      } else if (topic === "top_deals") {
+        const topDeals = opps
+          .filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit" || o.forecastCategory === "Probable"))
+          .sort((a, b) => getAmount(b) - getAmount(a))
+          .slice(0, 10);
+        if (topDeals.length === 0) {
+          summaryText = "You have no deals currently tagged as committed or probable in your pipeline.";
+        } else {
+          summaryText = `Here are your top ${topDeals.length} deals. ` +
+            topDeals.map((d, i) => `Number ${i + 1}: ${d.name} with ${d.customerName} at ${fmt(getAmount(d))}, tagged ${d.forecastCategory}`).join(". ") + ".";
+        }
+      } else if (topic === "action_items") {
+        const allActions = await storage.getAllDealActions(tenantId);
+        const assignments = await storage.getAccountFunctionalAssignments(tenantId);
+        const openActions = allActions.filter((a: any) => a.status !== "completed");
+        const openAssignments = assignments.filter((a: any) => a.status !== "completed");
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const pastDueActions = openActions.filter((a: any) => a.needByDate && new Date(a.needByDate) < today);
+        const pastDueAssignments = openAssignments.filter((a: any) => a.needByDate && new Date(a.needByDate) < today);
+        const totalPastDue = pastDueActions.length + pastDueAssignments.length;
+        const p1Actions = openActions.filter((a: any) => a.priority === "P1").length + openAssignments.filter((a: any) => a.priority === "P1").length;
+        const p2Actions = openActions.filter((a: any) => a.priority === "P2").length + openAssignments.filter((a: any) => a.priority === "P2").length;
+        summaryText = `Here is your action items summary. ` +
+          `You have ${openActions.length} open deal actions and ${openAssignments.length} open account assignments. ` +
+          (totalPastDue > 0 ? `${totalPastDue} items are past due and need immediate attention. ` : `No items are past due. `) +
+          (p1Actions > 0 ? `${p1Actions} critical P1 items require urgent attention. ` : "") +
+          (p2Actions > 0 ? `${p2Actions} high priority P2 items are pending. ` : "");
+      } else if (topic === "at_risk") {
+        const atRiskDeals = opps
+          .filter(o => o.riskScore > 60 && isOpen(o.stage))
+          .sort((a, b) => b.riskScore - a.riskScore)
+          .slice(0, 5);
+        if (atRiskDeals.length === 0) {
+          summaryText = "No deals are currently flagged as high risk. Your pipeline looks healthy.";
+        } else {
+          summaryText = `You have ${atRiskDeals.length} deals flagged at risk. ` +
+            atRiskDeals.map(d => `${d.name} with ${d.customerName}, risk score ${d.riskScore}, valued at ${fmt(getAmount(d))}`).join(". ") + ". " +
+            "Please review these deals and take corrective action.";
+        }
+      } else if (topic === "full_briefing") {
+        const closedWon = opps.filter(o => o.forecastCategory === "Closed" || (isClosedWon(o.stage) && !o.forecastCategory)).reduce((s, o) => s + getAmount(o), 0);
+        const commit = opps.filter(o => o.forecastCategory === "Commit").reduce((s, o) => s + getAmount(o), 0);
+        const probable = opps.filter(o => o.forecastCategory === "Probable").reduce((s, o) => s + getAmount(o), 0);
+        const quotas = await storage.getQuotas(tenantId);
+        const totalQuota = quotas.reduce((s, q) => s + q.q1, 0) || 2500000;
+        const totalForecast = closedWon + commit + probable;
+        const attainment = totalQuota > 0 ? Math.round((totalForecast / totalQuota) * 100) : 0;
+        const topDeals = opps.filter(o => isOpen(o.stage) && (o.forecastCategory === "Commit" || o.forecastCategory === "Probable")).sort((a, b) => getAmount(b) - getAmount(a)).slice(0, 5);
+        const atRiskDeals = opps.filter(o => o.riskScore > 60 && isOpen(o.stage)).sort((a, b) => b.riskScore - a.riskScore).slice(0, 3);
+        const allActions = await storage.getAllDealActions(tenantId);
+        const assignments = await storage.getAccountFunctionalAssignments(tenantId);
+        const openActions = allActions.filter((a: any) => a.status !== "completed");
+        const openAssignments = assignments.filter((a: any) => a.status !== "completed");
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const totalPastDue = openActions.filter((a: any) => a.needByDate && new Date(a.needByDate) < today).length + openAssignments.filter((a: any) => a.needByDate && new Date(a.needByDate) < today).length;
+        summaryText = `Good morning. Here is your full executive briefing. ` +
+          `Forecast stands at ${fmt(totalForecast)}, ${attainment} percent of your ${fmt(totalQuota)} quota. ` +
+          (topDeals.length > 0 ? `Your top deals are: ${topDeals.slice(0, 3).map(d => `${d.name} at ${fmt(getAmount(d))}`).join(", ")}. ` : "") +
+          (atRiskDeals.length > 0 ? `${atRiskDeals.length} deals are at risk, led by ${atRiskDeals[0].name} at risk score ${atRiskDeals[0].riskScore}. ` : "No deals at risk. ") +
+          `You have ${openActions.length + openAssignments.length} open action items` +
+          (totalPastDue > 0 ? `, ${totalPastDue} of which are past due. ` : ". ") +
+          "Have a productive day.";
+      } else {
+        summaryText = "Sorry, I didn't understand that topic. Please try forecast, top deals, action items, at risk deals, or full briefing.";
+      }
 
       const { openai: ttsOpenai } = await import("./replit_integrations/audio/client");
       const ttsResponse = await ttsOpenai.audio.speech.create({
@@ -4757,8 +4829,9 @@ Guidelines:
       const userId = req.session.userId!;
       const user = await storage.getUser(userId);
       const createdByName = user ? `${user.firstName} ${user.lastName}` : "Unknown";
-      const { title, assignedTo, assignedToEmail, assignedToWorkerId, dueDate } = req.body;
+      const { title, assignedTo, assignedToEmail, assignedToWorkerId, dueDate, needByDate } = req.body;
       if (!title || !assignedTo) return res.status(400).json({ message: "Title and assignedTo are required" });
+      const priority = await computeActionPriority(tenantId, req.params.accountKey, storage);
       const action = await storage.createDealAction({
         tenantId,
         accountKey: req.params.accountKey,
@@ -4767,6 +4840,8 @@ Guidelines:
         assignedToEmail: assignedToEmail || null,
         assignedToWorkerId: assignedToWorkerId || null,
         dueDate: dueDate || null,
+        needByDate: needByDate || null,
+        priority,
         createdById: userId,
         createdByName,
       });
@@ -4780,14 +4855,52 @@ Guidelines:
     try {
       const tenantId = req.session.tenantId!;
       const id = parseInt(req.params.id);
-      const { status } = req.body;
-      const data: any = { status };
+      const { status, needByDate } = req.body;
+      const data: any = {};
+      if (status !== undefined) data.status = status;
       if (status === "completed") data.completedAt = new Date();
+      if (needByDate !== undefined) data.needByDate = needByDate;
       const updated = await storage.updateDealAction(id, tenantId, data);
       if (!updated) return res.status(404).json({ message: "Action not found" });
       res.json(updated);
     } catch (err) {
       res.status(500).json({ message: "Failed to update action" });
+    }
+  });
+
+  app.post("/api/actions/reprioritize", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const allActions = await storage.getAllDealActions(tenantId);
+      const assignments = await storage.getAccountFunctionalAssignments(tenantId);
+      let updated = 0;
+      const accountPriorityCache = new Map<string, string>();
+      for (const action of allActions.filter((a: any) => a.status !== "completed")) {
+        if (!accountPriorityCache.has(action.accountKey)) {
+          accountPriorityCache.set(action.accountKey, await computeActionPriority(tenantId, action.accountKey, storage));
+        }
+        const priority = accountPriorityCache.get(action.accountKey)!;
+        if (priority !== action.priority) {
+          await storage.updateDealAction(action.id, tenantId, { priority });
+          updated++;
+        }
+      }
+      for (const a of assignments.filter((a: any) => a.status !== "completed")) {
+        if (!accountPriorityCache.has(a.accountKey)) {
+          accountPriorityCache.set(a.accountKey, await computeActionPriority(tenantId, a.accountKey, storage));
+        }
+        const priority = accountPriorityCache.get(a.accountKey)!;
+        if (priority !== a.priority) {
+          await db.update(accountFunctionalAssignments)
+            .set({ priority })
+            .where(and(eq(accountFunctionalAssignments.id, a.id), eq(accountFunctionalAssignments.tenantId, tenantId)));
+          updated++;
+        }
+      }
+      res.json({ success: true, updated });
+    } catch (err) {
+      console.error("Reprioritize error:", err);
+      res.status(500).json({ message: "Failed to reprioritize" });
     }
   });
 
@@ -4956,10 +5069,11 @@ Guidelines:
     try {
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
-      const { accountKey, accountName, functionType, action, assignedPersonName, assignedPersonEmail, notes, quarter } = req.body;
+      const { accountKey, accountName, functionType, action, assignedPersonName, assignedPersonEmail, notes, quarter, needByDate } = req.body;
       if (!accountKey || !functionType) {
         return res.status(400).json({ message: "accountKey and functionType are required" });
       }
+      const priority = await computeActionPriority(tenantId, accountKey, storage);
       const [assignment] = await db.insert(accountFunctionalAssignments).values({
         tenantId,
         accountKey,
@@ -4970,6 +5084,8 @@ Guidelines:
         assignedPersonEmail: assignedPersonEmail || null,
         notes: notes || null,
         quarter: quarter || null,
+        needByDate: needByDate || null,
+        priority,
         updatedBy: userId,
       }).returning();
       res.json(assignment);
@@ -4984,7 +5100,7 @@ Guidelines:
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
       const id = parseInt(req.params.id);
-      const { functionType, action, assignedPersonName, assignedPersonEmail, notes, status } = req.body;
+      const { functionType, action, assignedPersonName, assignedPersonEmail, notes, status, needByDate } = req.body;
       const [updated] = await db.update(accountFunctionalAssignments)
         .set({
           ...(functionType !== undefined && { functionType }),
@@ -4993,6 +5109,7 @@ Guidelines:
           ...(assignedPersonEmail !== undefined && { assignedPersonEmail }),
           ...(notes !== undefined && { notes }),
           ...(status !== undefined && { status }),
+          ...(needByDate !== undefined && { needByDate }),
           updatedBy: userId,
           updatedAt: new Date(),
         })

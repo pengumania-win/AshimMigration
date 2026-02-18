@@ -21,8 +21,6 @@ import {
   Briefcase,
   GripHorizontal,
   Loader2,
-  Volume2,
-  Square,
   X,
   Sparkles,
   Mic,
@@ -264,52 +262,6 @@ export default function Dashboard() {
     }
   });
 
-  const [voiceState, setVoiceState] = useState<"idle" | "loading" | "playing">("idle");
-  const [audioRef] = useState<{ current: HTMLAudioElement | null }>({ current: null });
-  const [voiceError, setVoiceError] = useState<string | null>(null);
-
-  const handleVoiceSummary = async () => {
-    if (voiceState === "playing" && audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setVoiceState("idle");
-      return;
-    }
-    setVoiceState("loading");
-    setVoiceError(null);
-    try {
-      const response = await authFetch("/api/dashboard/voice-summary");
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.message || "Failed to generate summary");
-      }
-      const arrayBuffer = await response.arrayBuffer();
-      if (arrayBuffer.byteLength === 0) {
-        throw new Error("Empty audio response");
-      }
-      const contentType = response.headers.get("content-type") || "audio/mpeg";
-      const blob = new Blob([arrayBuffer], { type: contentType });
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = () => {
-        setVoiceState("idle");
-        URL.revokeObjectURL(url);
-      };
-      audio.onerror = () => {
-        setVoiceState("idle");
-        setVoiceError("Audio playback failed");
-        URL.revokeObjectURL(url);
-      };
-      await audio.play();
-      setVoiceState("playing");
-    } catch (err) {
-      console.error("Voice summary error:", err);
-      setVoiceState("idle");
-      setVoiceError("Could not generate voice summary");
-    }
-  };
-
   const forecastTrend = (trendData || []).map((item: any) => ({
     name: item.week,
     commit: item.commit,
@@ -488,31 +440,6 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-3">
           <Button
-            variant={voiceState === "playing" ? "default" : "outline"}
-            className={`gap-2 rounded-full px-5 h-10 text-[13px] font-medium ${voiceState === "playing" ? "animate-pulse" : ""}`}
-            style={voiceState === "playing" ? { background: appleColors.blue } : { borderColor: "rgba(0,0,0,0.1)" }}
-            onClick={handleVoiceSummary}
-            disabled={voiceState === "loading"}
-            data-testid="button-voice-summary"
-          >
-            {voiceState === "loading" ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Generating...
-              </>
-            ) : voiceState === "playing" ? (
-              <>
-                <Square className="h-4 w-4" />
-                Stop
-              </>
-            ) : (
-              <>
-                <Volume2 className="h-4 w-4" />
-                Voice Brief
-              </>
-            )}
-          </Button>
-          <Button
             data-testid="button-run-sync"
             onClick={() => seedMutation.mutate()}
             disabled={seedMutation.isPending}
@@ -529,9 +456,6 @@ export default function Dashboard() {
             )}
           </Button>
         </div>
-        {voiceError && (
-          <p className="text-[13px] mt-1" style={{ color: appleColors.red }}>{voiceError}</p>
-        )}
       </div>
 
       {activeTab === "next" ? (

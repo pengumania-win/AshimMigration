@@ -45,6 +45,9 @@ import {
   MessageSquare,
   X,
   Scale,
+  DollarSign,
+  AlertTriangle,
+  CalendarClock,
 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -59,6 +62,8 @@ interface AssignmentEntry {
   notes: string | null;
   quarter: string | null;
   status: string;
+  needByDate: string | null;
+  priority: string | null;
 }
 
 interface DealActionEntry {
@@ -69,6 +74,8 @@ interface DealActionEntry {
   assignedTo: string;
   status: string;
   dueDate: string | null;
+  needByDate: string | null;
+  priority: string | null;
   createdById: number;
   createdByName: string;
   createdAt: string;
@@ -103,6 +110,7 @@ const FUNCTION_TYPES = [
   { key: "services", label: "Services", icon: Wrench, color: "text-orange-600", bg: "bg-orange-50" },
   { key: "marketing", label: "Marketing", icon: Megaphone, color: "text-pink-600", bg: "bg-pink-50" },
   { key: "legal", label: "Legal", icon: Scale, color: "text-cyan-600", bg: "bg-cyan-50" },
+  { key: "pricing", label: "Pricing", icon: DollarSign, color: "text-amber-600", bg: "bg-amber-50" },
   { key: "exec1", label: "Exec 1", icon: Crown, color: "text-indigo-600", bg: "bg-indigo-50" },
   { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50" },
 ];
@@ -370,6 +378,37 @@ export default function MyActions() {
     try { return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" }); } catch { return d; }
   };
 
+  const isPastDue = (needByDate: string | null | undefined, status: string) => {
+    if (!needByDate || status === "completed") return false;
+    try {
+      const d = new Date(needByDate);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return d < today;
+    } catch { return false; }
+  };
+
+  const priorityBadge = (priority: string | null | undefined) => {
+    if (!priority) return null;
+    const colors: Record<string, string> = {
+      P1: "bg-red-100 text-red-700 border-red-200",
+      P2: "bg-orange-100 text-orange-700 border-orange-200",
+      P3: "bg-blue-100 text-blue-700 border-blue-200",
+      P4: "bg-slate-100 text-slate-600 border-slate-200",
+    };
+    const labels: Record<string, string> = {
+      P1: "P1 Critical",
+      P2: "P2 High",
+      P3: "P3 Medium",
+      P4: "P4 Low",
+    };
+    return (
+      <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold border ${colors[priority] || colors.P3}`} data-testid={`badge-priority-${priority}`}>
+        {labels[priority] || priority}
+      </span>
+    );
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -619,10 +658,12 @@ export default function MyActions() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-[50px]">Status</TableHead>
+                      <TableHead className="w-[70px]">Priority</TableHead>
                       <TableHead className="w-[200px]">Account</TableHead>
                       <TableHead className="w-[100px]">Function</TableHead>
                       <TableHead className="w-[140px]">Action</TableHead>
                       <TableHead className="w-[160px]">Assigned To</TableHead>
+                      <TableHead className="w-[110px]">Need By</TableHead>
                       <TableHead>Notes</TableHead>
                       <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
@@ -632,8 +673,9 @@ export default function MyActions() {
                       const fnConfig = getFnConfig(entry.functionType);
                       const Icon = fnConfig.icon;
                       const isCompleted = entry.status === "completed";
+                      const pastDue = isPastDue(entry.needByDate, entry.status);
                       return (
-                        <TableRow key={entry.id} className={isCompleted ? "opacity-60" : ""} data-testid={`row-account-action-${entry.id}`}>
+                        <TableRow key={entry.id} className={`${isCompleted ? "opacity-60" : ""} ${pastDue ? "bg-red-50/50 dark:bg-red-950/10" : ""}`} data-testid={`row-account-action-${entry.id}`}>
                           <TableCell>
                             <Button
                               variant="ghost"
@@ -644,6 +686,9 @@ export default function MyActions() {
                             >
                               {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
                             </Button>
+                          </TableCell>
+                          <TableCell>
+                            {priorityBadge(entry.priority)}
                           </TableCell>
                           <TableCell className="font-medium">
                             <button
@@ -672,6 +717,19 @@ export default function MyActions() {
                                 <p className="text-xs text-muted-foreground">{entry.assignedPersonEmail}</p>
                               )}
                             </div>
+                          </TableCell>
+                          <TableCell>
+                            {entry.needByDate ? (
+                              <div className="flex items-center gap-1">
+                                {pastDue && <AlertTriangle className="size-3 text-red-500" />}
+                                <span className={`text-xs font-medium ${pastDue ? "text-red-600" : "text-muted-foreground"}`}>
+                                  {fmtDate(entry.needByDate)}
+                                </span>
+                                {pastDue && <Badge variant="destructive" className="text-[9px] px-1 py-0 h-4">PAST DUE</Badge>}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">—</span>
+                            )}
                           </TableCell>
                           <TableCell className="text-sm text-muted-foreground max-w-[300px] truncate">
                             {entry.notes || "—"}
@@ -727,11 +785,13 @@ export default function MyActions() {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-[50px]">Status</TableHead>
+                      <TableHead className="w-[70px]">Priority</TableHead>
                       <TableHead className="w-[200px]">Account</TableHead>
                       <TableHead className="w-[80px]">Type</TableHead>
                       <TableHead className="w-[140px]">Action</TableHead>
                       <TableHead className="w-[160px]">Assigned To</TableHead>
-                      <TableHead>Notes</TableHead>
+                      <TableHead className="w-[110px]">Need By</TableHead>
+                      <TableHead>Created</TableHead>
                       <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
                   </TableHeader>
@@ -740,8 +800,9 @@ export default function MyActions() {
                       if (item.type === "action") {
                         const action = item.data;
                         const isCompleted = action.status === "completed";
+                        const pastDue = isPastDue(action.needByDate, action.status);
                         return (
-                          <TableRow key={`action-${action.id}`} className={isCompleted ? "opacity-60" : ""} data-testid={`row-deal-action-${action.id}`}>
+                          <TableRow key={`action-${action.id}`} className={`${isCompleted ? "opacity-60" : ""} ${pastDue ? "bg-red-50/50 dark:bg-red-950/10" : ""}`} data-testid={`row-deal-action-${action.id}`}>
                             <TableCell>
                               <Button
                                 variant="ghost"
@@ -752,6 +813,9 @@ export default function MyActions() {
                               >
                                 {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
                               </Button>
+                            </TableCell>
+                            <TableCell>
+                              {priorityBadge(action.priority)}
                             </TableCell>
                             <TableCell className="font-medium">
                               <button
@@ -780,6 +844,19 @@ export default function MyActions() {
                                 <p className="text-xs text-muted-foreground">by {action.createdByName}</p>
                               </div>
                             </TableCell>
+                            <TableCell>
+                              {action.needByDate ? (
+                                <div className="flex items-center gap-1">
+                                  {pastDue && <AlertTriangle className="size-3 text-red-500" />}
+                                  <span className={`text-xs font-medium ${pastDue ? "text-red-600" : "text-muted-foreground"}`}>
+                                    {fmtDate(action.needByDate)}
+                                  </span>
+                                  {pastDue && <Badge variant="destructive" className="text-[9px] px-1 py-0 h-4">PAST DUE</Badge>}
+                                </div>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">—</span>
+                              )}
+                            </TableCell>
                             <TableCell className="text-sm text-muted-foreground max-w-[300px] truncate">
                               {fmtDate(action.createdAt) || "—"}
                             </TableCell>
@@ -803,6 +880,7 @@ export default function MyActions() {
                             <TableCell>
                               <MessageSquare className="size-4 text-blue-500 ml-1" />
                             </TableCell>
+                            <TableCell></TableCell>
                             <TableCell className="font-medium">
                               <button
                                 className="text-left hover:text-primary hover:underline transition-colors cursor-pointer"
@@ -821,6 +899,7 @@ export default function MyActions() {
                             <TableCell colSpan={2}>
                               <p className="text-sm text-muted-foreground line-clamp-2">{comment.content}</p>
                             </TableCell>
+                            <TableCell></TableCell>
                             <TableCell className="text-sm text-muted-foreground">
                               <span className="inline-flex items-center gap-1"><User className="size-3 text-primary" />{comment.authorName} · {fmtDate(comment.createdAt)}</span>
                             </TableCell>
