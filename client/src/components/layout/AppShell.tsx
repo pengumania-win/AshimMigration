@@ -362,9 +362,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
                       </p>
                     </div>
-                    <div className="columns-1 md:columns-2 gap-8 space-y-6 [column-fill:_balance]">
+                    <div className="space-y-6">
                       {briefingResult.sections.map((section, i) => (
-                        <div key={i} className="break-inside-avoid mb-6" data-testid={`briefing-section-${i}`}>
+                        <div key={i} data-testid={`briefing-section-${i}`}>
                           <h3 className="text-[13px] font-semibold text-foreground/70 uppercase tracking-wider mb-2.5">{section.title}</h3>
                           <p className="text-[14px] text-foreground/90 leading-[1.75] whitespace-pre-wrap">{section.text}</p>
                         </div>
