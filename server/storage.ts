@@ -48,6 +48,7 @@ import {
   type SwatMember, type InsertSwatMember,
   type SwatUpdate, type InsertSwatUpdate,
   type ForecastCallHistory, type InsertForecastCallHistory,
+  type TerritoryOwner, type InsertTerritoryOwner,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -64,6 +65,7 @@ import {
   userPersonaAssignments,
   swatTeams, swatWorkstreams, swatTasks, swatRisks, swatMembers, swatUpdates,
   forecastCallHistory,
+  territoryOwners,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -255,6 +257,8 @@ export interface IStorage {
 
   createForecastCallHistory(data: InsertForecastCallHistory): Promise<ForecastCallHistory>;
   getForecastCallHistory(tenantId: number, quarter?: string, filters?: { submittedById?: number; geo?: string; area?: string; region?: string }): Promise<ForecastCallHistory[]>;
+  getTerritoryOwners(tenantId: number): Promise<TerritoryOwner[]>;
+  upsertTerritoryOwners(tenantId: number, owners: InsertTerritoryOwner[]): Promise<number>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1627,6 +1631,16 @@ export class DatabaseStorage implements IStorage {
     if (filters?.area) conditions.push(sql`${filters.area} = ANY(${forecastCallHistory.areaScope})`);
     if (filters?.region) conditions.push(sql`${filters.region} = ANY(${forecastCallHistory.regionScope})`);
     return db.select().from(forecastCallHistory).where(and(...conditions)).orderBy(forecastCallHistory.submittedAt);
+  }
+  async getTerritoryOwners(tenantId: number): Promise<TerritoryOwner[]> {
+    return db.select().from(territoryOwners).where(eq(territoryOwners.tenantId, tenantId));
+  }
+
+  async upsertTerritoryOwners(tenantId: number, owners: InsertTerritoryOwner[]): Promise<number> {
+    await db.delete(territoryOwners).where(eq(territoryOwners.tenantId, tenantId));
+    if (owners.length === 0) return 0;
+    await db.insert(territoryOwners).values(owners);
+    return owners.length;
   }
 }
 

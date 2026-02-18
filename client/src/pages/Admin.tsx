@@ -2168,6 +2168,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
     opportunity_line_items: "Opportunity Line Items",
     services_budgets: "Services Budgets",
     employees: "Employee Data",
+    territory_owners: "Territory Owners (AVP Assignments)",
   };
 
   const stageLabel = uploadStage === "parsing" ? "Reading file..." : uploadStage === "uploading" ? "Sending data to server..." : uploadStage === "processing" ? "Server is processing records..." : uploadStage === "done" ? "Upload complete!" : uploadStage === "error" ? "Upload failed" : "";

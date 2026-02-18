@@ -608,6 +608,9 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                 <Users className="h-4 w-4 text-muted-foreground" />
               )}
               <span className={level === 0 ? "text-base" : "text-sm"}>{item.name}</span>
+              {item.ownerName && (
+                <span className="text-xs text-muted-foreground font-normal ml-1">({item.ownerName})</span>
+              )}
               {hasChildren && viewMode !== "account" && (
                 <Button
                   variant="ghost"

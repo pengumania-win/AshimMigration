@@ -1002,6 +1002,21 @@ export const insertSwatUpdateSchema = createInsertSchema(swatUpdates).omit({ id:
 export type SwatUpdate = typeof swatUpdates.$inferSelect;
 export type InsertSwatUpdate = z.infer<typeof insertSwatUpdateSchema>;
 
+export const territoryOwners = pgTable("territory_owners", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  email: text("email").notNull(),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  geo: text("geo"),
+  area: text("area"),
+  region: text("region"),
+});
+
+export const insertTerritoryOwnerSchema = createInsertSchema(territoryOwners).omit({ id: true });
+export type TerritoryOwner = typeof territoryOwners.$inferSelect;
+export type InsertTerritoryOwner = z.infer<typeof insertTerritoryOwnerSchema>;
+
 export const forecastCallHistory = pgTable("forecast_call_history", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   tenantId: integer("tenant_id").notNull(),

@@ -311,6 +311,11 @@ const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Opportunity Owner: Full Name": "opportunityOwnerFullName",
   "Opportunity Owner: Email": "opportunityOwnerEmail",
   "Opportunity Owner: Role: Name": "opportunityOwnerRoleName",
+  "Email": "email",
+  "First Name": "firstName",
+  "Last Name": "lastName",
+  "first_name": "firstName",
+  "last_name": "lastName",
 };
 
 function normalizeHeader(h: string): string {
@@ -1215,6 +1220,22 @@ export async function registerRoutes(
           };
         });
       } else {
+        const territoryOwnerList = await storage.getTerritoryOwners(tenantId);
+
+        const findOwnerName = (geo: string, area?: string, region?: string): string => {
+          if (region) {
+            const match = territoryOwnerList.find(o => o.region === region);
+            if (match) return `${match.firstName} ${match.lastName}`;
+          }
+          if (area) {
+            const match = territoryOwnerList.find(o => o.area === area && !o.region);
+            if (match) return `${match.firstName} ${match.lastName}`;
+          }
+          const match = territoryOwnerList.find(o => o.geo === geo && !o.area && !o.region);
+          if (match) return `${match.firstName} ${match.lastName}`;
+          return "";
+        };
+
         const geoMap = new Map<string, any[]>();
         const areaMap = new Map<string, { geo: string; opps: any[] }>();
         const regionMap = new Map<string, { geo: string; area: string; opps: any[] }>();
@@ -1236,10 +1257,10 @@ export async function registerRoutes(
           regionMap.get(regionKey)!.opps.push(o);
         }
 
-        const buildTerritoryFromOpps = (tid: string, tname: string, parentId: string | null, tOpps: any[]) => {
+        const buildTerritoryFromOpps = (tid: string, tname: string, parentId: string | null, tOpps: any[], ownerName: string = "") => {
           const buckets = computeBuckets(tOpps);
           return {
-            id: 0, tenantId, territoryId: tid, name: tname, ownerName: "", parentTerritoryId: parentId,
+            id: 0, tenantId, territoryId: tid, name: tname, ownerName, parentTerritoryId: parentId,
             quota: 0, ...buckets, coverage: 0,
           };
         };
@@ -1249,7 +1270,7 @@ export async function registerRoutes(
 
         if (scopeLevel === "global" || scopeLevel === "geo") {
           Array.from(geoMap.entries()).forEach(([geo, geoOpps]) => {
-            enriched.push(buildTerritoryFromOpps(`geo-${geo}`, geo, null, geoOpps));
+            enriched.push(buildTerritoryFromOpps(`geo-${geo}`, geo, null, geoOpps, findOwnerName(geo)));
           });
         }
 
@@ -1257,7 +1278,7 @@ export async function registerRoutes(
           Array.from(areaMap.entries()).forEach(([areaKey, { geo, opps: areaOpps }]) => {
             const area = areaKey.split("|")[1];
             const parentId = (scopeLevel === "global" || scopeLevel === "geo") ? `geo-${geo}` : null;
-            enriched.push(buildTerritoryFromOpps(`area-${areaKey}`, area, parentId, areaOpps));
+            enriched.push(buildTerritoryFromOpps(`area-${areaKey}`, area, parentId, areaOpps, findOwnerName(geo, area)));
           });
         }
 
@@ -1265,12 +1286,12 @@ export async function registerRoutes(
           Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
             const region = regionKey.split("|")[2];
             const parentId = (scopeLevel === "territory") ? null : `area-${geo}|${area}`;
-            enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, parentId, regionOpps));
+            enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, parentId, regionOpps, findOwnerName(geo, area, region)));
           });
         } else {
           Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
             const region = regionKey.split("|")[2];
-            enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, null, regionOpps));
+            enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, null, regionOpps, findOwnerName(geo, area, region)));
           });
         }
       }
@@ -2017,7 +2038,7 @@ export async function registerRoutes(
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
       const schema = z.object({
-        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots", "billing_segments", "opportunity_splits", "opportunity_line_items", "services_budgets", "account_arr", "employees", "product_data"]),
+        dataType: z.enum(["opportunities", "territories", "quotas", "kpi_snapshots", "billing_segments", "opportunity_splits", "opportunity_line_items", "services_budgets", "account_arr", "employees", "product_data", "territory_owners"]),
         fileName: z.string().min(1),
         data: z.array(z.record(z.any())),
         replaceExisting: z.boolean().optional(),
@@ -2621,6 +2642,20 @@ export async function registerRoutes(
           });
 
           recordCount = await storage.bulkInsertAccountProductData(mappedRecords);
+        } else if (dataType === "territory_owners") {
+          const owners: any[] = data.map((rawRow: any) => {
+            const row = mapUploadHeaders(rawRow);
+            return {
+              tenantId,
+              email: row.email || "",
+              firstName: row.firstName || row.first_name || "",
+              lastName: row.lastName || row.last_name || "",
+              geo: row.geo || row.territoryUltimateGeo || row.territory_ultimate_geo || null,
+              area: row.area || row.territoryArea || row.territory_area || null,
+              region: row.region || row.territoryRegion || row.territory_region || null,
+            };
+          });
+          recordCount = await storage.upsertTerritoryOwners(tenantId, owners);
         }
       } catch (insertErr: any) {
         errorMessage = insertErr.message || "Error processing records";
@@ -3486,6 +3521,14 @@ export async function registerRoutes(
       rows: [
         ["Sarah Jenkins", "rep-1", "Rep", "250000", "250000", "300000", "300000"],
         ["Mike Torres", "rep-2", "Rep", "200000", "225000", "250000", "275000"],
+      ],
+    },
+    territory_owners: {
+      headers: ["email", "firstName", "lastName", "geo", "area", "region"],
+      rows: [
+        ["john.smith@company.com", "John", "Smith", "AMER", "AMER SUMMIT", "AMER SUMMIT Manufacturing"],
+        ["jane.doe@company.com", "Jane", "Doe", "EMEA", "EMEA Enterprise", ""],
+        ["bob.jones@company.com", "Bob", "Jones", "AMER", "", ""],
       ],
     },
     kpi_snapshots: {
