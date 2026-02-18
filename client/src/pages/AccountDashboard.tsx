@@ -1818,7 +1818,7 @@ export default function AccountDashboard() {
               {groupedView ? (
                 <div className="space-y-4">
                   {addingNew && (
-                    <div className="rounded-md border mb-2">
+                    <div className="rounded-md border mb-2 overflow-x-auto">
                       <Table>
                         <TableBody>
                           {renderAddNewRow()}
@@ -1845,7 +1845,7 @@ export default function AccountDashboard() {
                             <div className={`h-2 w-2 rounded-full ${statusGroup === "completed" ? "bg-green-500" : statusGroup === "in_progress" ? "bg-blue-500" : "bg-gray-400"}`} />
                             <span className={`text-xs font-semibold uppercase tracking-wider ${groupColor}`}>{groupLabel} ({groupActions.length})</span>
                           </div>
-                          <div className="rounded-md border mb-2">
+                          <div className="rounded-md border mb-2 overflow-x-auto">
                             <Table>
                               <TableBody>
                                 {groupActions.map(entry => renderActionRow(entry))}
@@ -1858,7 +1858,7 @@ export default function AccountDashboard() {
                   )}
                 </div>
               ) : (
-                <div className="rounded-md border">
+                <div className="rounded-md border overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -1908,7 +1908,7 @@ export default function AccountDashboard() {
             {data.opportunities.length === 0 ? (
               <p className="text-center py-8 text-sm text-muted-foreground/50">No opportunities found</p>
             ) : (
-              <div className="rounded-md border">
+              <div className="rounded-md border overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>

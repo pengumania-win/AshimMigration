@@ -612,7 +612,7 @@ export default function MyActions() {
                 <p className="text-xs">Assign functional owners via Account Management to see them here.</p>
               </div>
             ) : (
-              <div className="rounded-md border">
+              <div className="rounded-md border overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -720,7 +720,7 @@ export default function MyActions() {
                 <p className="text-xs">Create actions or add comments from the Forecast Builder workspace to see them here.</p>
               </div>
             ) : (
-              <div className="rounded-md border">
+              <div className="rounded-md border overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>

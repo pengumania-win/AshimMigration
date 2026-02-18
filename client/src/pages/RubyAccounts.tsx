@@ -391,7 +391,7 @@ function FunctionalAssignmentRow({ account, assignments, onSave, isSaving }: {
     <TableRow className="bg-muted/10 hover:bg-muted/10" data-testid={`row-fn-assignments-${account.ultimateParentIdLong}`}>
       <TableCell colSpan={8} className="p-0">
         <div className="px-4 py-3">
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
             {FUNCTION_TYPES.map(fn => {
               const existing = assignmentMap[fn.key];
               const isEditing = editingFn === fn.key;
@@ -1034,7 +1034,7 @@ export default function RubyAccounts() {
         </CardHeader>
         <CardContent>
           {isLoading && !data ? (
-            <div className="rounded-md border">
+            <div className="rounded-md border overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -1091,7 +1091,7 @@ export default function RubyAccounts() {
               </p>
             </div>
           ) : (
-            <div className="rounded-md border">
+            <div className="rounded-md border overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>

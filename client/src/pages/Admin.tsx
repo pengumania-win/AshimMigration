@@ -330,7 +330,7 @@ export default function Admin() {
               
               <div className="space-y-2">
                 <Label>Risk Thresholds</Label>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                    <div className="space-y-1">
                      <Label className="text-xs text-muted-foreground">Low Risk</Label>
                      <div className="flex items-center gap-2">
@@ -569,7 +569,7 @@ function PermissionsTab({ users, queryClient }: { users: any[]; queryClient: any
           </div>
         </CardHeader>
         <CardContent>
-          <div className="rounded-md border">
+          <div className="rounded-md border overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -1514,6 +1514,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
               <p className="text-xs">Assign users to personas to control their access and views</p>
             </div>
           ) : (
+            <div className="rounded-md border overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -1589,6 +1590,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 })}
               </TableBody>
             </Table>
+            </div>
           )}
         </CardContent>
       </Card>
@@ -1685,7 +1687,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 </div>
               )}
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Geo (optional)</Label>
                 <Select value={assignGeo} onValueChange={setAssignGeo}>
@@ -1805,7 +1807,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <div className="space-y-1">
                 <Label className="text-xs">Geo</Label>
                 <Select value={editAssignGeo} onValueChange={setEditAssignGeo}>
@@ -2383,7 +2385,7 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
             <CardDescription>Previous data imports. The active upload for each data type is the one currently used by the app.</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="rounded-md border">
+            <div className="rounded-md border overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -2779,7 +2781,7 @@ function SnapshotScheduleTab({ queryClient, fiscalYearStart }: { queryClient: an
                 <CardTitle className="text-sm">Active Schedules</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="rounded-md border">
+                <div className="rounded-md border overflow-x-auto">
                   <Table>
                     <TableHeader>
                       <TableRow>
@@ -2972,7 +2974,7 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                     <X className="h-4 w-4" />
                   </Button>
                 </div>
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="space-y-2">
                     <Label>Action Name</Label>
                     <Input
