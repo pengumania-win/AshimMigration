@@ -447,9 +447,15 @@ function SwatTeamSection({ accountKey, accountName, navigate }: { accountKey: st
   );
 }
 
-function AccountSalesPlanTab({ accountKey, accountName }: { accountKey: string; accountName: string }) {
+interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { accountKey: string; accountName: string; accountContext?: any }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [planMode, setPlanMode] = useState<"agent" | "manual">("agent");
 
   const { data: plan, isLoading: planLoading } = useQuery<any>({
     queryKey: ["/api/account-sales-plan", accountKey],
@@ -503,15 +509,16 @@ function AccountSalesPlanTab({ accountKey, accountName }: { accountKey: string; 
   }, [plan, planLoading, initialized]);
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("PUT", `/api/account-sales-plan/${encodeURIComponent(accountKey)}`, {
+    mutationFn: async (overrideData: any = undefined) => {
+      const payload = overrideData || {
         accountName,
         thesisBullets: thesisBullets.filter(b => b.trim()),
         targetOutcome,
         valuePlays,
         risks: risks.filter(r => r.risk.trim() || r.mitigation.trim()),
         thirtyDayObjective,
-      });
+      };
+      await apiRequest("PUT", `/api/account-sales-plan/${encodeURIComponent(accountKey)}`, payload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/account-sales-plan", accountKey] });
@@ -538,6 +545,29 @@ function AccountSalesPlanTab({ accountKey, accountName }: { accountKey: string; 
     return new Set(playSelections.filter((s: any) => s.isRelevant).map((s: any) => s.salesPlayId));
   }, [playSelections]);
 
+  const applyAgentPlan = useCallback((planData: any) => {
+    if (planData.thesisBullets?.length) setThesisBullets(planData.thesisBullets);
+    if (planData.targetOutcome) setTargetOutcome(planData.targetOutcome);
+    if (planData.valuePlays?.length) {
+      const vp = planData.valuePlays;
+      while (vp.length < 3) vp.push({ label: "" });
+      setValuePlays(vp.slice(0, 3));
+    }
+    if (planData.thirtyDayObjective) setThirtyDayObjective(planData.thirtyDayObjective);
+    if (planData.risks?.length) setRisks(planData.risks);
+
+    saveMutation.mutate({
+      accountName,
+      thesisBullets: planData.thesisBullets || [],
+      targetOutcome: planData.targetOutcome || "",
+      valuePlays: planData.valuePlays || [],
+      risks: planData.risks || [],
+      thirtyDayObjective: planData.thirtyDayObjective || "",
+    });
+    setInitialized(false);
+    setPlanMode("manual");
+  }, [accountKey, accountName, saveMutation]);
+
   if (planLoading || playsLoading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -547,12 +577,52 @@ function AccountSalesPlanTab({ accountKey, accountName }: { accountKey: string; 
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <FileText className="h-5 w-5 text-primary" />
           <h2 className="text-lg font-bold tracking-tight">Account Sales Plan</h2>
         </div>
+        <div className="inline-flex items-stretch rounded-lg border border-border/60 overflow-hidden bg-muted/30">
+          <button
+            onClick={() => setPlanMode("agent")}
+            className={`px-4 py-1.5 text-[13px] font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+              planMode === "agent"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+            }`}
+            data-testid="btn-mode-agent"
+          >
+            <Bot className="h-3.5 w-3.5" />
+            RVP Agent
+          </button>
+          <button
+            onClick={() => setPlanMode("manual")}
+            className={`px-4 py-1.5 text-[13px] font-medium transition-all cursor-pointer flex items-center gap-1.5 border-l border-border/40 ${
+              planMode === "manual"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground hover:bg-background/50"
+            }`}
+            data-testid="btn-mode-manual"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit Plan
+          </button>
+        </div>
+      </div>
+
+      {planMode === "agent" && (
+        <RVPAgentChat
+          accountKey={accountKey}
+          accountName={accountName}
+          accountContext={accountContext}
+          existingPlan={plan}
+          onApplyPlan={applyAgentPlan}
+        />
+      )}
+
+      {planMode === "manual" && (<>
+      <div className="flex justify-end">
         <Button
           onClick={() => saveMutation.mutate()}
           disabled={saveMutation.isPending}
@@ -755,7 +825,343 @@ function AccountSalesPlanTab({ accountKey, accountName }: { accountKey: string; 
           <p className="text-[11px] text-muted-foreground/50 mt-3">Sourced from Sales Plays library</p>
         </CardContent>
       </Card>
+      </>)}
     </div>
+  );
+}
+
+function RVPAgentChat({ accountKey, accountName, accountContext, existingPlan, onApplyPlan }: {
+  accountKey: string;
+  accountName: string;
+  accountContext?: any;
+  existingPlan?: any;
+  onApplyPlan: (plan: any) => void;
+}) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [streaming, setStreaming] = useState(false);
+  const [streamingContent, setStreamingContent] = useState("");
+  const chatEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const { toast } = useToast();
+  const [hasStarted, setHasStarted] = useState(false);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, streamingContent]);
+
+  const extractPlanJson = (content: string): any | null => {
+    const jsonMatch = content.match(/```json\s*([\s\S]*?)```/);
+    if (jsonMatch) {
+      try {
+        return JSON.parse(jsonMatch[1]);
+      } catch { return null; }
+    }
+    return null;
+  };
+
+  const sendMessage = async (userMessage: string) => {
+    if (!userMessage.trim() || streaming) return;
+
+    const newMessages: ChatMessage[] = [...messages, { role: "user", content: userMessage }];
+    setMessages(newMessages);
+    setInput("");
+    setStreaming(true);
+    setStreamingContent("");
+
+    try {
+      const response = await fetch("/api/rvp-agent/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          message: userMessage,
+          history: messages,
+          accountContext: {
+            accountKey,
+            accountName,
+            totalArr: accountContext?.totalArr,
+            pipelineSum: accountContext?.pipelineSum,
+            closedWon: accountContext?.closedWon,
+            territory: accountContext?.territory,
+            existingPlan: existingPlan ? {
+              thesisBullets: existingPlan.thesisBullets,
+              targetOutcome: existingPlan.targetOutcome,
+              valuePlays: existingPlan.valuePlays,
+              thirtyDayObjective: existingPlan.thirtyDayObjective,
+              risks: existingPlan.risks,
+            } : null,
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({ error: "Request failed" }));
+        throw new Error(errData.error || `Server error (${response.status})`);
+      }
+
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("No reader");
+
+      const decoder = new TextDecoder();
+      let fullContent = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split("\n");
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (data.content) {
+                fullContent += data.content;
+                setStreamingContent(fullContent);
+              }
+              if (data.done) {
+                setMessages([...newMessages, { role: "assistant", content: fullContent }]);
+                setStreamingContent("");
+              }
+            } catch {}
+          }
+        }
+      }
+
+      if (fullContent && !streamingContent) {
+        setMessages([...newMessages, { role: "assistant", content: fullContent }]);
+      }
+    } catch (err: any) {
+      toast({ title: "Error", description: "Failed to get a response. Please try again.", variant: "destructive" });
+    } finally {
+      setStreaming(false);
+      setStreamingContent("");
+    }
+  };
+
+  const startConversation = () => {
+    setHasStarted(true);
+    sendMessage(existingPlan?.thesisBullets?.length
+      ? "I have an existing account plan. Help me review and strengthen it."
+      : "Let's build an account sales plan for this account. Where should we start?"
+    );
+  };
+
+  const renderMarkdown = (text: string) => {
+    const planJson = extractPlanJson(text);
+    const parts = text.split(/```json[\s\S]*?```/);
+
+    return (
+      <>
+        {parts.map((part, i) => (
+          <div key={i}>
+            {part.split("\n").map((line, j) => {
+              if (line.startsWith("**") && line.endsWith("**")) {
+                return <p key={j} className="font-semibold text-foreground mt-2 mb-1">{line.replace(/\*\*/g, "")}</p>;
+              }
+              if (line.match(/^\d+\.\s\*\*/)) {
+                const clean = line.replace(/\*\*/g, "");
+                return <p key={j} className="font-medium text-foreground mt-1">{clean}</p>;
+              }
+              if (line.startsWith("- ") || line.startsWith("• ")) {
+                return <p key={j} className="text-sm ml-3 text-muted-foreground">{line}</p>;
+              }
+              if (line.trim()) {
+                return <p key={j} className="text-sm text-foreground/90 leading-relaxed">{line.replace(/\*\*(.*?)\*\*/g, '$1')}</p>;
+              }
+              return <br key={j} />;
+            })}
+          </div>
+        ))}
+        {planJson && (
+          <div className="mt-3 p-3 bg-green-50 dark:bg-green-950/30 rounded-lg border border-green-200 dark:border-green-800">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 text-green-600" />
+                <span className="text-sm font-semibold text-green-700 dark:text-green-400">Plan Ready</span>
+              </div>
+              <Button
+                size="sm"
+                className="gap-1.5 bg-green-600 hover:bg-green-700 text-white"
+                onClick={() => onApplyPlan(planJson)}
+                data-testid="btn-apply-plan"
+              >
+                <Save className="h-3.5 w-3.5" />
+                Apply to Plan
+              </Button>
+            </div>
+            <div className="text-xs text-green-700/80 dark:text-green-400/70 space-y-1">
+              {planJson.thesisBullets && <p>{planJson.thesisBullets.length} thesis bullets</p>}
+              {planJson.targetOutcome && <p>12-month target set</p>}
+              {planJson.valuePlays && <p>{planJson.valuePlays.length} value plays</p>}
+              {planJson.thirtyDayObjective && <p>30-day objective set</p>}
+              {planJson.risks && <p>{planJson.risks.length} risks identified</p>}
+            </div>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  if (!hasStarted) {
+    return (
+      <Card className="border-primary/20" data-testid="card-rvp-agent-start">
+        <CardContent className="py-12">
+          <div className="text-center space-y-4 max-w-md mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto">
+              <Bot className="h-7 w-7 text-primary" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold tracking-tight">RVP Plan Coach</h3>
+              <p className="text-sm text-muted-foreground mt-1">
+                Your AI sales coach will guide you through building a strong, strategic account plan — 
+                asking the right questions, challenging your thinking, and suggesting improvements.
+              </p>
+            </div>
+            {existingPlan?.thesisBullets?.length > 0 && (
+              <div className="bg-muted/50 rounded-lg p-3 text-left">
+                <p className="text-xs font-medium text-muted-foreground mb-1">Existing plan detected</p>
+                <p className="text-xs text-muted-foreground/70">The coach will review your current plan and help you strengthen it.</p>
+              </div>
+            )}
+            <Button
+              onClick={startConversation}
+              className="gap-2"
+              data-testid="btn-start-rvp-agent"
+            >
+              <Sparkles className="h-4 w-4" />
+              {existingPlan?.thesisBullets?.length ? "Review & Strengthen Plan" : "Start Building Plan"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="border-primary/20 overflow-hidden" data-testid="card-rvp-agent-chat">
+      <div className="flex items-center gap-2 px-4 py-2.5 bg-primary/5 border-b">
+        <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center">
+          <Bot className="h-4 w-4 text-primary" />
+        </div>
+        <div>
+          <p className="text-[13px] font-semibold leading-tight">RVP Plan Coach</p>
+          <p className="text-[11px] text-muted-foreground leading-tight">Building plan for {accountName}</p>
+        </div>
+      </div>
+
+      <div className="h-[500px] overflow-y-auto p-4 space-y-4" data-testid="chat-messages">
+        {messages.map((msg, i) => (
+          <div key={i} className={`flex gap-3 ${msg.role === "user" ? "justify-end" : ""}`}>
+            {msg.role === "assistant" && (
+              <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                <Bot className="h-3.5 w-3.5 text-primary" />
+              </div>
+            )}
+            <div className={`max-w-[85%] rounded-xl px-4 py-3 ${
+              msg.role === "user"
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted/60 border border-border/40"
+            }`} data-testid={`chat-msg-${msg.role}-${i}`}>
+              {msg.role === "user" ? (
+                <p className="text-sm">{msg.content}</p>
+              ) : (
+                <div className="text-sm">{renderMarkdown(msg.content)}</div>
+              )}
+            </div>
+            {msg.role === "user" && (
+              <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center shrink-0 mt-0.5">
+                <User className="h-3.5 w-3.5 text-blue-600" />
+              </div>
+            )}
+          </div>
+        ))}
+
+        {streaming && streamingContent && (
+          <div className="flex gap-3">
+            <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+              <Bot className="h-3.5 w-3.5 text-primary" />
+            </div>
+            <div className="max-w-[85%] rounded-xl px-4 py-3 bg-muted/60 border border-border/40">
+              <div className="text-sm">{renderMarkdown(streamingContent)}</div>
+            </div>
+          </div>
+        )}
+
+        {streaming && !streamingContent && (
+          <div className="flex gap-3">
+            <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+              <Bot className="h-3.5 w-3.5 text-primary" />
+            </div>
+            <div className="rounded-xl px-4 py-3 bg-muted/60 border border-border/40">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-primary/50 animate-bounce" style={{ animationDelay: "0ms" }} />
+                <div className="w-1.5 h-1.5 rounded-full bg-primary/50 animate-bounce" style={{ animationDelay: "150ms" }} />
+                <div className="w-1.5 h-1.5 rounded-full bg-primary/50 animate-bounce" style={{ animationDelay: "300ms" }} />
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div ref={chatEndRef} />
+      </div>
+
+      <div className="border-t p-3 bg-background">
+        <div className="flex items-end gap-2">
+          <Textarea
+            ref={inputRef}
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage(input);
+              }
+            }}
+            placeholder="Type your response..."
+            className="text-sm min-h-[44px] max-h-[120px] resize-none"
+            rows={1}
+            disabled={streaming}
+            data-testid="input-rvp-chat"
+          />
+          <Button
+            onClick={() => sendMessage(input)}
+            disabled={streaming || !input.trim()}
+            size="sm"
+            className="h-[44px] px-4 gap-1.5"
+            data-testid="btn-send-rvp-chat"
+          >
+            {streaming ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          </Button>
+        </div>
+        <div className="flex items-center gap-3 mt-2">
+          <button
+            className="text-xs text-muted-foreground hover:text-primary transition-colors"
+            onClick={() => sendMessage("Let's finalize the plan. Generate the JSON output.")}
+            disabled={streaming || messages.length < 4}
+            data-testid="btn-finalize-plan"
+          >
+            <span className="flex items-center gap-1">
+              <ClipboardList className="h-3 w-3" />
+              Generate Final Plan
+            </span>
+          </button>
+          <button
+            className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+            onClick={() => { setMessages([]); setHasStarted(false); }}
+            disabled={streaming}
+            data-testid="btn-reset-chat"
+          >
+            <span className="flex items-center gap-1">
+              <X className="h-3 w-3" />
+              Start Over
+            </span>
+          </button>
+        </div>
+      </div>
+    </Card>
   );
 }
 
@@ -1451,7 +1857,7 @@ export default function AccountDashboard() {
       </Card>
       </>)}
 
-      {dashTab === "sales-plan" && <AccountSalesPlanTab accountKey={accountKey} accountName={data.accountName} />}
+      {dashTab === "sales-plan" && <AccountSalesPlanTab accountKey={accountKey} accountName={data.accountName} accountContext={{ totalArr: data.totalArr, pipelineSum: data.pipelineSum, closedWon: data.closedWon, territory: data.territory }} />}
 
       {dashTab === "swat-team" && <SwatTeamSection accountKey={accountKey} accountName={data.accountName} navigate={navigate} />}
 

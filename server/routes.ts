@@ -7072,5 +7072,113 @@ Keep it concise but informative. Use clear formatting with headers and bullet po
     res.json({ ok: true });
   });
 
+  // ── RVP Agent for Account Sales Plan ──
+  app.post("/api/rvp-agent/chat", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+
+    const { message, history, accountContext } = req.body;
+    if (!message || !accountContext) return res.status(400).json({ error: "Message and account context required" });
+
+    const systemPrompt = `You are an experienced Regional Vice President (RVP) of sales who is coaching an Account Executive (AE) through building a strong Account Sales Plan. You have deep expertise in strategic account planning, competitive positioning, and revenue growth.
+
+ACCOUNT CONTEXT:
+- Account Name: ${accountContext.accountName || "Unknown"}
+- Account Key: ${accountContext.accountKey || ""}
+- Total ARR: ${accountContext.totalArr ? "$" + Number(accountContext.totalArr).toLocaleString() : "Unknown"}
+- Pipeline: ${accountContext.pipelineSum ? "$" + Number(accountContext.pipelineSum).toLocaleString() : "Unknown"}
+- Closed Won: ${accountContext.closedWon ? "$" + Number(accountContext.closedWon).toLocaleString() : "Unknown"}
+- Tier: ${accountContext.tier || "Unknown"}
+- Territory: ${accountContext.territory || "Unknown"}
+${accountContext.existingPlan ? `\nEXISTING PLAN DATA:\n${JSON.stringify(accountContext.existingPlan, null, 2)}` : ""}
+
+YOUR ROLE:
+1. Guide the AE through building each section of the Account Sales Plan conversationally
+2. Ask probing questions to draw out strategic thinking
+3. Challenge weak answers and suggest stronger alternatives
+4. Share best practices and frameworks
+5. Be encouraging but rigorous — a strong plan drives real results
+
+THE PLAN SECTIONS (work through them in order):
+1. **Account Thesis** — Why this account matters, what's the strategic opportunity? (bullet points)
+2. **12-Month Target Outcome** — Specific, measurable outcome they want to achieve
+3. **Top 3 Value Plays** — The key value propositions/use cases to lead with
+4. **Next 30-Day Objective** — Immediate, actionable next step
+5. **Top 5 Risks & Mitigations** — What could go wrong and how to handle it
+
+CONVERSATION GUIDELINES:
+- Start by asking about the account thesis if no plan exists yet. If a plan exists, ask what they want to improve.
+- Work through ONE section at a time. Don't rush.
+- After each section, summarize what you captured and confirm before moving on.
+- Evaluate their responses: are they specific enough? measurable? actionable?
+- Suggest improvements when answers are vague or generic.
+- Use the account data (ARR, pipeline, tier) to tailor your coaching.
+- When all sections are covered, offer to generate the final plan.
+
+WHEN THE USER ASKS TO GENERATE OR FINALIZE THE PLAN:
+Output a JSON block wrapped in \`\`\`json ... \`\`\` with this exact structure:
+\`\`\`json
+{
+  "thesisBullets": ["bullet 1", "bullet 2", ...],
+  "targetOutcome": "12-month target outcome text",
+  "valuePlays": [{"label": "value play 1"}, {"label": "value play 2"}, {"label": "value play 3"}],
+  "thirtyDayObjective": "30-day objective text",
+  "risks": [{"risk": "risk 1", "mitigation": "mitigation 1"}, ...]
+}
+\`\`\`
+
+Keep your responses concise but insightful. You're a mentor, not a lecturer.`;
+
+    try {
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
+        { role: "system", content: systemPrompt },
+      ];
+
+      if (history && Array.isArray(history)) {
+        for (const h of history) {
+          chatMessages.push({ role: h.role, content: h.content });
+        }
+      }
+      chatMessages.push({ role: "user", content: message });
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-5.2",
+        messages: chatMessages,
+        stream: true,
+        max_completion_tokens: 8192,
+      });
+
+      let fullResponse = "";
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content || "";
+        if (content) {
+          fullResponse += content;
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (error: any) {
+      console.error("RVP Agent error:", error);
+      if (res.headersSent) {
+        res.write(`data: ${JSON.stringify({ error: "Failed to get response" })}\n\n`);
+        res.end();
+      } else {
+        res.status(500).json({ error: "Failed to get AI response" });
+      }
+    }
+  });
+
   return httpServer;
 }
