@@ -840,10 +840,6 @@ export default function ForecastBuilder() {
   return (
     <div className="-mx-4 md:-mx-6 px-4 md:px-6 space-y-4" style={{ minHeight: "calc(100vh - 140px)" }} data-testid="page-forecast-builder">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-builder-title">Forecast Builder</h1>
-          <p className="text-muted-foreground text-sm mt-0.5">Build your intelligent forecast with methodology and adjustments</p>
-        </div>
         <div className="flex items-center gap-2 flex-wrap">
           <div className="bg-muted rounded-lg p-0.5 flex" data-testid="toggle-view-mode">
             <button

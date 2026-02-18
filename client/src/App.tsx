@@ -16,16 +16,14 @@ import Register from "@/pages/auth/Register";
 
 // App Pages
 import Dashboard from "@/pages/Dashboard";
-import Forecast from "@/pages/Forecast";
+import ForecastModule from "@/pages/ForecastModule";
 import DealDetail from "@/pages/DealDetail";
 import Alerts from "@/pages/Alerts";
 import Admin from "@/pages/Admin";
 import RiskRules from "@/pages/RiskRules";
 import Quotas from "@/pages/Quotas";
 import Onboarding from "@/pages/Onboarding";
-import ForecastBridge from "@/pages/ForecastBridge";
 import RubyAccounts from "@/pages/RubyAccounts";
-import ForecastBuilder from "@/pages/ForecastBuilder";
 import MyActions from "@/pages/MyActions";
 import AccountDashboard from "@/pages/AccountDashboard";
 import SellMore from "@/pages/SellMore";
@@ -90,11 +88,13 @@ function Router() {
               <AppShell>
                 <Switch>
                   <Route path="/app/dashboard" component={Dashboard} />
-                  <Route path="/app/forecast" component={Forecast} />
+                  <Route path="/app/forecast/bridge" component={ForecastModule} />
+                  <Route path="/app/forecast/builder" component={ForecastModule} />
+                  <Route path="/app/forecast" component={ForecastModule} />
+                  <Route path="/app/bridge">{() => <Redirect to="/app/forecast/bridge" />}</Route>
+                  <Route path="/app/builder">{() => <Redirect to="/app/forecast/builder" />}</Route>
                   <Route path="/app/deal/:id" component={DealDetail} />
                   <Route path="/app/alerts" component={Alerts} />
-                  <Route path="/app/bridge" component={ForecastBridge} />
-                  <Route path="/app/builder" component={ForecastBuilder} />
                   <Route path="/app/ruby" component={RubyAccounts} />
                   <Route path="/app/account" component={AccountDashboard} />
                   <Route path="/app/sell-more/campaign/:id" component={CampaignDetail} />

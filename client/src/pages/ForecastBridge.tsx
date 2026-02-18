@@ -535,10 +535,6 @@ export default function ForecastBridge() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-bridge-title">Forecast Bridge</h1>
-          <p className="text-muted-foreground text-sm mt-1">Compare forecast periods and trace what changed</p>
-        </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
             <button

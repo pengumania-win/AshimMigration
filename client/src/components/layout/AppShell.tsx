@@ -7,7 +7,6 @@ import {
   Bell, 
   Settings, 
   LogOut, 
-  GitCompareArrows,
   Gem,
   ShieldAlert,
   Target,
@@ -15,7 +14,6 @@ import {
   Sun,
   Moon,
   Monitor,
-  Hammer,
   ClipboardList,
   Minimize2,
   Maximize2,
@@ -199,8 +197,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const navigation = [
     { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard, slug: "dashboard" },
     { name: "Forecast", href: "/app/forecast", icon: BarChart3, slug: "forecast" },
-    { name: "Bridge", href: "/app/bridge", icon: GitCompareArrows, slug: "bridge" },
-    { name: "Builder", href: "/app/builder", icon: Hammer, slug: "builder" },
     { name: "Accounts", href: "/app/ruby", icon: Gem, slug: "accounts" },
     { name: "Sell More", href: "/app/sell-more", icon: Rocket, slug: "sell-more" },
     { name: "My Actions", href: "/app/my-actions", icon: ClipboardList, slug: "my-actions" },
@@ -591,7 +587,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           ? "p-1 md:p-2 max-w-full mx-auto w-full space-y-1"
           : compactLevel === "compact"
           ? "p-2 md:p-3 max-w-full mx-auto w-full space-y-2"
-          : `p-4 md:p-6 mx-auto w-full space-y-4 ${location === "/app/forecast-builder" ? "max-w-full" : "max-w-[1800px]"}`
+          : `p-4 md:p-6 mx-auto w-full space-y-4 ${location === "/app/forecast/builder" ? "max-w-full" : "max-w-[1800px]"}`
         }>
           {children}
         </div>

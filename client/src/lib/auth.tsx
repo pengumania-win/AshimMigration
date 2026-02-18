@@ -16,8 +16,6 @@ type User = {
 const SLUG_TO_PATH: Record<string, string> = {
   "dashboard": "/app/dashboard",
   "forecast": "/app/forecast",
-  "bridge": "/app/bridge",
-  "builder": "/app/builder",
   "accounts": "/app/ruby",
   "sell-more": "/app/sell-more",
   "challenges": "/app/challenges",
@@ -29,8 +27,8 @@ const SLUG_TO_PATH: Record<string, string> = {
 const PATH_TO_SLUG: Record<string, string> = {
   "/app/dashboard": "dashboard",
   "/app/forecast": "forecast",
-  "/app/bridge": "bridge",
-  "/app/builder": "builder",
+  "/app/forecast/bridge": "forecast",
+  "/app/forecast/builder": "forecast",
   "/app/ruby": "accounts",
   "/app/account": "accounts",
   "/app/sell-more": "sell-more",

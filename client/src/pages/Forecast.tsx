@@ -628,7 +628,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                       params.set("region", item.name);
                     }
                     const qs = params.toString();
-                    setLocation(`/app/builder${qs ? `?${qs}` : ""}`);
+                    setLocation(`/app/forecast/builder${qs ? `?${qs}` : ""}`);
                   }}
                   title="Open Forecast Builder"
                   data-testid={`button-builder-${item.territoryId}`}
@@ -1226,19 +1226,9 @@ export default function Forecast() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-extrabold tracking-tight" data-testid="text-forecast-title">Forecast Rollup</h1>
-            <p className="text-muted-foreground">
-              {viewMode === "opportunity" 
-                ? "Territory view with pipeline breakdown" 
-                : viewMode === "account_finance"
-                ? "Finance model — Large Deals, Flow, Large DSC, Small DSC"
-                : "Account view — Geo \u2192 Area \u2192 Region \u2192 Account drill-down"}
-            </p>
-          </div>
           <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
             <Button
               variant={viewMode === "opportunity" ? "default" : "ghost"}
