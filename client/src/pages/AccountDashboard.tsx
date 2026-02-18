@@ -789,7 +789,7 @@ export default function AccountDashboard() {
     enabled: !!accountKey,
   });
 
-  const [dashTab, setDashTab] = useState<"overview" | "sales-plan">("overview");
+  const [dashTab, setDashTab] = useState<"overview" | "sales-plan" | "swat-team">("overview");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [addingNew, setAddingNew] = useState(false);
   const [groupedView, setGroupedView] = useState(false);
@@ -1161,6 +1161,7 @@ export default function AccountDashboard() {
         {([
           { key: "overview" as const, label: "Overview" },
           { key: "sales-plan" as const, label: "Sales Plan" },
+          { key: "swat-team" as const, label: "SWAT Team" },
         ]).map((tab, i) => (
           <button
             key={tab.key}
@@ -1389,8 +1390,6 @@ export default function AccountDashboard() {
         </CardContent>
       </Card>
 
-      <SwatTeamSection accountKey={accountKey} accountName={data.accountName} navigate={navigate} />
-
       <Card>
         <CardHeader 
           className="cursor-pointer select-none" 
@@ -1453,6 +1452,8 @@ export default function AccountDashboard() {
       </>)}
 
       {dashTab === "sales-plan" && <AccountSalesPlanTab accountKey={accountKey} accountName={data.accountName} />}
+
+      {dashTab === "swat-team" && <SwatTeamSection accountKey={accountKey} accountName={data.accountName} navigate={navigate} />}
 
       <Dialog open={!!selectedRun} onOpenChange={() => setSelectedRun(null)}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
