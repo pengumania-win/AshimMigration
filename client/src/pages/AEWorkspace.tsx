@@ -227,6 +227,7 @@ function VoiceOfFieldTab() {
   const [messages, setMessages] = useState<{ role: string; content: string }[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [streamingContent, setStreamingContent] = useState("");
+  const [generatedSummary, setGeneratedSummary] = useState<{ summary: string; themes: string[] } | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const { data: sessions = [], isLoading: sessionsLoading } = useQuery<QmiSession[]>({
@@ -252,6 +253,9 @@ function VoiceOfFieldTab() {
     if (sessionDetail?.messages) {
       setMessages(sessionDetail.messages.map(m => ({ role: m.role, content: m.content })));
     }
+    if (sessionDetail?.status === "summarized" && sessionDetail?.summary) {
+      setGeneratedSummary({ summary: sessionDetail.summary, themes: (sessionDetail.themes as string[]) || [] });
+    }
   }, [sessionDetail]);
 
   useEffect(() => {
@@ -266,12 +270,26 @@ function VoiceOfFieldTab() {
     onSuccess: (session: QmiSession) => {
       setActiveSessionId(session.id);
       setMessages([]);
+      setGeneratedSummary(null);
       queryClient.invalidateQueries({ queryKey: ["/api/qmi/sessions?userId=me"] });
     },
     onError: () => toast({ title: "Failed to start interview", variant: "destructive" }),
   });
 
-  const completeMutation = useMutation({
+  const summarizeMutation = useMutation({
+    mutationFn: async (sessionId: number) => {
+      const res = await apiRequest("POST", `/api/qmi/sessions/${sessionId}/summarize`, {});
+      return res.json();
+    },
+    onSuccess: (session: QmiSession) => {
+      setGeneratedSummary({ summary: session.summary || "", themes: (session.themes as string[]) || [] });
+      queryClient.invalidateQueries({ queryKey: ["/api/qmi/sessions", activeSessionId] });
+      toast({ title: "Summary generated — review it below and submit when ready" });
+    },
+    onError: () => toast({ title: "Failed to generate summary", variant: "destructive" }),
+  });
+
+  const submitMutation = useMutation({
     mutationFn: async (sessionId: number) => {
       const res = await apiRequest("POST", `/api/qmi/sessions/${sessionId}/complete`, {});
       return res.json();
@@ -279,10 +297,11 @@ function VoiceOfFieldTab() {
     onSuccess: () => {
       setActiveSessionId(null);
       setMessages([]);
+      setGeneratedSummary(null);
       queryClient.invalidateQueries({ queryKey: ["/api/qmi/sessions?userId=me"] });
-      toast({ title: "Interview completed and summary generated" });
+      toast({ title: "Interview submitted successfully" });
     },
-    onError: () => toast({ title: "Failed to complete interview", variant: "destructive" }),
+    onError: () => toast({ title: "Failed to submit interview", variant: "destructive" }),
   });
 
   const sendMessage = async () => {
@@ -349,13 +368,15 @@ function VoiceOfFieldTab() {
 
   if (activeSessionId && activeSession) {
     const isCompleted = activeSession.status === "completed";
+    const isSummarized = !!generatedSummary;
+    const isInterviewing = !isCompleted && !isSummarized;
     return (
       <div className="space-y-4" data-testid="qmi-chat-view">
         <div className="flex items-center gap-3">
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => { setActiveSessionId(null); setMessages([]); }}
+            onClick={() => { setActiveSessionId(null); setMessages([]); setGeneratedSummary(null); }}
             className="gap-1.5 text-[13px] rounded-full"
             data-testid="button-back-sessions"
           >
@@ -363,33 +384,76 @@ function VoiceOfFieldTab() {
             Back
           </Button>
           <div className="flex-1" />
-          {!isCompleted && messages.length >= 2 && (
+          {isInterviewing && messages.length >= 2 && (
             <Button
               variant="outline"
               size="sm"
-              onClick={() => completeMutation.mutate(activeSessionId)}
-              disabled={completeMutation.isPending}
-              className="gap-1.5 text-[13px] rounded-full border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-              data-testid="button-complete-interview"
+              onClick={() => summarizeMutation.mutate(activeSessionId)}
+              disabled={summarizeMutation.isPending || streaming}
+              className="gap-1.5 text-[13px] rounded-full border-blue-200 text-blue-700 hover:bg-blue-50"
+              data-testid="button-summarize-interview"
             >
-              {completeMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-              Complete Interview
+              {summarizeMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+              {summarizeMutation.isPending ? "Generating Summary..." : "Summarize Interview"}
             </Button>
           )}
         </div>
 
-        {isCompleted && activeSession.summary && (
-          <Card className="apple-card" data-testid="qmi-summary-card">
+        {(isSummarized || (isCompleted && activeSession.summary)) && (
+          <Card className="apple-card border-2 border-blue-100" data-testid="qmi-summary-card">
             <CardHeader className="pb-2">
-              <CardTitle className="text-[15px] font-semibold">Interview Summary</CardTitle>
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-[15px] font-semibold flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-blue-600" />
+                  Interview Summary
+                </CardTitle>
+                {isCompleted && (
+                  <Badge variant="outline" className="text-[11px] rounded-full bg-emerald-50 text-emerald-700 border-emerald-200 gap-1">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Submitted
+                  </Badge>
+                )}
+                {isSummarized && !isCompleted && (
+                  <Badge variant="outline" className="text-[11px] rounded-full bg-amber-50 text-amber-700 border-amber-200 gap-1">
+                    <Clock className="h-3 w-3" />
+                    Pending Submission
+                  </Badge>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
-              <p className="text-[13px] leading-relaxed text-foreground/80 whitespace-pre-wrap">{activeSession.summary}</p>
-              {Array.isArray(activeSession.themes) && activeSession.themes.length > 0 && (
+              <p className="text-[13px] leading-relaxed text-foreground/80 whitespace-pre-wrap">
+                {generatedSummary?.summary || activeSession.summary}
+              </p>
+              {((generatedSummary?.themes || activeSession.themes) as string[])?.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-4">
-                  {(activeSession.themes as string[]).map((theme, i) => (
+                  {((generatedSummary?.themes || activeSession.themes) as string[]).map((theme, i) => (
                     <Badge key={i} variant="outline" className="text-[11px] rounded-full bg-blue-50 text-blue-700 border-blue-200">{theme}</Badge>
                   ))}
+                </div>
+              )}
+              {isSummarized && !isCompleted && (
+                <div className="flex items-center gap-3 mt-5 pt-4 border-t border-border/40">
+                  <Button
+                    onClick={() => submitMutation.mutate(activeSessionId)}
+                    disabled={submitMutation.isPending}
+                    className="gap-2 rounded-full px-6 h-10 text-[13px] font-medium"
+                    style={{ background: "#34c759" }}
+                    data-testid="button-submit-interview"
+                  >
+                    {submitMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                    Submit Interview
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => { setGeneratedSummary(null); }}
+                    className="gap-1.5 text-[13px] rounded-full"
+                    data-testid="button-back-to-chat"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Back to Interview
+                  </Button>
                 </div>
               )}
             </CardContent>
@@ -397,7 +461,7 @@ function VoiceOfFieldTab() {
         )}
 
         <Card className="apple-card overflow-hidden" data-testid="qmi-chat-card">
-          <div className="flex flex-col" style={{ height: isCompleted ? "400px" : "500px" }}>
+          <div className="flex flex-col" style={{ height: isCompleted ? "350px" : isSummarized ? "300px" : "500px" }}>
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {messages.length === 0 && !streaming && (
                 <div className="flex flex-col items-center justify-center h-full text-center px-8">
@@ -408,7 +472,7 @@ function VoiceOfFieldTab() {
                   <p className="text-[13px] text-muted-foreground max-w-md">
                     Share your market insights, customer feedback, and competitive intelligence. Your input helps leadership understand what's happening in the field.
                   </p>
-                  {!isCompleted && (
+                  {isInterviewing && (
                     <p className="text-[12px] text-muted-foreground/60 mt-3">Type a message to begin...</p>
                   )}
                 </div>
@@ -447,7 +511,7 @@ function VoiceOfFieldTab() {
               )}
               <div ref={chatEndRef} />
             </div>
-            {!isCompleted && (
+            {isInterviewing && (
               <div className="border-t border-border/40 p-3">
                 <div className="flex gap-2">
                   <Input
@@ -531,10 +595,17 @@ function VoiceOfFieldTab() {
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <Badge variant="outline" className="text-[11px] rounded-full bg-amber-50 text-amber-700 border-amber-200 gap-1">
-                          <Clock className="h-3 w-3" />
-                          In Progress
-                        </Badge>
+                        {session.status === "summarized" ? (
+                          <Badge variant="outline" className="text-[11px] rounded-full bg-blue-50 text-blue-700 border-blue-200 gap-1">
+                            <FileText className="h-3 w-3" />
+                            Ready to Submit
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[11px] rounded-full bg-amber-50 text-amber-700 border-amber-200 gap-1">
+                            <Clock className="h-3 w-3" />
+                            In Progress
+                          </Badge>
+                        )}
                         <span className="text-[12px] text-muted-foreground">
                           Started {new Date(session.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} at {new Date(session.createdAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
                         </span>

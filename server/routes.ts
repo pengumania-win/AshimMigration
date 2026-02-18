@@ -7362,7 +7362,7 @@ Keep it concise but informative. Use clear formatting with headers and bullet po
     res.json({ ...session, messages });
   });
 
-  app.post("/api/qmi/sessions/:id/complete", async (req, res) => {
+  app.post("/api/qmi/sessions/:id/summarize", async (req, res) => {
     if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
     const user = await storage.getUser(req.session.userId);
     if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
@@ -7405,21 +7405,36 @@ Focus on actionable insights for leadership. Be specific about market trends, co
 
       const result = JSON.parse(completion.choices[0]?.message?.content || '{"summary":"Unable to generate summary","themes":[]}');
       const updated = await storage.updateQmiSession(session.id, user.tenantId, {
-        status: "completed",
+        status: "summarized",
         summary: result.summary,
         themes: result.themes || [],
-        completedAt: new Date(),
       });
       res.json(updated);
     } catch (error: any) {
-      console.error("QMI completion error:", error);
+      console.error("QMI summarize error:", error);
+      const fallbackSummary = userMessages.join("\n\n");
       const updated = await storage.updateQmiSession(session.id, user.tenantId, {
-        status: "completed",
-        summary: userMessages.join("\n\n"),
-        completedAt: new Date(),
+        status: "summarized",
+        summary: fallbackSummary,
+        themes: [],
       });
       res.json(updated);
     }
+  });
+
+  app.post("/api/qmi/sessions/:id/complete", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const session = await storage.getQmiSession(Number(req.params.id), user.tenantId);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    if (session.userId !== user.id) return res.status(403).json({ error: "Not your session" });
+
+    const updated = await storage.updateQmiSession(session.id, user.tenantId, {
+      status: "completed",
+      completedAt: new Date(),
+    });
+    res.json(updated);
   });
 
   app.post("/api/qmi/chat", async (req, res) => {
