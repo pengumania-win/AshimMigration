@@ -159,6 +159,7 @@ function saveDashVisibleFilters(filters: string[]) {
 
 export default function Dashboard() {
   const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<"current" | "next">("current");
 
   const [filters, setFilters] = useState<Record<string, string[]>>({});
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadDashVisibleFilters);
@@ -453,10 +454,28 @@ export default function Dashboard() {
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-[28px] font-bold tracking-tight text-foreground" style={{ letterSpacing: "-0.02em" }}>
-            Executive Overview
-          </h1>
-          <p className="text-[15px] mt-1 text-muted-foreground">Q1 2026 Forecast Performance</p>
+          <div className="flex items-center gap-0">
+            <button
+              onClick={() => setActiveTab("current")}
+              className={`text-[28px] font-bold tracking-tight transition-colors duration-200 cursor-pointer ${activeTab === "current" ? "text-foreground" : "text-muted-foreground/40 hover:text-muted-foreground/60"}`}
+              style={{ letterSpacing: "-0.02em", background: "none", border: "none", padding: 0 }}
+              data-testid="tab-current-quarter"
+            >
+              Current Quarter
+            </button>
+            <div className="mx-4 h-7 w-px bg-border" />
+            <button
+              onClick={() => setActiveTab("next")}
+              className={`text-[28px] font-bold tracking-tight transition-colors duration-200 cursor-pointer ${activeTab === "next" ? "text-foreground" : "text-muted-foreground/40 hover:text-muted-foreground/60"}`}
+              style={{ letterSpacing: "-0.02em", background: "none", border: "none", padding: 0 }}
+              data-testid="tab-next-quarter"
+            >
+              Next Quarter
+            </button>
+          </div>
+          <p className="text-[15px] mt-1 text-muted-foreground">
+            {activeTab === "current" ? "Q1 2026 Forecast Performance" : "Q2 2026 Forecast Performance"}
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <Button
@@ -506,6 +525,13 @@ export default function Dashboard() {
         )}
       </div>
 
+      {activeTab === "next" ? (
+        <div className="flex flex-col items-center justify-center py-32 apple-card">
+          <p className="text-[17px] font-semibold text-muted-foreground/50">Next Quarter Summary</p>
+          <p className="text-[13px] mt-2 text-muted-foreground/40">Coming soon</p>
+        </div>
+      ) : (
+      <>
       <div className="flex flex-wrap items-center gap-2" data-testid="dashboard-filters">
         {visibleFilters.map(fk => {
           const col = filterColumns.find(c => c.key === fk);
@@ -718,6 +744,8 @@ export default function Dashboard() {
       </div>
 
       <AIChatPanel />
+      </>
+      )}
     </div>
   );
 }
