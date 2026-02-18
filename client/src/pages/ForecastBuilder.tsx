@@ -224,10 +224,6 @@ interface BuilderData {
   smallDsc: CategorySummary;
 }
 
-const COL = {
-  label: "w-[180px] min-w-[180px]",
-  num: "w-[100px] min-w-[100px]",
-};
 
 export default function ForecastBuilder() {
   const { toast } = useToast();
@@ -592,7 +588,7 @@ export default function ForecastBuilder() {
       : <ArrowUpDown className="size-3 opacity-0 group-hover:opacity-50" />;
     return (
       <th
-        className={`${align === "right" ? "text-right" : "text-left"} py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground cursor-pointer select-none group hover:text-foreground transition-colors ${COL.num}`}
+        className={`${align === "right" ? "text-right" : "text-left"} py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground cursor-pointer select-none group hover:text-foreground transition-colors`}
         onClick={() => handleBuilderSort(cat, field)}
         data-testid={`sort-${cat}-${field}`}
       >
@@ -955,15 +951,23 @@ export default function ForecastBuilder() {
 
           <Card className="border-border/60 overflow-hidden" data-testid="builder-grid">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse" data-testid="builder-table">
+              <table className="w-full border-collapse table-fixed" data-testid="builder-table">
+                <colgroup>
+                  <col className="w-auto" />
+                  <col className="w-[100px]" />
+                  <col className="w-[100px]" />
+                  <col className="w-[120px]" />
+                  <col className="w-[100px]" />
+                  <col className="w-[110px]" />
+                </colgroup>
                 <thead>
                   <tr className="bg-muted/40 border-b border-border/60">
-                    <th className={`text-left py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.label}`}>Category</th>
-                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>CWB</th>
-                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>CWP</th>
-                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>To Go / Pipeline</th>
-                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>Handicap</th>
-                    <th className={`text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground ${COL.num}`}>Total</th>
+                    <th className="text-left py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Category</th>
+                    <th className="text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">CWB</th>
+                    <th className="text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">CWP</th>
+                    <th className="text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">To Go / Pipeline</th>
+                    <th className="text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Handicap</th>
+                    <th className="text-right py-2.5 px-3 font-semibold text-xs uppercase tracking-wider text-muted-foreground">Total</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1434,7 +1438,7 @@ export default function ForecastBuilder() {
                         <span className="font-extrabold text-base">Grand Total</span>
                         <Button
                           size="sm"
-                          className="h-7 gap-1.5 text-xs"
+                          className="h-7 gap-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white"
                           onClick={handleSubmitEstimate}
                           disabled={submitEstimateMutation.isPending || !builderData}
                           data-testid="btn-submit-estimate"
@@ -1726,7 +1730,7 @@ export default function ForecastBuilder() {
                         <span className="font-extrabold text-base">Grand Total</span>
                         <Button
                           size="sm"
-                          className="h-7 gap-1.5 text-xs"
+                          className="h-7 gap-1.5 text-xs bg-blue-600 hover:bg-blue-700 text-white"
                           onClick={handleSubmitEstimate}
                           disabled={submitEstimateMutation.isPending || !builderData}
                           data-testid="btn-submit-estimate-togo"
