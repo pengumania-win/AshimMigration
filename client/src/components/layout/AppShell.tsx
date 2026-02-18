@@ -57,7 +57,7 @@ import {
   SheetDescription,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useTheme } from "@/lib/theme";
 import { useCompact } from "@/lib/compact";
 import { useTicker } from "@/lib/ticker";
@@ -333,70 +333,50 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-1">
-            <Popover open={briefingPopoverOpen} onOpenChange={setBriefingPopoverOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className={`h-8 w-8 relative ${briefingState === "generating" ? "text-blue-500" : briefingResult ? "text-blue-600" : "text-muted-foreground hover:text-foreground"}`}
-                  disabled={briefingState === "generating" && !briefingResult}
-                  onClick={(e) => {
-                    if (briefingResult) { return; }
-                    e.preventDefault();
-                    setBriefingOpen(false);
-                    generateBriefing("text");
-                  }}
-                  title="Written executive brief"
-                  data-testid="btn-header-text-briefing"
-                >
-                  {briefingState === "generating" ? <Loader2 className="size-[15px] animate-spin" /> : <ClipboardCheck className="size-[15px]" />}
-                  {briefingResult && briefingResult.sections.length > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 size-2 bg-blue-500 rounded-full" />
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                sideOffset={8}
-                className="w-[480px] max-h-[75vh] overflow-y-auto p-0 rounded-xl shadow-2xl border-border/80"
-                data-testid="briefing-popover"
-              >
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`h-8 w-8 relative ${briefingState === "generating" ? "text-blue-500" : briefingResult ? "text-blue-600" : "text-muted-foreground hover:text-foreground"}`}
+              disabled={briefingState === "generating"}
+              onClick={() => {
+                if (briefingResult) { setBriefingPopoverOpen(true); return; }
+                setBriefingOpen(false);
+                generateBriefing("text");
+              }}
+              title="Written executive brief"
+              data-testid="btn-header-text-briefing"
+            >
+              {briefingState === "generating" ? <Loader2 className="size-[15px] animate-spin" /> : <ClipboardCheck className="size-[15px]" />}
+              {briefingResult && briefingResult.sections.length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 size-2 bg-blue-500 rounded-full" />
+              )}
+            </Button>
+
+            <Dialog open={briefingPopoverOpen} onOpenChange={setBriefingPopoverOpen}>
+              <DialogContent className="max-w-[80vw] w-[80vw] max-h-[85vh] overflow-y-auto rounded-2xl p-0 gap-0" data-testid="briefing-dialog">
                 {briefingResult ? (
-                  <div className="p-6">
-                    <div className="border-b border-border/40 pb-4 mb-5">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h2 className="text-[17px] font-bold tracking-tight" style={{ fontFamily: "'Outfit', sans-serif" }}>Executive Brief</h2>
-                          <p className="text-[11px] text-muted-foreground mt-1 tracking-wide uppercase">
-                            {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
-                          </p>
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-[11px] text-muted-foreground hover:text-foreground gap-1 -mr-2"
-                          onClick={() => { setBriefingResult(null); setBriefingPopoverOpen(false); }}
-                          data-testid="btn-dismiss-brief"
-                        >
-                          Dismiss
-                        </Button>
-                      </div>
+                  <div className="p-8 sm:p-10">
+                    <div className="border-b border-border/30 pb-5 mb-6">
+                      <h2 className="text-xl font-bold tracking-tight" style={{ fontFamily: "'Outfit', sans-serif" }}>Executive Brief</h2>
+                      <p className="text-[12px] text-muted-foreground mt-1.5 tracking-wide uppercase">
+                        {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}
+                      </p>
                     </div>
-                    <div className="space-y-5">
+                    <div className="columns-1 md:columns-2 gap-8 space-y-6 [column-fill:_balance]">
                       {briefingResult.sections.map((section, i) => (
-                        <div key={i} data-testid={`briefing-section-${i}`}>
-                          <h3 className="text-[13px] font-semibold text-foreground/80 uppercase tracking-wider mb-2">{section.title}</h3>
-                          <p className="text-[13.5px] text-foreground/90 leading-[1.7] whitespace-pre-wrap">{section.text}</p>
+                        <div key={i} className="break-inside-avoid mb-6" data-testid={`briefing-section-${i}`}>
+                          <h3 className="text-[13px] font-semibold text-foreground/70 uppercase tracking-wider mb-2.5">{section.title}</h3>
+                          <p className="text-[14px] text-foreground/90 leading-[1.75] whitespace-pre-wrap">{section.text}</p>
                         </div>
                       ))}
                     </div>
-                    <div className="border-t border-border/40 mt-5 pt-3 flex items-center justify-between">
-                      <p className="text-[10px] text-muted-foreground/60 italic">Prepared by RevPulse AI</p>
+                    <div className="border-t border-border/30 mt-6 pt-4 flex items-center justify-between">
+                      <p className="text-[11px] text-muted-foreground/50 italic">Prepared by RevPulse AI</p>
                       <Button
                         variant="ghost"
                         size="sm"
                         className="h-7 text-[11px] gap-1.5"
-                        onClick={() => { setBriefingResult(null); generateBriefing("text"); }}
+                        onClick={() => { setBriefingPopoverOpen(false); setBriefingResult(null); generateBriefing("text"); }}
                         data-testid="btn-regenerate-brief"
                       >
                         <Loader2 className={`size-3 ${briefingState === "generating" ? "animate-spin" : ""}`} />
@@ -405,13 +385,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                   </div>
                 ) : (
-                  <div className="p-6 text-center space-y-2">
-                    <Loader2 className="size-6 animate-spin text-blue-500 mx-auto" />
-                    <p className="text-sm text-muted-foreground">Preparing your executive brief...</p>
+                  <div className="p-10 text-center space-y-3">
+                    <Loader2 className="size-8 animate-spin text-blue-500 mx-auto" />
+                    <p className="text-sm font-medium text-muted-foreground">Preparing your executive brief...</p>
+                    <p className="text-xs text-muted-foreground/60">Analyzing your revenue data...</p>
                   </div>
                 )}
-              </PopoverContent>
-            </Popover>
+              </DialogContent>
+            </Dialog>
 
             <Button
               variant="ghost"
