@@ -5577,9 +5577,7 @@ Return a JSON object with an "items" key containing an array of these objects. E
       if (!command || typeof command !== 'string' || command.trim().length === 0) {
         return res.status(400).json({ message: "command is required" });
       }
-      if (!accounts || !Array.isArray(accounts) || accounts.length === 0) {
-        return res.status(400).json({ message: "accounts array is required" });
-      }
+      const accountsList = Array.isArray(accounts) ? accounts : [];
 
       const campaign = await storage.createSellMoreCampaign({
         tenantId,
@@ -5625,7 +5623,7 @@ Return JSON object only, with keys: criteria, filterLogic, emailTone, emailKeyPo
       await storage.updateSellMoreCampaignParsedCriteria(campaign.id, tenantId, JSON.stringify(parsed));
 
       const filterLogic = parsed.filterLogic || {};
-      let qualifyingAccounts = accounts.filter((a: any) => {
+      let qualifyingAccounts = accountsList.filter((a: any) => {
         if (!a.products) return false;
         const p = a.products;
         const arr = a.totalArr || 0;

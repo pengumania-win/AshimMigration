@@ -79,6 +79,7 @@ export default function SellMore() {
   const [expandedCards, setExpandedCards] = useState<Set<number>>(new Set());
   const [copied, setCopied] = useState<number | null>(null);
   const [commandText, setCommandText] = useState("");
+  const [expandedCampaigns, setExpandedCampaigns] = useState<Set<number>>(new Set());
 
   const { data: items = [], isLoading } = useQuery<SellMoreItem[]>({
     queryKey: ["/api/sell-more/items"],
@@ -156,13 +157,40 @@ export default function SellMore() {
       qc.invalidateQueries({ queryKey: ["/api/sell-more/items"] });
       qc.invalidateQueries({ queryKey: ["/api/sell-more/campaigns"] });
       setCommandText("");
-      toast({
-        title: "Campaign created",
-        description: data.message || `Created ${data.items?.length || 0} action items`,
-      });
+      if (data.items?.length > 0) {
+        toast({
+          title: "Campaign created",
+          description: `Created ${data.items.length} action items`,
+        });
+      } else {
+        toast({
+          title: "Campaign created",
+          description: data.message || "No matching accounts found for this command.",
+        });
+      }
     },
     onError: (e: any) => toast({ title: "Campaign failed", description: e.message, variant: "destructive" }),
   });
+
+  const itemsByCampaign = useMemo(() => {
+    const map = new Map<number, SellMoreItem[]>();
+    for (const item of items) {
+      if (item.campaignId != null) {
+        const list = map.get(item.campaignId) || [];
+        list.push(item);
+        map.set(item.campaignId, list);
+      }
+    }
+    return map;
+  }, [items]);
+
+  const toggleCampaignExpand = (id: number) => {
+    setExpandedCampaigns(prev => {
+      const next = new Set(prev);
+      next.has(id) ? next.delete(id) : next.add(id);
+      return next;
+    });
+  };
 
   const pending = useMemo(() => items.filter(i => i.status === "pending_review"), [items]);
   const approved = useMemo(() => items.filter(i => i.status === "approved"), [items]);
@@ -194,7 +222,7 @@ export default function SellMore() {
   };
 
   const handleSubmitCommand = () => {
-    if (!commandText.trim() || !accountsData) return;
+    if (!commandText.trim()) return;
     campaignMutation.mutate(commandText.trim());
   };
 
@@ -318,7 +346,7 @@ export default function SellMore() {
                 </p>
                 <Button
                   onClick={handleSubmitCommand}
-                  disabled={!commandText.trim() || campaignMutation.isPending || !accountsData}
+                  disabled={!commandText.trim() || campaignMutation.isPending}
                   className="gap-2 bg-indigo-600 hover:bg-indigo-700"
                   data-testid="btn-submit-command"
                 >
@@ -395,7 +423,60 @@ export default function SellMore() {
                             )}
                           </div>
                         </div>
+                        {c.itemCount > 0 && (
+                          <Button variant="ghost" size="sm" onClick={() => toggleCampaignExpand(c.id)} className="h-8 px-2 shrink-0" data-testid={`btn-expand-campaign-${c.id}`}>
+                            {expandedCampaigns.has(c.id) ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                          </Button>
+                        )}
                       </div>
+
+                      {expandedCampaigns.has(c.id) && (itemsByCampaign.get(c.id) || []).length > 0 && (
+                        <div className="mt-4 border-t pt-3 space-y-2">
+                          {(itemsByCampaign.get(c.id) || []).map(item => (
+                            <div key={item.id} className="flex items-start justify-between gap-3 p-3 bg-muted/40 rounded-lg border" data-testid={`campaign-item-${item.id}`}>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-2 mb-1">
+                                  <Mail className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                                  <span className="font-medium text-sm truncate">{item.accountName}</span>
+                                  {statusBadge(item.status)}
+                                  {item.assignedToAe && (
+                                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                                      AE: {item.assignedToAe}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-sm text-foreground/70 truncate">{item.messageSubject}</p>
+                                {expandedCards.has(item.id) && (
+                                  <div className="mt-2 bg-background rounded-lg p-3 border text-sm">
+                                    <pre className="whitespace-pre-wrap leading-relaxed font-sans">{item.messageBody}</pre>
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <Button variant="ghost" size="sm" onClick={() => toggleExpand(item.id)} className="h-7 w-7 p-0" data-testid={`btn-expand-ci-${item.id}`}>
+                                  {expandedCards.has(item.id) ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => handleCopy(item)} className="h-7 w-7 p-0" data-testid={`btn-copy-ci-${item.id}`}>
+                                  {copied === item.id ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => { setPreviewItem(item); setReviewNotes(item.reviewNotes || ""); setRecipientInput(item.recipientEmails || ""); }} className="h-7 w-7 p-0">
+                                  <Eye className="h-3.5 w-3.5" />
+                                </Button>
+                                {item.status === "pending_review" && (
+                                  <>
+                                    <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "approved", recipientEmails: item.recipientEmails || undefined })} className="h-7 w-7 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" disabled={reviewMutation.isPending}>
+                                      <Check className="h-3.5 w-3.5" />
+                                    </Button>
+                                    <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "rejected" })} className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" disabled={reviewMutation.isPending}>
+                                      <X className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 );
