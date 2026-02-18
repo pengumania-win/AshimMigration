@@ -44,6 +44,7 @@ import {
   User,
   MessageSquare,
   X,
+  Scale,
 } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -101,6 +102,7 @@ const FUNCTION_TYPES = [
   { key: "product", label: "Product", icon: Briefcase, color: "text-green-600", bg: "bg-green-50" },
   { key: "services", label: "Services", icon: Wrench, color: "text-orange-600", bg: "bg-orange-50" },
   { key: "marketing", label: "Marketing", icon: Megaphone, color: "text-pink-600", bg: "bg-pink-50" },
+  { key: "legal", label: "Legal", icon: Scale, color: "text-cyan-600", bg: "bg-cyan-50" },
   { key: "exec1", label: "Exec 1", icon: Crown, color: "text-indigo-600", bg: "bg-indigo-50" },
   { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50" },
 ];

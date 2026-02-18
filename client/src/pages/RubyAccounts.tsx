@@ -77,6 +77,7 @@ import {
   Zap,
   Clipboard,
   ArrowRight,
+  Scale,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { apiRequest, authFetch } from "@/lib/queryClient";
@@ -135,6 +136,7 @@ const FUNCTION_TYPES = [
   { key: "product", label: "Product", icon: Briefcase, color: "text-green-600 bg-green-50" },
   { key: "services", label: "Services", icon: Wrench, color: "text-orange-600 bg-orange-50" },
   { key: "marketing", label: "Marketing", icon: Megaphone, color: "text-pink-600 bg-pink-50" },
+  { key: "legal", label: "Legal", icon: Scale, color: "text-cyan-600 bg-cyan-50" },
   { key: "exec1", label: "Exec 1", icon: Crown, color: "text-indigo-600 bg-indigo-50" },
   { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600 bg-slate-50" },
 ];
@@ -391,7 +393,7 @@ function FunctionalAssignmentRow({ account, assignments, onSave, isSaving }: {
     <TableRow className="bg-muted/10 hover:bg-muted/10" data-testid={`row-fn-assignments-${account.ultimateParentIdLong}`}>
       <TableCell colSpan={8} className="p-0">
         <div className="px-4 py-3">
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-8 gap-2">
             {FUNCTION_TYPES.map(fn => {
               const existing = assignmentMap[fn.key];
               const isEditing = editingFn === fn.key;

@@ -70,6 +70,7 @@ import {
   FileText,
   Layers,
   Download,
+  Scale,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -151,6 +152,7 @@ const FUNCTION_TYPES = [
   { key: "product", label: "Product", fullLabel: "Product", icon: Briefcase, color: "text-green-600", bg: "bg-green-50", border: "border-green-200" },
   { key: "services", label: "Services", fullLabel: "Professional Services", icon: Wrench, color: "text-orange-600", bg: "bg-orange-50", border: "border-orange-200" },
   { key: "marketing", label: "Marketing", fullLabel: "Marketing", icon: Megaphone, color: "text-pink-600", bg: "bg-pink-50", border: "border-pink-200" },
+  { key: "legal", label: "Legal", fullLabel: "Legal", icon: Scale, color: "text-cyan-600", bg: "bg-cyan-50", border: "border-cyan-200" },
   { key: "exec1", label: "Exec 1", fullLabel: "Executive Sponsor 1", icon: Crown, color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-200" },
   { key: "exec2", label: "Exec 2", fullLabel: "Executive Sponsor 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50", border: "border-slate-200" },
 ];
@@ -261,7 +263,7 @@ function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved, embed
 
   const fnLabelMap: Record<string, string> = {
     cs: "CS", tam: "TAM", product: "Product", services: "Services",
-    marketing: "Marketing", exec1: "Exec 1", exec2: "Exec 2",
+    marketing: "Marketing", legal: "Legal", exec1: "Exec 1", exec2: "Exec 2",
   };
 
   return (
@@ -826,68 +828,67 @@ function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { acco
           {salesPlays.length === 0 ? (
             <p className="text-sm text-muted-foreground/50 text-center py-4">No sales plays available in the library.</p>
           ) : (
-            <div className="space-y-3">
+            <div className="divide-y">
               {salesPlays.map((play: any) => {
                 const sel = playSelectionMap[play.id];
                 const isSelected = selectedPlayIds.has(play.id);
                 return (
                   <div
                     key={play.id}
-                    className="p-3 rounded-lg border hover:bg-muted/30 transition-colors space-y-2"
+                    className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0"
                     data-testid={`card-sales-play-${play.id}`}
                   >
-                    <div className="flex items-start gap-3">
-                      <Checkbox
-                        checked={isSelected}
-                        onCheckedChange={(checked) => {
-                          togglePlayMutation.mutate({ salesPlayId: play.id, isRelevant: !!checked });
-                        }}
-                        className="mt-0.5"
-                        data-testid={`checkbox-sales-play-${play.id}`}
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium leading-tight">{play.name}</p>
-                        {play.description && (
-                          <p className="text-xs text-muted-foreground mt-0.5">{play.description}</p>
-                        )}
-                      </div>
+                    <Checkbox
+                      checked={isSelected}
+                      onCheckedChange={(checked) => {
+                        togglePlayMutation.mutate({ salesPlayId: play.id, isRelevant: !!checked });
+                      }}
+                      data-testid={`checkbox-sales-play-${play.id}`}
+                    />
+                    <div className="min-w-0 w-[180px] shrink-0">
+                      <p className={`text-sm font-medium leading-tight truncate ${!isSelected ? "text-muted-foreground" : ""}`}>{play.name}</p>
+                      {play.description && (
+                        <p className="text-[11px] text-muted-foreground truncate">{play.description}</p>
+                      )}
                     </div>
-                    {isSelected && (
-                      <div className="flex items-center gap-3 ml-7">
-                        <label className="flex items-center gap-1.5 cursor-pointer shrink-0" data-testid={`label-likely-${play.id}`}>
-                          <Checkbox
-                            checked={sel?.likelySuccessful === true}
-                            onCheckedChange={(checked) => {
-                              togglePlayMutation.mutate({
-                                salesPlayId: play.id,
-                                isRelevant: true,
-                                likelySuccessful: !!checked,
-                              });
-                            }}
-                            data-testid={`checkbox-likely-${play.id}`}
-                          />
-                          <span className={`text-xs font-medium ${sel?.likelySuccessful ? "text-green-600" : "text-muted-foreground"}`}>
-                            {sel?.likelySuccessful ? "Likely" : "Unlikely"}
-                          </span>
-                        </label>
-                        <Input
-                          key={`comment-${play.id}-${sel?.comment || ""}`}
-                          defaultValue={sel?.comment || ""}
-                          onBlur={(e) => {
-                            if (e.target.value !== (sel?.comment || "")) {
-                              togglePlayMutation.mutate({
-                                salesPlayId: play.id,
-                                isRelevant: true,
-                                comment: e.target.value,
-                              });
-                            }
-                          }}
-                          placeholder="Add comments..."
-                          className="text-xs h-7 flex-1"
-                          data-testid={`input-play-comment-${play.id}`}
-                        />
-                      </div>
-                    )}
+                    <button
+                      className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors border ${
+                        isSelected && sel?.likelySuccessful
+                          ? "bg-green-100 text-green-700 border-green-300 hover:bg-green-200"
+                          : isSelected
+                          ? "bg-red-50 text-red-600 border-red-200 hover:bg-red-100"
+                          : "bg-muted/40 text-muted-foreground/40 border-transparent cursor-default"
+                      }`}
+                      onClick={() => {
+                        if (!isSelected) return;
+                        togglePlayMutation.mutate({
+                          salesPlayId: play.id,
+                          isRelevant: true,
+                          likelySuccessful: !sel?.likelySuccessful,
+                        });
+                      }}
+                      disabled={!isSelected}
+                      data-testid={`btn-likely-${play.id}`}
+                    >
+                      {!isSelected ? "—" : sel?.likelySuccessful ? "Likely" : "Unlikely"}
+                    </button>
+                    <Input
+                      key={`comment-${play.id}-${sel?.comment || ""}`}
+                      defaultValue={sel?.comment || ""}
+                      onBlur={(e) => {
+                        if (e.target.value !== (sel?.comment || "")) {
+                          togglePlayMutation.mutate({
+                            salesPlayId: play.id,
+                            isRelevant: true,
+                            comment: e.target.value,
+                          });
+                        }
+                      }}
+                      placeholder="Notes..."
+                      className={`text-xs h-7 flex-1 ${!isSelected ? "opacity-40" : ""}`}
+                      disabled={!isSelected}
+                      data-testid={`input-play-comment-${play.id}`}
+                    />
                   </div>
                 );
               })}
