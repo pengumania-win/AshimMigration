@@ -219,7 +219,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col min-h-screen w-full bg-background">
       <header className={`border-b border-border/60 bg-background/80 glass sticky top-0 z-50 shrink-0 ${compactLevel === "ultra" ? "h-9" : compact ? "h-10" : "h-13"}`}>
         <div className={`flex items-center h-full gap-1 ${compactLevel === "ultra" ? "px-2" : compact ? "px-3" : "px-5"}`}>
-          <Sheet open={briefingOpen} onOpenChange={setBriefingOpen}>
+          <Sheet open={briefingOpen} onOpenChange={(open) => { if (!open && briefingState === "generating") return; setBriefingOpen(open); }}>
             <SheetTrigger asChild>
               <button className="flex items-center gap-2.5 mr-6 shrink-0 group cursor-pointer" data-testid="btn-briefing-menu">
                 <div className={`size-8 rounded-lg flex items-center justify-center shadow-sm transition-all ${voiceState === "playing" ? "bg-blue-600 animate-pulse" : briefingState === "generating" ? "bg-blue-500" : "bg-foreground"} text-background`}>
@@ -324,6 +324,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     Both
                   </Button>
                 </div>
+
+                {briefingState === "generating" && (
+                  <div className="flex flex-col items-center gap-3 py-6" data-testid="briefing-loading">
+                    <Loader2 className="size-8 animate-spin text-blue-500" />
+                    <p className="text-sm font-medium text-muted-foreground">Generating your briefing...</p>
+                    <p className="text-xs text-muted-foreground">This may take a few seconds</p>
+                  </div>
+                )}
 
                 {briefingError && (
                   <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-sm text-red-700 dark:text-red-300" data-testid="briefing-error">
