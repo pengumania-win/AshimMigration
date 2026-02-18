@@ -6118,6 +6118,12 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
     res.json(teams);
   });
 
+  app.get("/api/swat-teams/account/:accountId", requireAuth, async (req, res) => {
+    const tenantId = req.session.tenantId!;
+    const teams = await storage.getSwatTeamsByAccount(req.params.accountId, tenantId);
+    res.json(teams);
+  });
+
   app.get("/api/swat-teams/:id", requireAuth, async (req, res) => {
     const tenantId = req.session.tenantId!;
     const id = parseInt(req.params.id);
@@ -6129,12 +6135,6 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
     const members = await storage.getSwatMembers(id, tenantId);
     const updates = await storage.getSwatUpdates(id, tenantId);
     res.json({ team, workstreams, tasks, risks, members, updates });
-  });
-
-  app.get("/api/swat-teams/account/:accountId", requireAuth, async (req, res) => {
-    const tenantId = req.session.tenantId!;
-    const teams = await storage.getSwatTeamsByAccount(req.params.accountId, tenantId);
-    res.json(teams);
   });
 
   app.post("/api/swat-teams", requireAuth, async (req, res) => {
