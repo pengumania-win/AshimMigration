@@ -4507,9 +4507,11 @@ Guidelines:
         return res.status(400).json({ message: "quarter and grandTotal are required" });
       }
 
-      const geos: string[] = geoFilter || [];
-      const areas: string[] = areaFilter || [];
-      const regions: string[] = regionFilter || [];
+      let geos: string[] = geoFilter || [];
+      let areas: string[] = areaFilter || [];
+      let regions: string[] = regionFilter || [];
+
+      const scope = await getTerritoryScope(req);
 
       const opps = await storage.getOpportunities(tenantId);
       const allBillingSegments = await storage.getBillingSegments(tenantId);
@@ -4528,6 +4530,18 @@ Guidelines:
       let level: "geo" | "area" | "region" = "geo";
       let filteredOpps = opps;
 
+      const hasExplicitFilters = geos.length > 0 || areas.length > 0 || regions.length > 0;
+
+      if (!hasExplicitFilters && scope) {
+        if (scope.region) {
+          regions = [scope.region];
+        } else if (scope.area) {
+          areas = [scope.area];
+        } else if (scope.geo) {
+          geos = [scope.geo];
+        }
+      }
+
       if (regions.length > 0) {
         level = "region";
         filteredOpps = opps.filter(o => regions.includes(o.territoryRegion || "Unassigned"));
@@ -4542,10 +4556,21 @@ Guidelines:
       const uniqueTerritoryIds = [...new Set(filteredOpps.map(o => buildTerritoryId(o, level)))];
 
       if (uniqueTerritoryIds.length === 0) {
-        const allGeoIds = [...new Set(opps.map(o => buildTerritoryId(o, "geo")))];
-        if (allGeoIds.length === 0) allGeoIds.push("geo-ALL");
-        for (const tid of allGeoIds) {
-          await storage.upsertForecastEntry({ tenantId, territoryId: tid, manualForecast: grandTotal, quarter, submittedBy: userId });
+        if (scope) {
+          const scopeGeo = scope.geo || "Unassigned";
+          const scopeArea = scope.area || "Unassigned";
+          const scopeRegion = scope.region || "Unassigned";
+          let fallbackId: string;
+          if (scope.region) fallbackId = `region-${scopeGeo}|${scopeArea}|${scopeRegion}`;
+          else if (scope.area) fallbackId = `area-${scopeGeo}|${scopeArea}`;
+          else fallbackId = `geo-${scopeGeo}`;
+          await storage.upsertForecastEntry({ tenantId, territoryId: fallbackId, manualForecast: grandTotal, quarter, submittedBy: userId });
+        } else {
+          const allGeoIds = [...new Set(opps.map(o => buildTerritoryId(o, "geo")))];
+          if (allGeoIds.length === 0) allGeoIds.push("geo-ALL");
+          for (const tid of allGeoIds) {
+            await storage.upsertForecastEntry({ tenantId, territoryId: tid, manualForecast: grandTotal, quarter, submittedBy: userId });
+          }
         }
       } else if (uniqueTerritoryIds.length === 1) {
         await storage.upsertForecastEntry({ tenantId, territoryId: uniqueTerritoryIds[0], manualForecast: grandTotal, quarter, submittedBy: userId });
