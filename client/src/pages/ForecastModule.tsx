@@ -13,17 +13,33 @@ const tabs = [
 
 type TabKey = (typeof tabs)[number]["key"];
 
-export default function ForecastModule() {
-  const [location, setLocation] = useLocation();
+function getActiveTab(): TabKey {
+  const path = window.location.pathname;
+  if (path.includes("/forecast/builder")) return "builder";
+  if (path.includes("/forecast/bridge")) return "bridge";
+  return "forecast";
+}
 
-  const activeTab: TabKey =
-    location.startsWith("/app/forecast/builder") ? "builder"
-    : location.startsWith("/app/forecast/bridge") ? "bridge"
-    : "forecast";
+export default function ForecastModule() {
+  const [, setLocation] = useLocation();
+  const [activeTab, setActiveTab] = useState<TabKey>(getActiveTab);
+
+  useEffect(() => {
+    setActiveTab(getActiveTab());
+  }, [window.location.pathname]);
+
+  useEffect(() => {
+    const handlePopState = () => setActiveTab(getActiveTab());
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   const handleTabChange = (key: TabKey) => {
     const tab = tabs.find(t => t.key === key);
-    if (tab) setLocation(tab.path);
+    if (tab) {
+      setLocation(tab.path);
+      setActiveTab(key);
+    }
   };
 
   return (

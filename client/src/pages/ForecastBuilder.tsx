@@ -418,7 +418,7 @@ export default function ForecastBuilder() {
         for (const acct of cat.accounts) {
           totalCommit += acct.commit || 0;
           totalProbable += acct.probable || 0;
-          totalUpside += acct.upside || 0;
+          totalUpside += (acct as any).upside || 0;
           if (acct.commit + acct.probable > 0) {
             topDeals.push(`${acct.name}: $${Math.round(acct.commit + acct.probable).toLocaleString()}`);
           }
