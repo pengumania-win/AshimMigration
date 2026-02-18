@@ -24,8 +24,14 @@ import {
   Volume2,
   Square,
   X,
-  Sparkles
+  Sparkles,
+  Mic,
+  Download,
+  MessageSquare,
+  BarChart3,
+  ChevronRight,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 import { Link } from "wouter";
@@ -753,9 +759,204 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <VoiceOfFieldDashboard />
+
       <AIChatPanel />
       </>
       )}
+    </div>
+  );
+}
+
+function VoiceOfFieldDashboard() {
+  const [showExecSummary, setShowExecSummary] = useState(false);
+
+  const { data: execData, isLoading: execLoading } = useQuery<{
+    totalSessions: number;
+    completedSessions: number;
+    execSummary: string | null;
+    topThemes: [string, number][];
+    sessions: { id: number; userName: string; territory: string; area: string; geo: string; summary: string; themes: string[]; completedAt: string }[];
+  }>({
+    queryKey: ["/api/qmi/exec-summary"],
+    queryFn: async () => {
+      const res = await authFetch("/api/qmi/exec-summary");
+      if (!res.ok) throw new Error("Failed");
+      return res.json();
+    },
+    staleTime: 120_000,
+  });
+
+  const downloadReport = () => {
+    if (!execData) return;
+    const lines: string[] = [
+      "QUARTERLY MARKET INTELLIGENCE (QMI) REPORT",
+      "=" .repeat(50),
+      "",
+      `Total Interviews: ${execData.completedSessions}`,
+      `Generated: ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`,
+      "",
+      "TOP THEMES",
+      "-".repeat(30),
+    ];
+    execData.topThemes.forEach(([theme, count]) => {
+      lines.push(`  * ${theme} (mentioned ${count}x)`);
+    });
+    lines.push("", "EXECUTIVE SUMMARY", "-".repeat(30), execData.execSummary || "No summary available", "");
+
+    execData.sessions.forEach((s) => {
+      lines.push("", `--- ${s.userName} (${s.territory || s.area || s.geo || "N/A"}) ---`);
+      lines.push(`Date: ${new Date(s.completedAt).toLocaleDateString()}`);
+      lines.push(s.summary || "No summary");
+      if (s.themes?.length) lines.push(`Themes: ${s.themes.join(", ")}`);
+    });
+
+    const blob = new Blob([lines.join("\n")], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `QMI_Report_${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="apple-card" data-testid="card-voice-of-field">
+      <div className="p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: "rgba(175,82,222,0.1)" }}>
+              <Mic className="h-[18px] w-[18px]" style={{ color: "#af52de" }} />
+            </div>
+            <div>
+              <h3 className="text-[17px] font-semibold tracking-tight text-foreground">
+                Voice of the Field
+              </h3>
+              <p className="text-[13px] text-muted-foreground">
+                QMI market intelligence from the field
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {execData?.completedSessions ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={downloadReport}
+                className="gap-1.5 text-[12px] rounded-full h-8 border-border/60"
+                data-testid="button-download-qmi"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download Report
+              </Button>
+            ) : null}
+            <Link href="/app/ae-workspace">
+              <Button variant="ghost" size="sm" className="gap-1 text-[12px] rounded-full h-8" data-testid="link-view-all-qmi">
+                View All
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </div>
+        </div>
+
+        {execLoading ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-6 w-6 animate-spin" style={{ color: "#af52de" }} />
+          </div>
+        ) : !execData || execData.completedSessions === 0 ? (
+          <div className="flex flex-col items-center justify-center py-12 text-center">
+            <MessageSquare className="h-8 w-8 mb-3 text-muted-foreground/30" />
+            <p className="text-[14px] font-medium text-muted-foreground/60">No QMI interviews completed yet</p>
+            <p className="text-[12px] text-muted-foreground/40 mt-1">Field reps can start interviews from the AE Workspace</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-3 gap-4">
+              <div className="p-4 rounded-2xl bg-muted/30">
+                <p className="text-[12px] font-semibold text-muted-foreground tracking-wide uppercase">Interviews</p>
+                <p className="text-[24px] font-bold text-foreground mt-1" style={{ letterSpacing: "-0.02em" }}>{execData.completedSessions}</p>
+              </div>
+              <div className="p-4 rounded-2xl bg-muted/30">
+                <p className="text-[12px] font-semibold text-muted-foreground tracking-wide uppercase">In Progress</p>
+                <p className="text-[24px] font-bold text-foreground mt-1" style={{ letterSpacing: "-0.02em" }}>{execData.totalSessions - execData.completedSessions}</p>
+              </div>
+              <div className="p-4 rounded-2xl bg-muted/30">
+                <p className="text-[12px] font-semibold text-muted-foreground tracking-wide uppercase">Key Themes</p>
+                <p className="text-[24px] font-bold text-foreground mt-1" style={{ letterSpacing: "-0.02em" }}>{execData.topThemes.length}</p>
+              </div>
+            </div>
+
+            {execData.topThemes.length > 0 && (
+              <div>
+                <p className="text-[12px] font-semibold text-muted-foreground tracking-wide uppercase mb-2">Top Themes</p>
+                <div className="flex flex-wrap gap-2">
+                  {execData.topThemes.map(([theme, count], i) => (
+                    <Badge
+                      key={i}
+                      variant="outline"
+                      className="text-[11px] rounded-full gap-1"
+                      style={{ background: "rgba(175,82,222,0.06)", color: "#8b5cf6", borderColor: "rgba(175,82,222,0.2)" }}
+                    >
+                      {theme}
+                      <span className="text-muted-foreground/60 ml-0.5">{count}x</span>
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {execData.execSummary && (
+              <div>
+                <button
+                  onClick={() => setShowExecSummary(!showExecSummary)}
+                  className="flex items-center gap-2 text-[13px] font-semibold cursor-pointer hover:opacity-80 transition-opacity"
+                  style={{ color: "#af52de" }}
+                  data-testid="button-toggle-exec-summary"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {showExecSummary ? "Hide Executive Summary" : "View Executive Summary"}
+                  <ChevronRight className={`h-3.5 w-3.5 transition-transform ${showExecSummary ? "rotate-90" : ""}`} />
+                </button>
+                {showExecSummary && (
+                  <div
+                    className="mt-3 p-4 text-[13px] leading-relaxed text-foreground/80 whitespace-pre-wrap"
+                    style={{ background: "rgba(175,82,222,0.04)", borderRadius: 16, border: "1px solid rgba(175,82,222,0.08)" }}
+                    data-testid="text-exec-summary"
+                  >
+                    {execData.execSummary}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div>
+              <p className="text-[12px] font-semibold text-muted-foreground tracking-wide uppercase mb-2">Recent Interviews</p>
+              <div className="space-y-2">
+                {execData.sessions.slice(0, 5).map((s) => (
+                  <div key={s.id} className="flex items-center gap-3 p-3 rounded-xl bg-muted/20 hover:bg-muted/40 transition-colors">
+                    <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-muted/60">
+                      <MessageSquare className="h-4 w-4 text-muted-foreground" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[13px] font-medium text-foreground truncate">{s.userName}</p>
+                      <p className="text-[11px] text-muted-foreground">{s.territory || s.area || s.geo || "—"} &middot; {new Date(s.completedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
+                    </div>
+                    {s.themes?.length > 0 && (
+                      <Badge variant="outline" className="text-[10px] rounded-full shrink-0">{s.themes.length} themes</Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl border border-dashed border-border/60 text-center">
+              <BarChart3 className="h-5 w-5 mx-auto mb-2 text-muted-foreground/30" />
+              <p className="text-[13px] font-medium text-muted-foreground/50">Advanced Analytics</p>
+              <p className="text-[11px] text-muted-foreground/40">Trend analysis, sentiment tracking, and more — coming soon</p>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

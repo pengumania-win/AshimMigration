@@ -52,6 +52,8 @@ import {
   type AccountSalesPlan, type InsertAccountSalesPlan,
   type SalesPlay, type InsertSalesPlay,
   type AccountSalesPlaySelection, type InsertAccountSalesPlaySelection,
+  type QmiSession, type InsertQmiSession,
+  type QmiMessage, type InsertQmiMessage,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -72,6 +74,8 @@ import {
   accountSalesPlans,
   salesPlays,
   accountSalesPlaySelections,
+  qmiSessions,
+  qmiMessages,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -277,6 +281,13 @@ export interface IStorage {
   getAccountSalesPlaySelections(tenantId: number, accountKey: string): Promise<AccountSalesPlaySelection[]>;
   upsertAccountSalesPlaySelection(selection: InsertAccountSalesPlaySelection): Promise<AccountSalesPlaySelection>;
   deleteAccountSalesPlaySelection(id: number, tenantId: number): Promise<void>;
+
+  createQmiSession(session: InsertQmiSession): Promise<QmiSession>;
+  getQmiSessions(tenantId: number, filters?: { userId?: number; geo?: string; area?: string; territory?: string }): Promise<QmiSession[]>;
+  getQmiSession(id: number, tenantId: number): Promise<QmiSession | undefined>;
+  updateQmiSession(id: number, tenantId: number, data: Partial<QmiSession>): Promise<QmiSession | undefined>;
+  createQmiMessage(message: InsertQmiMessage): Promise<QmiMessage>;
+  getQmiMessages(sessionId: number): Promise<QmiMessage[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1710,6 +1721,39 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAccountSalesPlaySelection(id: number, tenantId: number): Promise<void> {
     await db.delete(accountSalesPlaySelections).where(and(eq(accountSalesPlaySelections.id, id), eq(accountSalesPlaySelections.tenantId, tenantId)));
+  }
+
+  async createQmiSession(session: InsertQmiSession): Promise<QmiSession> {
+    const [created] = await db.insert(qmiSessions).values(session).returning();
+    return created;
+  }
+
+  async getQmiSessions(tenantId: number, filters?: { userId?: number; geo?: string; area?: string; territory?: string }): Promise<QmiSession[]> {
+    const conditions = [eq(qmiSessions.tenantId, tenantId)];
+    if (filters?.userId) conditions.push(eq(qmiSessions.userId, filters.userId));
+    if (filters?.geo) conditions.push(eq(qmiSessions.geo, filters.geo));
+    if (filters?.area) conditions.push(eq(qmiSessions.area, filters.area));
+    if (filters?.territory) conditions.push(eq(qmiSessions.territory, filters.territory));
+    return db.select().from(qmiSessions).where(and(...conditions)).orderBy(desc(qmiSessions.createdAt));
+  }
+
+  async getQmiSession(id: number, tenantId: number): Promise<QmiSession | undefined> {
+    const [session] = await db.select().from(qmiSessions).where(and(eq(qmiSessions.id, id), eq(qmiSessions.tenantId, tenantId)));
+    return session;
+  }
+
+  async updateQmiSession(id: number, tenantId: number, data: Partial<QmiSession>): Promise<QmiSession | undefined> {
+    const [updated] = await db.update(qmiSessions).set(data).where(and(eq(qmiSessions.id, id), eq(qmiSessions.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async createQmiMessage(message: InsertQmiMessage): Promise<QmiMessage> {
+    const [created] = await db.insert(qmiMessages).values(message).returning();
+    return created;
+  }
+
+  async getQmiMessages(sessionId: number): Promise<QmiMessage[]> {
+    return db.select().from(qmiMessages).where(eq(qmiMessages.sessionId, sessionId)).orderBy(qmiMessages.createdAt);
   }
 }
 

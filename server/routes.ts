@@ -7072,6 +7072,295 @@ Keep it concise but informative. Use clear formatting with headers and bullet po
     res.json({ ok: true });
   });
 
+  // ── QMI Agent Routes ──
+  app.post("/api/qmi/sessions", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const session = await storage.createQmiSession({
+      tenantId: user.tenantId,
+      userId: user.id,
+      userName: `${user.firstName} ${user.lastName}`,
+      territory: req.body.territory || null,
+      area: req.body.area || null,
+      geo: req.body.geo || null,
+      status: "in_progress",
+      themes: [],
+    });
+    res.json(session);
+  });
+
+  app.get("/api/qmi/sessions", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const filters: any = {};
+    if (req.query.all !== "true") {
+      filters.userId = user.id;
+    }
+    if (req.query.geo) filters.geo = req.query.geo as string;
+    if (req.query.area) filters.area = req.query.area as string;
+    if (req.query.territory) filters.territory = req.query.territory as string;
+    const sessions = await storage.getQmiSessions(user.tenantId, filters);
+    res.json(sessions);
+  });
+
+  app.get("/api/qmi/sessions/:id", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const session = await storage.getQmiSession(Number(req.params.id), user.tenantId);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    const messages = await storage.getQmiMessages(session.id);
+    res.json({ ...session, messages });
+  });
+
+  app.post("/api/qmi/sessions/:id/complete", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const session = await storage.getQmiSession(Number(req.params.id), user.tenantId);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    if (session.userId !== user.id) return res.status(403).json({ error: "Not your session" });
+    const messages = await storage.getQmiMessages(session.id);
+    const userMessages = messages.filter(m => m.role === "user").map(m => m.content);
+
+    try {
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a sales intelligence analyst. Given a QMI (Quarterly Market Intelligence) interview transcript from a field rep, produce:
+1. A concise executive summary (3-5 paragraphs) of the key market trends, customer feedback, and competitive intelligence shared.
+2. A list of 3-8 key themes extracted from the interview.
+
+Format your response as JSON:
+{
+  "summary": "...",
+  "themes": ["theme1", "theme2", ...]
+}
+
+Focus on actionable insights for leadership. Be specific about market trends, competitive threats, customer sentiment, and product feedback.`
+          },
+          {
+            role: "user",
+            content: `Interview transcript from ${session.userName} (Territory: ${session.territory || "N/A"}, Area: ${session.area || "N/A"}, Geo: ${session.geo || "N/A"}):\n\n${messages.map(m => `${m.role === "user" ? "Rep" : "Interviewer"}: ${m.content}`).join("\n\n")}`
+          }
+        ],
+        response_format: { type: "json_object" },
+        max_completion_tokens: 4096,
+      });
+
+      const result = JSON.parse(completion.choices[0]?.message?.content || '{"summary":"Unable to generate summary","themes":[]}');
+      const updated = await storage.updateQmiSession(session.id, user.tenantId, {
+        status: "completed",
+        summary: result.summary,
+        themes: result.themes || [],
+        completedAt: new Date(),
+      });
+      res.json(updated);
+    } catch (error: any) {
+      console.error("QMI completion error:", error);
+      const updated = await storage.updateQmiSession(session.id, user.tenantId, {
+        status: "completed",
+        summary: userMessages.join("\n\n"),
+        completedAt: new Date(),
+      });
+      res.json(updated);
+    }
+  });
+
+  app.post("/api/qmi/chat", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+    const { sessionId, message, history } = req.body;
+    if (!sessionId || !message) return res.status(400).json({ error: "sessionId and message required" });
+
+    const session = await storage.getQmiSession(Number(sessionId), user.tenantId);
+    if (!session) return res.status(404).json({ error: "Session not found" });
+    if (session.userId !== user.id) return res.status(403).json({ error: "Not your session" });
+
+    await storage.createQmiMessage({ sessionId: Number(sessionId), role: "user", content: message });
+
+    const systemPrompt = `You are a QMI (Quarterly Market Intelligence) interviewer for a revenue intelligence platform. Your job is to interview field sales reps to capture market trends, customer feedback, competitive intelligence, and product insights from the field.
+
+INTERVIEW STRUCTURE (work through these areas naturally):
+1. **Market Trends** — What trends are you seeing in the market? Any shifts in buyer behavior, budget priorities, or technology adoption?
+2. **Customer Feedback** — What are customers saying about our products/services? What pain points keep coming up? What do they love?
+3. **Competitive Landscape** — What competitors are showing up in deals? How is their positioning changing? Any new entrants?
+4. **Product Feedback** — What product capabilities are customers asking for? What gaps are you seeing vs. competition?
+5. **Deal Dynamics** — How are deal cycles changing? Any shifts in procurement processes, buying committees, or pricing sensitivity?
+6. **Win/Loss Patterns** — What's driving wins lately? What's causing losses? Any common themes?
+
+GUIDELINES:
+- Be conversational and engaging — not a checklist interrogator
+- Ask follow-up questions to dig deeper into interesting insights
+- Probe for specific examples and data points when answers are vague
+- Acknowledge good insights and ask for elaboration
+- After covering key areas, summarize what you've heard and ask if there's anything else
+- Keep responses concise (2-3 sentences max per turn, plus a question)
+- Start by warmly introducing yourself and asking about the biggest trend they're seeing`;
+
+    try {
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const chatMessages: { role: "system" | "user" | "assistant"; content: string }[] = [
+        { role: "system", content: systemPrompt },
+      ];
+      if (history && Array.isArray(history)) {
+        for (const h of history) {
+          chatMessages.push({ role: h.role, content: h.content });
+        }
+      }
+      chatMessages.push({ role: "user", content: message });
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: chatMessages,
+        stream: true,
+        max_completion_tokens: 2048,
+      });
+
+      let fullResponse = "";
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content || "";
+        if (content) {
+          fullResponse += content;
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+
+      await storage.createQmiMessage({ sessionId: Number(sessionId), role: "assistant", content: fullResponse });
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (error: any) {
+      console.error("QMI chat error:", error);
+      if (res.headersSent) {
+        res.write(`data: ${JSON.stringify({ error: "Failed to get response" })}\n\n`);
+        res.end();
+      } else {
+        res.status(500).json({ error: "Failed to get AI response" });
+      }
+    }
+  });
+
+  app.get("/api/qmi/exec-summary", async (req, res) => {
+    if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
+    const user = await storage.getUser(req.session.userId);
+    if (!user?.tenantId) return res.status(403).json({ error: "No tenant" });
+
+    const level = (req.query.level as string) || "all";
+    const key = req.query.key as string;
+    const filters: any = {};
+    if (level === "territory" && key) filters.territory = key;
+    else if (level === "area" && key) filters.area = key;
+    else if (level === "geo" && key) filters.geo = key;
+
+    const sessions = await storage.getQmiSessions(user.tenantId, filters);
+    const completedSessions = sessions.filter(s => s.status === "completed" && s.summary);
+
+    if (completedSessions.length === 0) {
+      return res.json({
+        level,
+        key: key || "all",
+        totalSessions: 0,
+        completedSessions: 0,
+        execSummary: null,
+        allThemes: [],
+        sessions: [],
+      });
+    }
+
+    const allThemes: string[] = [];
+    completedSessions.forEach(s => {
+      if (Array.isArray(s.themes)) allThemes.push(...(s.themes as string[]));
+    });
+
+    const themeCount: Record<string, number> = {};
+    allThemes.forEach(t => { themeCount[t] = (themeCount[t] || 0) + 1; });
+    const topThemes = Object.entries(themeCount).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+    try {
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a sales intelligence analyst creating an executive QMI report for leadership. Given individual QMI summaries from field reps, create a comprehensive executive summary that:
+1. Synthesizes key market trends across all interviews
+2. Highlights the most critical customer feedback themes
+3. Identifies competitive threats and opportunities
+4. Calls out product gaps and requested capabilities
+5. Notes any regional/territory-specific patterns
+
+Write in a professional, executive-friendly tone. Be specific and actionable. Use bullet points for key findings. Keep it to 4-6 paragraphs.`
+          },
+          {
+            role: "user",
+            content: `Create an executive QMI summary from these ${completedSessions.length} field interviews:\n\n${completedSessions.map(s => `--- ${s.userName} (Territory: ${s.territory || "N/A"}, Area: ${s.area || "N/A"}) ---\n${s.summary}`).join("\n\n")}\n\nTop themes across all interviews: ${topThemes.map(([t, c]) => `${t} (${c}x)`).join(", ")}`
+          }
+        ],
+        max_completion_tokens: 4096,
+      });
+
+      res.json({
+        level,
+        key: key || "all",
+        totalSessions: sessions.length,
+        completedSessions: completedSessions.length,
+        execSummary: completion.choices[0]?.message?.content || "Unable to generate summary",
+        topThemes,
+        sessions: completedSessions.map(s => ({
+          id: s.id,
+          userName: s.userName,
+          territory: s.territory,
+          area: s.area,
+          geo: s.geo,
+          summary: s.summary,
+          themes: s.themes,
+          completedAt: s.completedAt,
+        })),
+      });
+    } catch (error: any) {
+      console.error("QMI exec summary error:", error);
+      res.json({
+        level,
+        key: key || "all",
+        totalSessions: sessions.length,
+        completedSessions: completedSessions.length,
+        execSummary: completedSessions.map(s => s.summary).join("\n\n---\n\n"),
+        topThemes,
+        sessions: completedSessions.map(s => ({
+          id: s.id,
+          userName: s.userName,
+          territory: s.territory,
+          area: s.area,
+          geo: s.geo,
+          summary: s.summary,
+          themes: s.themes,
+          completedAt: s.completedAt,
+        })),
+      });
+    }
+  });
+
   // ── RVP Agent for Account Sales Plan ──
   app.post("/api/rvp-agent/chat", async (req, res) => {
     if (!req.session.userId) return res.status(401).json({ error: "Not authenticated" });
