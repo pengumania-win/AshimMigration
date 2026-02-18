@@ -3527,8 +3527,11 @@ export async function registerRoutes(
       headers: ["email", "firstName", "lastName", "geo", "area", "region"],
       rows: [
         ["john.smith@company.com", "John", "Smith", "AMER", "AMER SUMMIT", "AMER SUMMIT Manufacturing"],
-        ["jane.doe@company.com", "Jane", "Doe", "EMEA", "EMEA Enterprise", ""],
-        ["bob.jones@company.com", "Bob", "Jones", "AMER", "", ""],
+        ["john.smith@company.com", "John", "Smith", "AMER", "AMER FINS", "AMER FINS West"],
+        ["john.smith@company.com", "John", "Smith", "EMEA", "", ""],
+        ["jane.doe@company.com", "Jane", "Doe", "AMER", "AMER Commercial", ""],
+        ["jane.doe@company.com", "Jane", "Doe", "AMER", "AMER HLS", ""],
+        ["bob.jones@company.com", "Bob", "Jones", "AMER", "AMER SUMMIT", ""],
       ],
     },
     kpi_snapshots: {
