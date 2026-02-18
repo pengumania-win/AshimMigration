@@ -44,23 +44,6 @@ export default function ForecastModule() {
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6" data-testid="forecast-module-page">
-      <div>
-        <h1
-          className="text-[28px] font-bold tracking-tight text-foreground"
-          style={{ letterSpacing: "-0.02em" }}
-          data-testid="text-page-title"
-        >
-          Forecast
-        </h1>
-        <p className="text-[15px] mt-1 text-muted-foreground" data-testid="text-page-subtitle">
-          {activeTab === "forecast"
-            ? "Territory view with pipeline breakdown"
-            : activeTab === "bridge"
-            ? "Compare forecast periods and trace what changed"
-            : "Build your intelligent forecast with methodology and adjustments"}
-        </p>
-      </div>
-
       <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
         {tabs.map((tab, i) => (
           <button
