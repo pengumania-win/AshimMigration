@@ -24,9 +24,7 @@ import {
   ChevronLeft,
   Mic,
 } from "lucide-react";
-import { apiRequest } from "@/lib/queryClient";
-
-const authFetch = (url: string) => fetch(url, { credentials: "include" });
+import { apiRequest, authFetch } from "@/lib/queryClient";
 
 interface Account {
   ultimateParentIdLong: string;
@@ -295,10 +293,9 @@ function VoiceOfFieldTab() {
     setStreamingContent("");
 
     try {
-      const response = await fetch("/api/qmi/chat", {
+      const response = await authFetch("/api/qmi/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({
           sessionId: activeSessionId,
           message: userMessage,
