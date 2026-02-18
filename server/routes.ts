@@ -1177,16 +1177,19 @@ export async function registerRoutes(
           });
         }
 
-        Array.from(areaMap.entries()).forEach(([areaKey, { geo, opps: areaOpps }]) => {
-          const area = areaKey.split("|")[1];
-          const parentId = (scopeLevel === "global" || scopeLevel === "geo") ? `geo-${geo}` : null;
-          enriched.push(buildTerritoryFromOpps(`area-${areaKey}`, area, parentId, areaOpps));
-        });
+        if (scopeLevel !== "region" && scopeLevel !== "territory") {
+          Array.from(areaMap.entries()).forEach(([areaKey, { geo, opps: areaOpps }]) => {
+            const area = areaKey.split("|")[1];
+            const parentId = (scopeLevel === "global" || scopeLevel === "geo") ? `geo-${geo}` : null;
+            enriched.push(buildTerritoryFromOpps(`area-${areaKey}`, area, parentId, areaOpps));
+          });
+        }
 
         if (scopeLevel !== "region") {
           Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
             const region = regionKey.split("|")[2];
-            enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, `area-${geo}|${area}`, regionOpps));
+            const parentId = (scopeLevel === "territory") ? null : `area-${geo}|${area}`;
+            enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, parentId, regionOpps));
           });
         } else {
           Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
