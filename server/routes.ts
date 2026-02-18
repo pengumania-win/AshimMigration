@@ -5778,6 +5778,16 @@ Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "bo
         createdById: userId!,
         createdByName: userName,
       });
+      await storage.joinChallenge({
+        challengeId: challenge.id,
+        tenantId,
+        userId: userId!,
+        userName,
+        currentValue: 0,
+        targetValue: parsedTarget,
+        rank: 1,
+        badgeEarned: false,
+      });
       res.json(challenge);
     } catch (err) {
       console.error("Create challenge error:", err);
