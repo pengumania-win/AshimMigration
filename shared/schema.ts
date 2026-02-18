@@ -1088,3 +1088,5 @@ export const accountSalesPlaySelections = pgTable("account_sales_play_selections
 export const insertAccountSalesPlaySelectionSchema = createInsertSchema(accountSalesPlaySelections).omit({ id: true });
 export type AccountSalesPlaySelection = typeof accountSalesPlaySelections.$inferSelect;
 export type InsertAccountSalesPlaySelection = z.infer<typeof insertAccountSalesPlaySelectionSchema>;
+
+export * from "./models/chat";
