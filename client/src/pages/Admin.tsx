@@ -860,6 +860,37 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     },
   });
 
+  const [editingAssignment, setEditingAssignment] = useState<any>(null);
+  const [editAssignPersonaId, setEditAssignPersonaId] = useState("");
+  const [editAssignGeo, setEditAssignGeo] = useState("");
+  const [editAssignArea, setEditAssignArea] = useState("");
+  const [editAssignRegion, setEditAssignRegion] = useState("");
+  const [editAssignMirrors, setEditAssignMirrors] = useState<number[]>([]);
+
+  const startEditAssignment = (a: any) => {
+    setEditingAssignment(a);
+    setEditAssignPersonaId(String(a.personaId));
+    setEditAssignGeo(a.territoryGeo || "__none__");
+    setEditAssignArea(a.territoryArea || "__none__");
+    setEditAssignRegion(a.territoryRegion || "__none__");
+    setEditAssignMirrors(a.mirrorPersonaIds || []);
+  };
+
+  const updateAssignmentMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const res = await apiRequest("PATCH", `/api/admin/user-assignments/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/user-assignments"] });
+      setEditingAssignment(null);
+      toast({ title: "Assignment updated" });
+    },
+    onError: (err: any) => {
+      toast({ title: "Failed to update assignment", description: err.message, variant: "destructive" });
+    },
+  });
+
   const deleteAssignmentMutation = useMutation({
     mutationFn: async (id: number) => {
       await apiRequest("DELETE", `/api/admin/user-assignments/${id}`);
@@ -1502,7 +1533,10 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                     .filter(Boolean);
                   return (
                     <TableRow key={a.id} data-testid={`row-assignment-${a.id}`}>
-                      <TableCell className="font-medium">{user?.name || user?.email || `User #${a.userId}`}</TableCell>
+                      <TableCell className="font-medium cursor-pointer hover:text-primary" onClick={() => startEditAssignment(a)} data-testid={`cell-user-${a.id}`}>
+                        {user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email : `User #${a.userId}`}
+                        <div className="text-xs text-muted-foreground font-normal">{user?.email}</div>
+                      </TableCell>
                       <TableCell>
                         <Badge className={ROLE_COLORS[persona?.role] || ""} variant="outline">
                           {persona?.name || `Persona #${a.personaId}`}
@@ -1510,10 +1544,11 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-1 flex-wrap">
-                          {a.geo && <Badge variant="secondary" className="text-xs">Geo: {a.geo}</Badge>}
-                          {a.area && <Badge variant="secondary" className="text-xs">Area: {a.area}</Badge>}
-                          {a.region && <Badge variant="secondary" className="text-xs">Region: {a.region}</Badge>}
-                          {!a.geo && !a.area && !a.region && <span className="text-xs text-muted-foreground">—</span>}
+                          {a.territoryGeo && <Badge variant="secondary" className="text-xs">Geo: {a.territoryGeo}</Badge>}
+                          {a.territoryArea && <Badge variant="secondary" className="text-xs">Area: {a.territoryArea}</Badge>}
+                          {a.territoryRegion && <Badge variant="secondary" className="text-xs">Region: {a.territoryRegion}</Badge>}
+                          {a.territoryName && <Badge variant="secondary" className="text-xs">Territory: {a.territoryName}</Badge>}
+                          {!a.territoryGeo && !a.territoryArea && !a.territoryRegion && !a.territoryName && <span className="text-xs text-muted-foreground">—</span>}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -1528,15 +1563,26 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                         )}
                       </TableCell>
                       <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-destructive"
-                          onClick={() => deleteAssignmentMutation.mutate(a.id)}
-                          data-testid={`button-delete-assignment-${a.id}`}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => startEditAssignment(a)}
+                            data-testid={`button-edit-assignment-${a.id}`}
+                          >
+                            <Edit className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-destructive"
+                            onClick={() => deleteAssignmentMutation.mutate(a.id)}
+                            data-testid={`button-delete-assignment-${a.id}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   );
@@ -1727,6 +1773,122 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
             >
               {assignMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Assign ({selectedEmployees.length})
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editingAssignment} onOpenChange={(open) => { if (!open) setEditingAssignment(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit User Assignment</DialogTitle>
+            <DialogDescription>
+              Update persona, territory scope, and mirror personas for {(() => {
+                const user = allUsers.find((u: any) => u.id === editingAssignment?.userId);
+                if (!user) return `User #${editingAssignment?.userId}`;
+                const fullName = `${user.firstName || ""} ${user.lastName || ""}`.trim();
+                return fullName || user.email;
+              })()}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Persona</Label>
+              <Select value={editAssignPersonaId} onValueChange={setEditAssignPersonaId}>
+                <SelectTrigger data-testid="select-edit-assign-persona">
+                  <SelectValue placeholder="Select persona..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {personas.map((p: any) => (
+                    <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Geo</Label>
+                <Select value={editAssignGeo} onValueChange={setEditAssignGeo}>
+                  <SelectTrigger data-testid="select-edit-assign-geo">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Any</SelectItem>
+                    {(territoryValues?.geos || []).map((g: string) => (
+                      <SelectItem key={g} value={g}>{g}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Area</Label>
+                <Select value={editAssignArea} onValueChange={setEditAssignArea}>
+                  <SelectTrigger data-testid="select-edit-assign-area">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Any</SelectItem>
+                    {(territoryValues?.areas || []).map((a: string) => (
+                      <SelectItem key={a} value={a}>{a}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Region</Label>
+                <Select value={editAssignRegion} onValueChange={setEditAssignRegion}>
+                  <SelectTrigger data-testid="select-edit-assign-region">
+                    <SelectValue placeholder="Any" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Any</SelectItem>
+                    {(territoryValues?.regions || []).map((r: string) => (
+                      <SelectItem key={r} value={r}>{r}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label className="text-xs">Mirror Personas (optional)</Label>
+              <div className="flex flex-wrap gap-2">
+                {personas.filter((p: any) => String(p.id) !== editAssignPersonaId).map((p: any) => (
+                  <label key={p.id} className="flex items-center gap-1.5 text-xs cursor-pointer">
+                    <Checkbox
+                      checked={editAssignMirrors.includes(p.id)}
+                      onCheckedChange={(checked) => {
+                        setEditAssignMirrors(prev =>
+                          checked ? [...prev, p.id] : prev.filter(id => id !== p.id)
+                        );
+                      }}
+                      data-testid={`checkbox-edit-mirror-${p.id}`}
+                    />
+                    {p.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingAssignment(null)}>Cancel</Button>
+            <Button
+              data-testid="button-save-edit-assignment"
+              disabled={!editAssignPersonaId || updateAssignmentMutation.isPending}
+              onClick={() => {
+                updateAssignmentMutation.mutate({
+                  id: editingAssignment.id,
+                  data: {
+                    personaId: Number(editAssignPersonaId),
+                    territoryGeo: editAssignGeo && editAssignGeo !== "__none__" ? editAssignGeo : null,
+                    territoryArea: editAssignArea && editAssignArea !== "__none__" ? editAssignArea : null,
+                    territoryRegion: editAssignRegion && editAssignRegion !== "__none__" ? editAssignRegion : null,
+                    mirrorPersonaIds: editAssignMirrors,
+                  },
+                });
+              }}
+            >
+              {updateAssignmentMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save Changes
             </Button>
           </DialogFooter>
         </DialogContent>
