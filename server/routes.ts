@@ -1061,8 +1061,14 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
         `Your top deals are: ${topDealsText}. ` +
         (atRiskDeals.length > 0 ? `Deals to watch: ${riskText}.` : `No significant risk signals at this time.`);
 
-      const { textToSpeech } = await import("./replit_integrations/audio/client");
-      const audioBuffer = await textToSpeech(summaryText, "nova", "mp3");
+      const { openai: ttsOpenai } = await import("./replit_integrations/audio/client");
+      const ttsResponse = await ttsOpenai.audio.speech.create({
+        model: "tts-1",
+        voice: "nova",
+        input: summaryText,
+        response_format: "mp3",
+      });
+      const audioBuffer = Buffer.from(await ttsResponse.arrayBuffer());
 
       res.setHeader("Content-Type", "audio/mpeg");
       res.setHeader("Content-Length", audioBuffer.length);

@@ -198,11 +198,9 @@ export default function Dashboard() {
   const { data: callHistoryData } = useQuery<any[]>({ queryKey: [`/api/dashboard/call-history?quarter=${currentQuarter}`] });
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [aiSummaryLoading, setAiSummaryLoading] = useState(false);
-  const [aiSummaryFetched, setAiSummaryFetched] = useState(false);
 
-  useEffect(() => {
-    if (!callHistoryData || callHistoryData.length === 0 || aiSummaryFetched || aiSummaryLoading) return;
-    setAiSummaryFetched(true);
+  const fetchAiSummary = useCallback(() => {
+    if (!callHistoryData || callHistoryData.length === 0 || aiSummaryLoading) return;
     setAiSummaryLoading(true);
     const latest = callHistoryData[callHistoryData.length - 1];
     authFetch("/api/dashboard/call-summary", {
@@ -227,7 +225,7 @@ export default function Dashboard() {
       .then(data => setAiSummary(data.summary || "Unable to generate summary."))
       .catch(() => setAiSummary("Unable to generate summary."))
       .finally(() => setAiSummaryLoading(false));
-  }, [callHistoryData, kpiData, aiSummaryFetched, aiSummaryLoading]);
+  }, [callHistoryData, kpiData, aiSummaryLoading]);
 
   const dashScopeLevel = filterOptionsData?.scopeLevel || "global";
   const filterColumns: { key: string; label: string }[] = useMemo(() => {
@@ -682,7 +680,7 @@ export default function Dashboard() {
                 </div>
               ))}
             </div>
-            {(aiSummaryLoading || aiSummary) && (
+            {callHistoryData && callHistoryData.length > 0 && (
               <div
                 className="mt-4 p-4"
                 style={{
@@ -692,16 +690,31 @@ export default function Dashboard() {
                 }}
                 data-testid="text-ai-summary"
               >
-                <div className="flex items-start gap-3">
-                  {aiSummaryLoading ? (
-                    <Loader2 className="h-4 w-4 mt-0.5 shrink-0 animate-spin" style={{ color: appleColors.blue }} />
-                  ) : (
+                {aiSummary ? (
+                  <div className="flex items-start gap-3">
                     <Sparkles className="h-4 w-4 mt-0.5 shrink-0" style={{ color: appleColors.blue }} />
-                  )}
-                  <p className="text-[13px] leading-relaxed text-foreground/70">
-                    {aiSummaryLoading ? "Generating AI summary..." : aiSummary}
-                  </p>
-                </div>
+                    <p className="text-[13px] leading-relaxed text-foreground/70">{aiSummary}</p>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    {aiSummaryLoading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: appleColors.blue }} />
+                        <p className="text-[13px] text-foreground/70">Generating AI summary...</p>
+                      </>
+                    ) : (
+                      <button
+                        onClick={fetchAiSummary}
+                        className="flex items-center gap-2 text-[13px] font-medium hover:opacity-80 transition-opacity"
+                        style={{ color: appleColors.blue }}
+                        data-testid="btn-generate-ai-summary"
+                      >
+                        <Sparkles className="h-4 w-4" />
+                        Generate AI Summary
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
