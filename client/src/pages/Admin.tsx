@@ -867,8 +867,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     setUserSearch("");
   };
 
-  const resetForm = () => {
-    setShowCreate(false);
+  const clearFormFields = () => {
     setEditingPersona(null);
     setName("");
     setDescription("");
@@ -883,6 +882,11 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     setCanManageCampaigns(false);
     setAllowedNavItems([...ALL_NAV_ITEMS]);
     setAllowedAgentIds("");
+  };
+
+  const resetForm = () => {
+    setShowCreate(false);
+    clearFormFields();
   };
 
   const startEdit = (persona: any) => {
@@ -993,7 +997,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
                       </Badge>
                     ))}
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => { resetForm(); setShowCreate(true); setTimeout(() => document.getElementById("persona-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }} data-testid="button-guide-create-persona">
+                  <Button size="sm" variant="outline" onClick={() => { clearFormFields(); setShowCreate(true); setTimeout(() => document.getElementById("persona-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }} data-testid="button-guide-create-persona">
                     <Plus className="mr-1 h-3 w-3" /> Create a Persona
                   </Button>
                 </AccordionContent>
@@ -1052,7 +1056,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
               )}
               <Button
                 data-testid="button-create-persona"
-                onClick={() => { resetForm(); setShowCreate(true); setTimeout(() => document.getElementById("persona-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }}
+                onClick={() => { clearFormFields(); setShowCreate(true); setTimeout(() => document.getElementById("persona-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100); }}
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Create Persona
