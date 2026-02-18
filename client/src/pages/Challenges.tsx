@@ -100,7 +100,27 @@ const RANK_COLORS = [
 
 const RANK_ICONS = [Crown, Medal, Award];
 
+export function ChallengesContent() {
+  return <ChallengesInner />;
+}
+
 export default function Challenges() {
+  return (
+    <div className="space-y-6 p-6" data-testid="challenges-page">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold font-[Outfit] tracking-tight">Challenges & Leaderboards</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Compete, collaborate, and earn badges. Rise up the leaderboard!
+          </p>
+        </div>
+      </div>
+      <ChallengesInner />
+    </div>
+  );
+}
+
+function ChallengesInner() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [mainTab, setMainTab] = useState("active");
@@ -377,14 +397,8 @@ export default function Challenges() {
   };
 
   return (
-    <div className="space-y-6 p-6" data-testid="challenges-page">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold font-[Outfit] tracking-tight">Challenges & Leaderboards</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Compete, collaborate, and earn badges. Rise up the leaderboard!
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div className="flex items-center justify-end">
         <Button onClick={() => setCreateOpen(true)} className="gap-2 bg-indigo-600 hover:bg-indigo-700" data-testid="btn-create-challenge">
           <Plus className="h-4 w-4" /> New Challenge
         </Button>

@@ -24,6 +24,7 @@ import {
   CheckCircle2, XCircle, Clock, BarChart3, Send,
   MessageSquare, Megaphone, Users, Plus, Trophy, Target,
 } from "lucide-react";
+import { ChallengesContent } from "./Challenges";
 
 type SellMoreItem = {
   id: number;
@@ -372,9 +373,9 @@ export default function SellMore() {
     <div className="space-y-6 p-6" data-testid="sell-more-page">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold font-[Outfit] tracking-tight">Sell More</h1>
+          <h1 className="text-2xl font-bold font-[Outfit] tracking-tight">Sell More & Challenges</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            AI-powered sales actions. Managers create commands, AEs review and send.
+            AI-powered sales actions, campaigns, plays, and team challenges.
           </p>
         </div>
       </div>
@@ -447,6 +448,10 @@ export default function SellMore() {
           <TabsTrigger value="plays" className="gap-1.5" data-testid="tab-plays">
             <Target className="h-3.5 w-3.5" />
             Sales Plays
+          </TabsTrigger>
+          <TabsTrigger value="challenges" className="gap-1.5" data-testid="tab-challenges">
+            <Trophy className="h-3.5 w-3.5" />
+            Challenges
           </TabsTrigger>
         </TabsList>
 
@@ -855,6 +860,10 @@ export default function SellMore() {
               </Card>
             ))
           )}
+        </TabsContent>
+
+        <TabsContent value="challenges" className="mt-4">
+          <ChallengesContent />
         </TabsContent>
       </Tabs>
 

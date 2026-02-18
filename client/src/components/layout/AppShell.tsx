@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
   LayoutDashboard, 
   BarChart3, 
@@ -21,7 +21,6 @@ import {
   Maximize2,
   TrendingUp,
   Rocket,
-  Trophy,
   Eye,
   Check,
   TicketCheck,
@@ -45,7 +44,7 @@ import { useTheme } from "@/lib/theme";
 import { useCompact } from "@/lib/compact";
 import { useTicker } from "@/lib/ticker";
 import { useAuth } from "@/lib/auth";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authFetch } from "@/lib/queryClient";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
@@ -54,6 +53,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { tickerVisible, toggleTicker } = useTicker();
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (user) {
+      queryClient.prefetchQuery({
+        queryKey: ["/api/ruby/accounts", { groupBy: "parent" }],
+        queryFn: async () => {
+          const res = await authFetch("/api/ruby/accounts?groupBy=parent");
+          if (!res.ok) throw new Error("Failed to prefetch accounts");
+          return res.json();
+        },
+        staleTime: 120_000,
+      });
+    }
+  }, [user]);
 
   const userInitials = user ? `${(user.firstName || "")[0] || ""}${(user.lastName || "")[0] || ""}`.toUpperCase() : "?";
   const userFullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "User";
@@ -97,7 +110,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     { name: "Builder", href: "/app/builder", icon: Hammer, slug: "builder" },
     { name: "Accounts", href: "/app/ruby", icon: Gem, slug: "accounts" },
     { name: "Sell More", href: "/app/sell-more", icon: Rocket, slug: "sell-more" },
-    { name: "Challenges", href: "/app/challenges", icon: Trophy, slug: "challenges" },
     { name: "My Actions", href: "/app/my-actions", icon: ClipboardList, slug: "my-actions" },
     { name: "AE Workspace", href: "/app/ae-workspace", icon: User, slug: "ae-workspace" },
     { name: "Alerts", href: "/app/alerts", icon: Bell, slug: "alerts" },
