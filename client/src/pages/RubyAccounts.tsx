@@ -786,14 +786,41 @@ export default function RubyAccounts() {
     });
   }, [activeTab, filteredRuby, filteredEmerald, filteredTopaz, filteredLargeDeals, filteredAll, sortField, sortDir, accountSearch]);
 
-  const totalArr = displayAccounts.reduce((s, a) => s + a.totalArr, 0);
-  const totalIarr = displayAccounts.reduce((s, a) => s + a.pipelineSum, 0);
+  const PAGE_SIZE = 50;
+  const [currentPage, setCurrentPage] = useState(0);
 
-  const getStatusBadge = (status: string) => {
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [activeTab, activeFilters, accountSearch, sortField, sortDir]);
+
+  const paginatedAccounts = useMemo(() => {
+    const start = currentPage * PAGE_SIZE;
+    return displayAccounts.slice(start, start + PAGE_SIZE);
+  }, [displayAccounts, currentPage]);
+
+  const totalPages = Math.ceil(displayAccounts.length / PAGE_SIZE);
+
+  const totalArr = useMemo(() => displayAccounts.reduce((s, a) => s + a.totalArr, 0), [displayAccounts]);
+  const totalIarr = useMemo(() => displayAccounts.reduce((s, a) => s + a.pipelineSum, 0), [displayAccounts]);
+
+  const tierSummaries = useMemo(() => ({
+    rubyArr: filteredRuby.reduce((s, a) => s + a.totalArr, 0),
+    rubyPipeline: filteredRuby.reduce((s, a) => s + a.pipelineSum, 0),
+    emeraldArr: filteredEmerald.reduce((s, a) => s + a.totalArr, 0),
+    emeraldPipeline: filteredEmerald.reduce((s, a) => s + a.pipelineSum, 0),
+    topazArr: filteredTopaz.reduce((s, a) => s + a.totalArr, 0),
+    topazPipeline: filteredTopaz.reduce((s, a) => s + a.pipelineSum, 0),
+    largeDealsArr: filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0),
+    largeDealsPipeline: filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0),
+    allArr: filteredAll.reduce((s, a) => s + a.totalArr, 0),
+    allPipeline: filteredAll.reduce((s, a) => s + a.pipelineSum, 0),
+  }), [filteredRuby, filteredEmerald, filteredTopaz, filteredLargeDeals, filteredAll]);
+
+  const getStatusBadge = useCallback((status: string) => {
     const opt = STATUS_OPTIONS.find(s => s.value === status) || STATUS_OPTIONS[0];
     const Icon = opt.icon;
     return <Badge variant="outline" className={`${opt.color} gap-1`}><Icon className="h-3 w-3" />{opt.label}</Badge>;
-  };
+  }, []);
 
   const tabConfig = [
     { key: "large_deals" as const, label: "Large Deals", desc: `Forecast >= ${formatCurrency(dealThreshold)}`, count: filteredLargeDeals.length },
@@ -852,8 +879,8 @@ export default function RubyAccounts() {
           ];
           const currentView = viewOptions.find(v => v.value === activeTab) || viewOptions[0];
           const isActive = activeTab === "all" || activeTab === "large_deals";
-          const viewArr = activeTab === "large_deals" ? filteredLargeDeals.reduce((s, a) => s + a.totalArr, 0) : filteredAll.reduce((s, a) => s + a.totalArr, 0);
-          const viewPipeline = activeTab === "large_deals" ? filteredLargeDeals.reduce((s, a) => s + a.pipelineSum, 0) : filteredAll.reduce((s, a) => s + a.pipelineSum, 0);
+          const viewArr = activeTab === "large_deals" ? tierSummaries.largeDealsArr : tierSummaries.allArr;
+          const viewPipeline = activeTab === "large_deals" ? tierSummaries.largeDealsPipeline : tierSummaries.allPipeline;
           const ViewIcon = currentView.icon;
           return (
             <Card className={`transition-all ${isActive ? `ring-2 ${currentView.ringColor} shadow-md` : "border-dashed cursor-pointer hover:shadow-md hover:border-muted-foreground/30"}`} data-testid="button-tab-dynamic">
@@ -890,9 +917,9 @@ export default function RubyAccounts() {
           );
         })()}
         {[
-          { key: "ruby" as const, label: "Ruby", desc: "Negative pipeline", icon: Gem, ringColor: "ring-rose-500", iconBg: "bg-rose-100", iconColor: "text-rose-600", labelColor: "text-rose-700", count: filteredRuby.length, arr: filteredRuby.reduce((s, a) => s + a.totalArr, 0), iarr: filteredRuby.reduce((s, a) => s + a.pipelineSum, 0) },
-          { key: "emerald" as const, label: "Emerald", desc: "Positive pipeline", icon: Diamond, ringColor: "ring-emerald-500", iconBg: "bg-emerald-100", iconColor: "text-emerald-600", labelColor: "text-emerald-700", count: filteredEmerald.length, arr: filteredEmerald.reduce((s, a) => s + a.totalArr, 0), iarr: filteredEmerald.reduce((s, a) => s + a.pipelineSum, 0) },
-          { key: "topaz" as const, label: "Topaz", desc: "Stagnant (<3%)", icon: CircleDot, ringColor: "ring-amber-500", iconBg: "bg-amber-100", iconColor: "text-amber-600", labelColor: "text-amber-700", count: filteredTopaz.length, arr: filteredTopaz.reduce((s, a) => s + a.totalArr, 0), iarr: filteredTopaz.reduce((s, a) => s + a.pipelineSum, 0) },
+          { key: "ruby" as const, label: "Ruby", desc: "Negative pipeline", icon: Gem, ringColor: "ring-rose-500", iconBg: "bg-rose-100", iconColor: "text-rose-600", labelColor: "text-rose-700", count: filteredRuby.length, arr: tierSummaries.rubyArr, iarr: tierSummaries.rubyPipeline },
+          { key: "emerald" as const, label: "Emerald", desc: "Positive pipeline", icon: Diamond, ringColor: "ring-emerald-500", iconBg: "bg-emerald-100", iconColor: "text-emerald-600", labelColor: "text-emerald-700", count: filteredEmerald.length, arr: tierSummaries.emeraldArr, iarr: tierSummaries.emeraldPipeline },
+          { key: "topaz" as const, label: "Topaz", desc: "Stagnant (<3%)", icon: CircleDot, ringColor: "ring-amber-500", iconBg: "bg-amber-100", iconColor: "text-amber-600", labelColor: "text-amber-700", count: filteredTopaz.length, arr: tierSummaries.topazArr, iarr: tierSummaries.topazPipeline },
         ].map(tab => {
           const Icon = tab.icon;
           return (
@@ -1111,7 +1138,7 @@ export default function RubyAccounts() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {displayAccounts.map((account) => {
+                  {paginatedAccounts.map((account) => {
                     const isEditing = editingRow === account.ultimateParentIdLong;
                     const isExpanded = expandedAccounts.has(account.ultimateParentIdLong);
                     const vals = editValues[account.ultimateParentIdLong];
@@ -1196,6 +1223,20 @@ export default function RubyAccounts() {
                   })}
                 </TableBody>
               </Table>
+            </div>
+          )}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-4 px-1">
+              <span className="text-xs text-muted-foreground">
+                Showing {currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, displayAccounts.length)} of {displayAccounts.length} accounts
+              </span>
+              <div className="flex items-center gap-1">
+                <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={currentPage === 0} onClick={() => setCurrentPage(0)} data-testid="btn-page-first">First</Button>
+                <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={currentPage === 0} onClick={() => setCurrentPage(p => p - 1)} data-testid="btn-page-prev">Prev</Button>
+                <span className="text-xs font-medium px-2">Page {currentPage + 1} of {totalPages}</span>
+                <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={currentPage >= totalPages - 1} onClick={() => setCurrentPage(p => p + 1)} data-testid="btn-page-next">Next</Button>
+                <Button variant="outline" size="sm" className="h-7 px-2 text-xs" disabled={currentPage >= totalPages - 1} onClick={() => setCurrentPage(totalPages - 1)} data-testid="btn-page-last">Last</Button>
+              </div>
             </div>
           )}
         </CardContent>
