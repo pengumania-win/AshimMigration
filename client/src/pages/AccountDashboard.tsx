@@ -870,10 +870,9 @@ function RVPAgentChat({ accountKey, accountName, accountContext, existingPlan, o
     setStreamingContent("");
 
     try {
-      const response = await fetch("/api/rvp-agent/chat", {
+      const response = await authFetch("/api/rvp-agent/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({
           message: userMessage,
           history: messages,
