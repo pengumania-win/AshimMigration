@@ -59,55 +59,7 @@ import { useAuth } from "@/lib/auth";
 import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
 import { NearTabsSlot, ActionsSlot } from "./ForecastModule";
 
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTH_ABBR_TO_NUM: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
-};
-
-function getCurrentQuarterValue(fiscalYearStart: string = "jan") {
-  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
-  const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const currentFY = currentMonth >= fyStartMonth
-    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
-    : (fyStartMonth === 0 ? currentYear : currentYear);
-  const monthsSinceFYStart = currentMonth >= fyStartMonth
-    ? currentMonth - fyStartMonth
-    : 12 - fyStartMonth + currentMonth;
-  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
-  return `Q${currentQ}-FY${currentFY}`;
-}
-
-function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { value: string; label: string; isCurrent: boolean }[] {
-  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
-  const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const currentFY = currentMonth >= fyStartMonth
-    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
-    : (fyStartMonth === 0 ? currentYear : currentYear);
-  const monthsSinceFYStart = currentMonth >= fyStartMonth
-    ? currentMonth - fyStartMonth
-    : 12 - fyStartMonth + currentMonth;
-  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
-  const quarters: { value: string; label: string; isCurrent: boolean }[] = [];
-  const startOffset = -2;
-  for (let i = startOffset; i < startOffset + count; i++) {
-    const qIndex = currentQ - 1 + i;
-    let qNum = ((qIndex % 4) + 4) % 4 + 1;
-    let fyYear = currentFY + Math.floor(qIndex / 4);
-    const qStartMonth = fyStartMonth + (qNum - 1) * 3;
-    const m1 = qStartMonth % 12;
-    const m3 = (qStartMonth + 2) % 12;
-    const value = `Q${qNum}-FY${fyYear}`;
-    const label = `Q${qNum} FY${fyYear} (${MONTH_NAMES[m1]}-${MONTH_NAMES[m3]})`;
-    const isCurrent = i === 0;
-    quarters.push({ value, label, isCurrent });
-  }
-  return quarters;
-}
+import { getCurrentQuarterValue, generateFiscalQuarters } from "@shared/constants";
 
 const BRIDGE_STORAGE_KEY = "revpulse_bridge_visible_filters";
 const DEFAULT_BRIDGE_FILTERS = ["forecastCategory", "stage", "territoryUltimateGeo", "type"];

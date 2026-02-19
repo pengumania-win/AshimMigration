@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { formatCurrency, getCurrentQuarterValue, generateFiscalQuarters, MONTH_ABBR_TO_NUM } from "@shared/constants";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { 
@@ -94,66 +95,6 @@ const CommaInput = ({ value, onChange, className, ...rest }: { value: number; on
     />
   );
 };
-
-const formatCurrency = (val: number) => {
-  if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
-  return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-};
-
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const MONTH_ABBR_TO_NUM: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
-};
-
-function getCurrentQuarterValue(fiscalYearStart: string = "jan") {
-  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
-  const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const currentFY = currentMonth >= fyStartMonth
-    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
-    : (fyStartMonth === 0 ? currentYear : currentYear);
-  const monthsSinceFYStart = currentMonth >= fyStartMonth
-    ? currentMonth - fyStartMonth
-    : 12 - fyStartMonth + currentMonth;
-  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
-  return `Q${currentQ}-FY${currentFY}`;
-}
-
-function generateFiscalQuarters(fiscalYearStart: string, count: number = 8): { value: string; label: string; isCurrent: boolean }[] {
-  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
-  const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-
-  const currentFY = currentMonth >= fyStartMonth
-    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
-    : (fyStartMonth === 0 ? currentYear : currentYear);
-  const monthsSinceFYStart = currentMonth >= fyStartMonth
-    ? currentMonth - fyStartMonth
-    : 12 - fyStartMonth + currentMonth;
-  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
-
-  const quarters: { value: string; label: string; isCurrent: boolean }[] = [];
-  const startOffset = -2;
-  for (let i = startOffset; i < startOffset + count; i++) {
-    const qIndex = currentQ - 1 + i;
-    let qNum = ((qIndex % 4) + 4) % 4 + 1;
-    let fyYear = currentFY + Math.floor(qIndex / 4);
-
-    const qStartMonth = fyStartMonth + (qNum - 1) * 3;
-    const m1 = qStartMonth % 12;
-    const m2 = (qStartMonth + 1) % 12;
-    const m3 = (qStartMonth + 2) % 12;
-
-    const value = `Q${qNum}-FY${fyYear}`;
-    const label = `Q${qNum} FY${fyYear} (${MONTH_NAMES[m1]}-${MONTH_NAMES[m3]})`;
-    const isCurrent = i === 0;
-    quarters.push({ value, label, isCurrent });
-  }
-  return quarters;
-}
 
 const STORAGE_KEY_VISIBLE_FILTERS = "revpulse_forecast_visible_filters";
 const DEFAULT_VISIBLE_FILTERS = ["forecastCategory", "stage", "type", "territoryUltimateGeo"];

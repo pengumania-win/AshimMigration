@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect, Fragment } from "react";
+import { generateFiscalQuartersWithDates, formatCurrency } from "@shared/constants";
 import { useLocation } from "wouter";
 import {
   Card,
@@ -166,11 +167,6 @@ const STATUS_OPTIONS = [
   { value: "completed", label: "Completed", icon: CheckCircle2, color: "bg-green-100 text-green-700 border-green-200" },
 ];
 
-function formatCurrency(val: number) {
-  if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
-  return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
-}
-
 type RubySortField = "ultimateParentName" | "totalArr" | "pipelineSum" | "territory" | "csm" | "status";
 type RubySortDir = "asc" | "desc";
 
@@ -198,61 +194,6 @@ function loadRubyVisibleFilters(): string[] {
 
 function saveRubyVisibleFilters(filters: string[]) {
   localStorage.setItem(RUBY_STORAGE_KEY_FILTERS, JSON.stringify(filters));
-}
-
-const MONTH_ABBR_TO_NUM: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
-};
-
-function getCurrentQuarterValue(fiscalYearStart: string = "jan") {
-  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
-  const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const currentFY = currentMonth >= fyStartMonth
-    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
-    : (fyStartMonth === 0 ? currentYear : currentYear);
-  const monthsSinceFYStart = currentMonth >= fyStartMonth
-    ? currentMonth - fyStartMonth
-    : 12 - fyStartMonth + currentMonth;
-  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
-  return `FY${currentFY}-Q${currentQ}`;
-}
-
-function generateFiscalQuarters(fiscalYearStart: string, count: number = 8) {
-  const fyStartMonth = MONTH_ABBR_TO_NUM[fiscalYearStart.toLowerCase()] ?? 0;
-  const now = new Date();
-  const currentMonth = now.getMonth();
-  const currentYear = now.getFullYear();
-  const currentFY = currentMonth >= fyStartMonth
-    ? (fyStartMonth === 0 ? currentYear : currentYear + 1)
-    : (fyStartMonth === 0 ? currentYear : currentYear);
-  const monthsSinceFYStart = currentMonth >= fyStartMonth
-    ? currentMonth - fyStartMonth
-    : 12 - fyStartMonth + currentMonth;
-  const currentQ = Math.floor(monthsSinceFYStart / 3) + 1;
-  const quarters: { value: string; label: string; isCurrent: boolean; start: string; end: string }[] = [];
-  const startOffset = -2;
-  for (let i = startOffset; i < startOffset + count; i++) {
-    const qIndex = currentQ - 1 + i;
-    let qNum = ((qIndex % 4) + 4) % 4 + 1;
-    const fy = currentFY + Math.floor(qIndex / 4);
-    const qStartMonth = fyStartMonth + (qNum - 1) * 3;
-    const startYear = qStartMonth >= 12 ? fy : (fyStartMonth === 0 ? fy : fy - 1);
-    const actualStartMonth = qStartMonth % 12;
-    const startDate = new Date(startYear, actualStartMonth, 1);
-    const endDate = new Date(startYear, actualStartMonth + 3, 0);
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    quarters.push({
-      value: `FY${fy}-Q${qNum}`,
-      label: `FY${fy} Q${qNum} (${monthNames[actualStartMonth]} - ${monthNames[endDate.getMonth()]})`,
-      isCurrent: i === 0,
-      start: startDate.toISOString().split("T")[0],
-      end: endDate.toISOString().split("T")[0],
-    });
-  }
-  return quarters;
 }
 
 const RubyMultiSelectFilter = ({ label, filterKey, options, selected, onChange }: { label: string; filterKey: string; options: string[]; selected: string[]; onChange: (key: string, values: string[]) => void }) => {
@@ -489,7 +430,7 @@ export default function RubyAccounts() {
 
   const { data: tenant } = useQuery<any>({ queryKey: ["/api/tenant"] });
   const fiscalYearStart = tenant?.fiscalYearStart || "jan";
-  const quarters = useMemo(() => generateFiscalQuarters(fiscalYearStart), [fiscalYearStart]);
+  const quarters = useMemo(() => generateFiscalQuartersWithDates(fiscalYearStart), [fiscalYearStart]);
   const currentRubyQ = quarters.find(q => q.isCurrent);
 
   useEffect(() => {
