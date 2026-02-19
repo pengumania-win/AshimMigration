@@ -52,7 +52,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { useLocation } from "wouter";
-import { NearTabsSlot, ActionsSlot } from "./ForecastModule";
+import { NearTabsSlot, MidSlot, ActionsSlot } from "./ForecastModule";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -1291,8 +1291,7 @@ export default function Forecast() {
           </DropdownMenuContent>
         </DropdownMenu>
       </ActionsSlot>
-
-      <div className="flex items-center gap-2 flex-wrap" data-testid="filter-bar">
+      <MidSlot>
         <Select value={activeQuarter} onValueChange={setSelectedQuarter} data-testid="select-quarter">
           <SelectTrigger className="w-[200px] h-8 text-xs" data-testid="select-quarter-trigger">
             <Calendar className="h-3 w-3 mr-1 shrink-0" />
@@ -1310,7 +1309,9 @@ export default function Forecast() {
             ))}
           </SelectContent>
         </Select>
-        <div className="w-px h-5 bg-border/60" />
+      </MidSlot>
+
+      <div className="flex items-center gap-2 flex-wrap" data-testid="filter-bar">
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1">
           <Filter className="h-3.5 w-3.5" />
           <span className="font-medium">Filters</span>

@@ -427,9 +427,6 @@ export default function Dashboard() {
               </button>
             ))}
           </div>
-          <p className="text-[15px] mt-2 text-muted-foreground">
-            {activeTab === "current" ? "Q1 2026 Forecast Performance" : activeTab === "next" ? "Q2 2026 Forecast Performance" : "Next Twelve Months Pipeline"}
-          </p>
         </div>
         <div className="flex items-center gap-3">
         </div>

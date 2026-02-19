@@ -23,10 +23,11 @@ function getActiveTab(): TabKey {
 
 interface PortalContextValue {
   nearTabs: HTMLDivElement | null;
+  midSlot: HTMLDivElement | null;
   actions: HTMLDivElement | null;
 }
 
-const PortalContext = createContext<PortalContextValue>({ nearTabs: null, actions: null });
+const PortalContext = createContext<PortalContextValue>({ nearTabs: null, midSlot: null, actions: null });
 
 export function usePortals() {
   return useContext(PortalContext);
@@ -36,6 +37,12 @@ export function NearTabsSlot({ children }: { children: React.ReactNode }) {
   const { nearTabs } = usePortals();
   if (!nearTabs) return null;
   return createPortal(children, nearTabs);
+}
+
+export function MidSlot({ children }: { children: React.ReactNode }) {
+  const { midSlot } = usePortals();
+  if (!midSlot) return null;
+  return createPortal(children, midSlot);
 }
 
 export function ActionsSlot({ children }: { children: React.ReactNode }) {
@@ -48,15 +55,16 @@ export default function ForecastModule() {
   const [location, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<TabKey>(getActiveTab);
   const nearTabsRef = useRef<HTMLDivElement>(null);
+  const midSlotRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
-  const [portalValue, setPortalValue] = useState<PortalContextValue>({ nearTabs: null, actions: null });
+  const [portalValue, setPortalValue] = useState<PortalContextValue>({ nearTabs: null, midSlot: null, actions: null });
 
   useEffect(() => {
     setActiveTab(getActiveTab());
   }, [location]);
 
   useEffect(() => {
-    setPortalValue({ nearTabs: nearTabsRef.current, actions: actionsRef.current });
+    setPortalValue({ nearTabs: nearTabsRef.current, midSlot: midSlotRef.current, actions: actionsRef.current });
   }, []);
 
   const handleTabChange = useCallback((key: TabKey) => {
@@ -96,7 +104,10 @@ export default function ForecastModule() {
             <div className="w-px h-6 bg-border/50" />
             <div ref={nearTabsRef} className="flex items-center gap-2" />
           </div>
-          <div ref={actionsRef} className="flex items-center gap-2" />
+          <div className="flex items-center gap-3">
+            <div ref={midSlotRef} className="flex items-center gap-2" />
+            <div ref={actionsRef} className="flex items-center gap-2" />
+          </div>
         </div>
 
         {activeTab === "forecast" && <Forecast />}
