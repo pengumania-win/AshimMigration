@@ -936,7 +936,7 @@ export default function AdhocDashboard() {
     setHasUnsavedChanges(true);
   }, []);
 
-  const onLayoutChange = useCallback((newLayout: any[]) => {
+  const onLayoutChange = useCallback((newLayout: readonly any[]) => {
     const mapped = newLayout.map((l: any) => ({ i: l.i, x: l.x, y: l.y, w: l.w, h: l.h }));
     setLayout(mapped);
     setHasUnsavedChanges(true);
@@ -993,7 +993,7 @@ export default function AdhocDashboard() {
   const editingConfig = editingWidget ? widgets.find(w => w.id === editingWidget) : null;
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] overflow-hidden" data-testid="adhoc-dashboard-page">
+    <div className="flex h-[calc(100vh-10rem)] overflow-hidden" data-testid="adhoc-dashboard-page">
       <div className="flex-1 flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3 border-b border-border/60 bg-background shrink-0">
           <div className="flex items-center gap-3">

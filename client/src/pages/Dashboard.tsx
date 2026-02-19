@@ -35,6 +35,7 @@ import { apiRequest, authFetch } from "@/lib/queryClient";
 import { Link } from "wouter";
 import AIChatPanel from "@/components/AIChatPanel";
 import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
+import AdhocDashboard from "@/pages/AdhocDashboard";
 
 import {
   DndContext, 
@@ -163,7 +164,7 @@ function saveDashVisibleFilters(filters: string[]) {
 
 export default function Dashboard() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<"current" | "next" | "ntm">("current");
+  const [activeTab, setActiveTab] = useState<"current" | "next" | "ntm" | "builder">("current");
 
   const [filters, setFilters] = useState<Record<string, string[]>>({});
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadDashVisibleFilters);
@@ -408,6 +409,7 @@ export default function Dashboard() {
               { key: "current" as const, label: "Current Quarter" },
               { key: "next" as const, label: "Next Quarter" },
               { key: "ntm" as const, label: "NTM Pipeline" },
+              { key: "builder" as const, label: "Dashboard Builder" },
             ]).map((tab, i) => (
               <button
                 key={tab.key}
@@ -432,7 +434,11 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {activeTab === "next" ? (
+      {activeTab === "builder" ? (
+        <div className="-mx-8 -mb-8">
+          <AdhocDashboard />
+        </div>
+      ) : activeTab === "next" ? (
         <div className="flex flex-col items-center justify-center py-32 apple-card">
           <p className="text-[17px] font-semibold text-muted-foreground/50">Next Quarter Summary</p>
           <p className="text-[13px] mt-2 text-muted-foreground/40">Coming soon</p>
