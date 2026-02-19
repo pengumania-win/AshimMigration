@@ -4381,6 +4381,30 @@ Guidelines:
   app.get("/api/deal-workspace/all", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
+      const viewAsUserId = (req.session as any)?.viewAsUserId;
+      let currentUserEmail = (req as any).user?.email?.toLowerCase();
+      if (viewAsUserId) {
+        const viewAsUser = await storage.getUser(viewAsUserId);
+        if (viewAsUser) currentUserEmail = viewAsUser.email?.toLowerCase();
+      }
+      const personaInfo = await getUserPersonaInfo(req);
+      const isOwnOnly = personaInfo?.actionsOwnOnly === true;
+
+      if (isOwnOnly && currentUserEmail) {
+        const [actions, comments] = await Promise.all([
+          storage.getAllDealActions(tenantId),
+          storage.getAllDealComments(tenantId),
+        ]);
+        const ownActions = actions.filter(a =>
+          a.assignedToEmail?.toLowerCase() === currentUserEmail ||
+          a.assignedTo?.toLowerCase() === currentUserEmail
+        );
+        const ownComments = comments.filter(c =>
+          c.authorId === (viewAsUserId || (req as any).user?.id)
+        );
+        return res.json({ actions: ownActions, comments: ownComments });
+      }
+
       const scope = await getTerritoryScope(req);
       const [actions, comments, opps] = await Promise.all([
         storage.getAllDealActions(tenantId),
