@@ -902,7 +902,7 @@ export default function AdhocDashboard() {
       </div>
 
       {editingConfig && (
-        <div className="w-80 border-l border-border/60 bg-card shrink-0 overflow-y-auto">
+        <div className="w-80 border-l border-border/60 bg-card shrink-0 overflow-y-auto overflow-x-visible relative z-50">
           <WidgetConfigPanel
             config={editingConfig}
             onUpdate={updateWidget}
