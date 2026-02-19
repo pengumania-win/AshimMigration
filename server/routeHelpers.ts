@@ -141,7 +141,7 @@ export async function getScopedAccountKeys(tenantId: number, scope: { geo: strin
   return keys;
 }
 
-export async function getUserPersonaInfo(req: Request): Promise<{ personaName: string; userEmail: string } | null> {
+export async function getUserPersonaInfo(req: Request): Promise<{ personaName: string; userEmail: string; actionsOwnOnly: boolean } | null> {
   const tenantId = req.session?.tenantId ?? (req as any).user?.tenantId;
   const userId = req.session?.userId ?? (req as any).user?.id;
   if (!userId || !tenantId) return null;
@@ -153,7 +153,7 @@ export async function getUserPersonaInfo(req: Request): Promise<{ personaName: s
   if (!persona) return null;
 
   const user = await storage.getUser(userId);
-  return { personaName: persona.name, userEmail: user?.email || "" };
+  return { personaName: persona.name, userEmail: user?.email || "", actionsOwnOnly: persona.actionsOwnOnly ?? false };
 }
 
 export async function getPersonaScopedAccountKeys(req: Request): Promise<Set<string> | null> {

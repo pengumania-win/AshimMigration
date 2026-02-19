@@ -4620,6 +4620,17 @@ Guidelines:
       const currentUserEmail = (req as any).user.email?.toLowerCase();
       const scope = await getTerritoryScope(req);
       const assignments = await storage.getAccountFunctionalAssignments(tenantId);
+
+      const personaInfo = await getUserPersonaInfo(req);
+      const isOwnOnly = personaInfo?.actionsOwnOnly === true;
+
+      if (isOwnOnly && currentUserEmail) {
+        const ownActions = assignments.filter(a =>
+          a.assignedPersonEmail?.toLowerCase() === currentUserEmail
+        );
+        return res.json(ownActions);
+      }
+
       const scopedKeys = await getScopedAccountKeys(tenantId, scope);
       let filtered = scopedKeys ? assignments.filter(a => scopedKeys.has(a.accountKey)) : assignments;
 

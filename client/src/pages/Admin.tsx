@@ -744,6 +744,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
   const [canViewBuilder, setCanViewBuilder] = useState(true);
   const [canCreateChallenges, setCanCreateChallenges] = useState(false);
   const [canManageCampaigns, setCanManageCampaigns] = useState(false);
+  const [actionsOwnOnly, setActionsOwnOnly] = useState(false);
   const [allowedNavItems, setAllowedNavItems] = useState<string[]>([
     "dashboard", "forecast", "bridge", "builder", "accounts", "sell-more", "challenges", "my-actions", "alerts", "admin"
   ]);
@@ -777,6 +778,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     { key: "canViewBuilder", label: "View Builder", state: canViewBuilder, setter: setCanViewBuilder },
     { key: "canCreateChallenges", label: "Create Challenges", state: canCreateChallenges, setter: setCanCreateChallenges },
     { key: "canManageCampaigns", label: "Manage Campaigns", state: canManageCampaigns, setter: setCanManageCampaigns },
+    { key: "actionsOwnOnly", label: "Actions: Own Assigned Only", state: actionsOwnOnly, setter: setActionsOwnOnly },
   ];
 
   const ALL_NAV_ITEMS = [
@@ -979,6 +981,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     setCanViewBuilder(true);
     setCanCreateChallenges(false);
     setCanManageCampaigns(false);
+    setActionsOwnOnly(false);
     setAllowedNavItems([...ALL_NAV_ITEMS]);
     setAllowedAgentIds("");
   };
@@ -1001,6 +1004,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
     setCanViewBuilder(persona.canViewBuilder ?? true);
     setCanCreateChallenges(persona.canCreateChallenges ?? false);
     setCanManageCampaigns(persona.canManageCampaigns ?? false);
+    setActionsOwnOnly(persona.actionsOwnOnly ?? false);
     setAllowedNavItems(persona.allowedNavItems || [...ALL_NAV_ITEMS]);
     setAllowedAgentIds((persona.allowedAgentIds || []).join(", "));
     setShowCreate(true);
@@ -1023,6 +1027,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
       canViewBuilder,
       canCreateChallenges,
       canManageCampaigns,
+      actionsOwnOnly,
       allowedNavItems,
       allowedAgentIds: agentIds,
     };

@@ -294,6 +294,7 @@ export const personas = pgTable("personas", {
   canManageCampaigns: boolean("can_manage_campaigns").notNull().default(false),
   canEditForecasts: boolean("can_edit_forecasts").notNull().default(true),
   canViewBuilder: boolean("can_view_builder").notNull().default(true),
+  actionsOwnOnly: boolean("actions_own_only").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
