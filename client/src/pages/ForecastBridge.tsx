@@ -536,9 +536,11 @@ export default function ForecastBridge() {
   return (
     <div className="space-y-4">
       <NearTabsSlot>
-        <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
+        <div className="inline-flex items-stretch rounded-lg border border-border/60 overflow-hidden shadow-sm bg-muted/30" data-testid="toggle-view-mode">
           <button
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "opportunities" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            className={`flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
+              viewMode === "opportunities" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+            }`}
             onClick={() => setViewMode("opportunities")}
             data-testid="button-view-opportunities"
           >
@@ -546,7 +548,9 @@ export default function ForecastBridge() {
             Opportunities
           </button>
           <button
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "accounts" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            className={`flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-tight transition-all duration-200 cursor-pointer border-l border-border/40 ${
+              viewMode === "accounts" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+            }`}
             onClick={() => setViewMode("accounts")}
             data-testid="button-view-accounts"
           >

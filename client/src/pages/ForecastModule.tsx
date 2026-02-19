@@ -71,13 +71,13 @@ export default function ForecastModule() {
     <PortalContext.Provider value={portalValue}>
       <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-4" data-testid="forecast-module-page">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="flex items-center gap-3">
-            <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
+          <div className="flex items-center gap-4">
+            <div className="inline-flex items-stretch rounded-lg border border-border/60 overflow-hidden shadow-sm bg-muted/30">
               {tabs.map((tab, i) => (
                 <button
                   key={tab.key}
                   onClick={() => handleTabChange(tab.key)}
-                  className={`relative flex items-center gap-2 px-6 py-2.5 text-[15px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
+                  className={`relative flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
                     activeTab === tab.key
                       ? "bg-background text-foreground shadow-sm"
                       : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
@@ -85,7 +85,7 @@ export default function ForecastModule() {
                   style={{ letterSpacing: "-0.01em" }}
                   data-testid={`tab-${tab.key}`}
                 >
-                  <tab.icon className="h-4 w-4" />
+                  <tab.icon className="h-3.5 w-3.5" />
                   {tab.label}
                   {activeTab === tab.key && (
                     <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full" style={{ background: "#007aff" }} />
@@ -93,6 +93,7 @@ export default function ForecastModule() {
                 </button>
               ))}
             </div>
+            <div className="w-px h-6 bg-border/50" />
             <div ref={nearTabsRef} className="flex items-center gap-2" />
           </div>
           <div ref={actionsRef} className="flex items-center gap-2" />

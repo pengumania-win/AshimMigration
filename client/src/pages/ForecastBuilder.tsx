@@ -849,16 +849,20 @@ export default function ForecastBuilder() {
   return (
     <div className="-mx-4 md:-mx-6 px-4 md:px-6 space-y-4" style={{ minHeight: "calc(100vh - 140px)" }} data-testid="page-forecast-builder">
       <NearTabsSlot>
-        <div className="bg-muted rounded-lg p-0.5 flex" data-testid="toggle-view-mode">
+        <div className="inline-flex items-stretch rounded-lg border border-border/60 overflow-hidden shadow-sm bg-muted/30" data-testid="toggle-view-mode">
           <button
-            className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "deal_type" ? "bg-background shadow-sm" : ""}`}
+            className={`flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
+              viewMode === "deal_type" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+            }`}
             onClick={() => setViewMode("deal_type")}
             data-testid="btn-view-deal-type"
           >
             Deal Type
           </button>
           <button
-            className={`px-3 py-1 text-xs font-medium rounded-md ${viewMode === "to_go" ? "bg-background shadow-sm" : ""}`}
+            className={`flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-tight transition-all duration-200 cursor-pointer border-l border-border/40 ${
+              viewMode === "to_go" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+            }`}
             onClick={() => setViewMode("to_go")}
             data-testid="btn-view-to-go"
           >

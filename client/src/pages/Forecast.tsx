@@ -1237,37 +1237,37 @@ export default function Forecast() {
   return (
     <div className="space-y-4">
       <NearTabsSlot>
-        <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
-          <Button
-            variant={viewMode === "opportunity" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 gap-1.5 text-xs rounded-md"
+        <div className="inline-flex items-stretch rounded-lg border border-border/60 overflow-hidden shadow-sm bg-muted/30" data-testid="toggle-view-mode">
+          <button
+            className={`flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
+              viewMode === "opportunity" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+            }`}
             onClick={() => { setViewMode("opportunity"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
             data-testid="button-opportunity-view"
           >
             <LayoutList className="h-3.5 w-3.5" />
             Opportunity
-          </Button>
-          <Button
-            variant={viewMode === "account_sales" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 gap-1.5 text-xs rounded-md"
+          </button>
+          <button
+            className={`flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-tight transition-all duration-200 cursor-pointer border-l border-border/40 ${
+              viewMode === "account_sales" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+            }`}
             onClick={() => { setViewMode("account_sales"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
             data-testid="button-account-view"
           >
             <Building2 className="h-3.5 w-3.5" />
             Account Sales
-          </Button>
-          <Button
-            variant={viewMode === "account_finance" ? "default" : "ghost"}
-            size="sm"
-            className="h-7 gap-1.5 text-xs rounded-md"
+          </button>
+          <button
+            className={`flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold tracking-tight transition-all duration-200 cursor-pointer border-l border-border/40 ${
+              viewMode === "account_finance" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+            }`}
             onClick={() => { setViewMode("account_finance"); setCollapseKey(k => k + 1); setSelectedFinanceNode(null); }}
             data-testid="button-finance-view"
           >
             <TrendingUp className="h-3.5 w-3.5" />
             Finance Model
-          </Button>
+          </button>
         </div>
       </NearTabsSlot>
       <ActionsSlot>
