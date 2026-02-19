@@ -942,10 +942,31 @@ export default function AdhocDashboard() {
     setHasUnsavedChanges(true);
   }, []);
 
+  const normalizeWidgetFilters = (widget: any): WidgetConfig => {
+    const f = widget.filters || {};
+    const normalized: WidgetFilters = { ...f };
+    if (typeof f.quarter === "string" && f.quarter) {
+      normalized.quarters = [f.quarter];
+      delete (normalized as any).quarter;
+    }
+    if (typeof f.forecastCategory === "string" && f.forecastCategory) {
+      normalized.forecastCategories = [f.forecastCategory];
+      delete (normalized as any).forecastCategory;
+    }
+    if (typeof f.geo === "string" && f.geo) {
+      normalized.geos = [f.geo];
+      delete (normalized as any).geo;
+    }
+    if (!normalized.quarters) normalized.quarters = [];
+    if (!normalized.forecastCategories) normalized.forecastCategories = [];
+    if (!normalized.geos) normalized.geos = [];
+    return { ...widget, filters: normalized };
+  };
+
   const loadDashboard = useCallback((dashboard: any) => {
     setActiveDashboardId(dashboard.id);
     setDashboardName(dashboard.name);
-    setWidgets(dashboard.widgets || []);
+    setWidgets((dashboard.widgets || []).map(normalizeWidgetFilters));
     setLayout(dashboard.layout || []);
     setEditingWidget(null);
     setHasUnsavedChanges(false);
