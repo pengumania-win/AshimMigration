@@ -54,6 +54,7 @@ import {
   type AccountSalesPlaySelection, type InsertAccountSalesPlaySelection,
   type QmiSession, type InsertQmiSession,
   type QmiMessage, type InsertQmiMessage,
+  type AdhocDashboard, type InsertAdhocDashboard,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -76,6 +77,7 @@ import {
   accountSalesPlaySelections,
   qmiSessions,
   qmiMessages,
+  adhocDashboards,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -288,6 +290,12 @@ export interface IStorage {
   updateQmiSession(id: number, tenantId: number, data: Partial<QmiSession>): Promise<QmiSession | undefined>;
   createQmiMessage(message: InsertQmiMessage): Promise<QmiMessage>;
   getQmiMessages(sessionId: number): Promise<QmiMessage[]>;
+
+  getAdhocDashboards(tenantId: number, userId: number): Promise<AdhocDashboard[]>;
+  getAdhocDashboard(id: number, tenantId: number): Promise<AdhocDashboard | undefined>;
+  createAdhocDashboard(dashboard: InsertAdhocDashboard): Promise<AdhocDashboard>;
+  updateAdhocDashboard(id: number, tenantId: number, data: Partial<AdhocDashboard>): Promise<AdhocDashboard | undefined>;
+  deleteAdhocDashboard(id: number, tenantId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1758,6 +1766,29 @@ export class DatabaseStorage implements IStorage {
 
   async getQmiMessages(sessionId: number): Promise<QmiMessage[]> {
     return db.select().from(qmiMessages).where(eq(qmiMessages.sessionId, sessionId)).orderBy(qmiMessages.createdAt);
+  }
+
+  async getAdhocDashboards(tenantId: number, userId: number): Promise<AdhocDashboard[]> {
+    return db.select().from(adhocDashboards).where(and(eq(adhocDashboards.tenantId, tenantId), eq(adhocDashboards.userId, userId))).orderBy(desc(adhocDashboards.updatedAt));
+  }
+
+  async getAdhocDashboard(id: number, tenantId: number): Promise<AdhocDashboard | undefined> {
+    const [dashboard] = await db.select().from(adhocDashboards).where(and(eq(adhocDashboards.id, id), eq(adhocDashboards.tenantId, tenantId)));
+    return dashboard;
+  }
+
+  async createAdhocDashboard(dashboard: InsertAdhocDashboard): Promise<AdhocDashboard> {
+    const [created] = await db.insert(adhocDashboards).values(dashboard).returning();
+    return created;
+  }
+
+  async updateAdhocDashboard(id: number, tenantId: number, data: Partial<AdhocDashboard>): Promise<AdhocDashboard | undefined> {
+    const [updated] = await db.update(adhocDashboards).set({ ...data, updatedAt: new Date() }).where(and(eq(adhocDashboards.id, id), eq(adhocDashboards.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async deleteAdhocDashboard(id: number, tenantId: number): Promise<void> {
+    await db.delete(adhocDashboards).where(and(eq(adhocDashboards.id, id), eq(adhocDashboards.tenantId, tenantId)));
   }
 }
 

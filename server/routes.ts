@@ -7212,5 +7212,84 @@ Do NOT wrap the JSON in extra commentary. Just output the JSON block when genera
     }
   });
 
+  // ---- ADHOC DASHBOARD ----
+
+  app.get("/api/adhoc-dashboards", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const dashboards = await storage.getAdhocDashboards(tenantId, userId);
+      res.json(dashboards);
+    } catch (err: any) {
+      console.error("Get adhoc dashboards error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/adhoc-dashboards", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const { name, widgets, layout } = req.body;
+      const dashboard = await storage.createAdhocDashboard({
+        tenantId,
+        userId,
+        name: name || "My Dashboard",
+        widgets: widgets || [],
+        layout: layout || [],
+      });
+      res.status(201).json(dashboard);
+    } catch (err: any) {
+      console.error("Create adhoc dashboard error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.patch("/api/adhoc-dashboards/:id", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const id = parseInt(req.params.id);
+      const { name, widgets, layout } = req.body;
+      const data: any = {};
+      if (name !== undefined) data.name = name;
+      if (widgets !== undefined) data.widgets = widgets;
+      if (layout !== undefined) data.layout = layout;
+      const updated = await storage.updateAdhocDashboard(id, tenantId, data);
+      if (!updated) return res.status(404).json({ message: "Dashboard not found" });
+      res.json(updated);
+    } catch (err: any) {
+      console.error("Update adhoc dashboard error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/adhoc-dashboards/:id", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const id = parseInt(req.params.id);
+      await storage.deleteAdhocDashboard(id, tenantId);
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error("Delete adhoc dashboard error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/adhoc-dashboards/data-sources", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const [opps, quotasList, actionsList, alertsList] = await Promise.all([
+        storage.getOpportunities(tenantId),
+        storage.getQuotas(tenantId),
+        storage.getAllDealActions(tenantId),
+        storage.getAlerts(tenantId),
+      ]);
+      res.json({ opportunities: opps, quotas: quotasList, actions: actionsList, alerts: alertsList });
+    } catch (err: any) {
+      console.error("Get data sources error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   return httpServer;
 }

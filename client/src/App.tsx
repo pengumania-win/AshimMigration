@@ -30,6 +30,7 @@ import SellMore from "@/pages/SellMore";
 import CampaignDetail from "@/pages/CampaignDetail";
 import SwatTeamDashboard from "@/pages/SwatTeamDashboard";
 import AEWorkspace from "@/pages/AEWorkspace";
+import AdhocDashboard from "@/pages/AdhocDashboard";
 import AppShell from "@/components/layout/AppShell";
 
 function RouteGuard({ children }: { children: React.ReactNode }) {
@@ -123,6 +124,7 @@ function Router() {
                   <Route path="/app/sell-more" component={SellMore} />
                   <Route path="/app/my-actions" component={MyActions} />
                   <Route path="/app/ae-workspace" component={AEWorkspace} />
+                  <Route path="/app/adhoc-dashboard" component={AdhocDashboard} />
                   <Route path="/app/admin" component={Admin} />
                   <Route path="/app/admin/risk-rules" component={RiskRules} />
                   <Route path="/app/admin/quotas" component={Quotas} />

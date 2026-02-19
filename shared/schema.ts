@@ -1128,4 +1128,19 @@ export const insertQmiMessageSchema = createInsertSchema(qmiMessages).omit({ id:
 export type QmiMessage = typeof qmiMessages.$inferSelect;
 export type InsertQmiMessage = z.infer<typeof insertQmiMessageSchema>;
 
+export const adhocDashboards = pgTable("adhoc_dashboards", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  userId: integer("user_id").notNull(),
+  name: text("name").notNull().default("My Dashboard"),
+  widgets: jsonb("widgets").notNull().default(sql`'[]'::jsonb`),
+  layout: jsonb("layout").notNull().default(sql`'[]'::jsonb`),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertAdhocDashboardSchema = createInsertSchema(adhocDashboards).omit({ id: true });
+export type AdhocDashboard = typeof adhocDashboards.$inferSelect;
+export type InsertAdhocDashboard = z.infer<typeof insertAdhocDashboardSchema>;
+
 export * from "./models/chat";
