@@ -12,29 +12,46 @@ import {
   Plus, Trash2, Settings2, Save, X, GripVertical,
   BarChart3, TrendingUp, PieChart as PieChartIcon,
   Table2, Hash, AreaChart as AreaChartIcon,
-  ChevronDown, FolderPlus, Pencil, Check, MoreVertical,
+  ChevronDown, FolderPlus, Pencil, Check,
+  DollarSign, ArrowUpRight, ArrowDownRight, LayoutGrid,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuTrigger, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover, PopoverContent, PopoverTrigger,
+} from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import {
-  isClosedWon, isOpen, isClosed, parseCloseDate, formatCurrency,
+  isClosedWon, isOpen, parseCloseDate, formatCurrency,
   generateFiscalQuarters, getFiscalQuarterRange,
 } from "@shared/constants";
 
-
 type DataSourceType = "opportunities" | "quotas" | "actions" | "alerts";
-type ChartType = "bar" | "stacked_bar" | "line" | "area" | "pie" | "kpi_card" | "table";
+type ChartType = "bar" | "stacked_bar" | "line" | "area" | "pie" | "kpi_card" | "dashboard_card" | "table";
 type AggType = "sum" | "count" | "avg" | "min" | "max";
+type QuarterMode = "per_quarter" | "combined";
+
+interface WidgetFilters {
+  pipelineOnly?: string;
+  closedOnly?: string;
+  quarters?: string[];
+  forecastCategories?: string[];
+  geos?: string[];
+  quarterMode?: QuarterMode;
+  status?: string;
+  severity?: string;
+  [key: string]: string | string[] | undefined;
+}
 
 interface WidgetConfig {
   id: string;
@@ -44,8 +61,9 @@ interface WidgetConfig {
   groupBy: string;
   metric: string;
   aggregation: AggType;
-  filters: Record<string, string>;
-  colorScheme?: string;
+  filters: WidgetFilters;
+  cardColor?: string;
+  cardIcon?: string;
 }
 
 interface LayoutItem {
@@ -57,12 +75,13 @@ interface LayoutItem {
 }
 
 const CHART_TYPES: { value: ChartType; label: string; icon: any }[] = [
+  { value: "dashboard_card", label: "Dashboard Card", icon: LayoutGrid },
+  { value: "kpi_card", label: "KPI Card", icon: Hash },
   { value: "bar", label: "Bar Chart", icon: BarChart3 },
   { value: "stacked_bar", label: "Stacked Bar", icon: BarChart3 },
   { value: "line", label: "Line Chart", icon: TrendingUp },
   { value: "area", label: "Area Chart", icon: AreaChartIcon },
   { value: "pie", label: "Pie / Donut", icon: PieChartIcon },
-  { value: "kpi_card", label: "KPI Card", icon: Hash },
   { value: "table", label: "Table", icon: Table2 },
 ];
 
@@ -71,6 +90,15 @@ const DATA_SOURCES: { value: DataSourceType; label: string }[] = [
   { value: "quotas", label: "Quotas" },
   { value: "actions", label: "Actions" },
   { value: "alerts", label: "Alerts" },
+];
+
+const CARD_COLORS: { value: string; label: string; iconBg: string; iconColor: string; accentColor: string }[] = [
+  { value: "blue", label: "Blue", iconBg: "rgba(0,122,255,0.1)", iconColor: "#007aff", accentColor: "#007aff" },
+  { value: "green", label: "Green", iconBg: "rgba(52,199,89,0.1)", iconColor: "#34c759", accentColor: "#34c759" },
+  { value: "orange", label: "Orange", iconBg: "rgba(255,159,10,0.1)", iconColor: "#ff9f0a", accentColor: "#ff9f0a" },
+  { value: "red", label: "Red", iconBg: "rgba(255,59,48,0.1)", iconColor: "#ff3b30", accentColor: "#ff3b30" },
+  { value: "purple", label: "Purple", iconBg: "rgba(175,82,222,0.1)", iconColor: "#af52de", accentColor: "#af52de" },
+  { value: "teal", label: "Teal", iconBg: "rgba(90,200,250,0.1)", iconColor: "#5ac8fa", accentColor: "#5ac8fa" },
 ];
 
 const FIELD_OPTIONS: Record<DataSourceType, { groupBy: { value: string; label: string }[]; metrics: { value: string; label: string }[] }> = {
@@ -199,43 +227,44 @@ function computeKpiValue(
   aggregation: AggType
 ): number {
   if (data.length === 0) return 0;
-  const values = data.map(item => metric === "count" ? 1 : parseFloat(item[metric]) || 0);
+  const values = data.map((item: any) => metric === "count" ? 1 : parseFloat(item[metric]) || 0);
   switch (aggregation) {
-    case "sum": return values.reduce((a, b) => a + b, 0);
+    case "sum": return values.reduce((a: number, b: number) => a + b, 0);
     case "count": return values.length;
-    case "avg": return values.reduce((a, b) => a + b, 0) / values.length;
+    case "avg": return values.reduce((a: number, b: number) => a + b, 0) / values.length;
     case "min": return Math.min(...values);
     case "max": return Math.max(...values);
-    default: return values.reduce((a, b) => a + b, 0);
+    default: return values.reduce((a: number, b: number) => a + b, 0);
   }
 }
 
-function applyFilters(data: any[], dataSource: DataSourceType, filters: Record<string, string>): any[] {
+function applyFilters(data: any[], dataSource: DataSourceType, filters: WidgetFilters): any[] {
   let filtered = [...data];
   if (dataSource === "opportunities") {
-    if (filters.pipelineOnly === "true") filtered = filtered.filter(o => isOpen(o.stage));
-    if (filters.closedOnly === "true") filtered = filtered.filter(o => isClosedWon(o.stage));
-    if (filters.quarter) {
-      const range = getFiscalQuarterRange(filters.quarter, "02-01");
-      if (range) {
-        filtered = filtered.filter(o => {
+    if (filters.pipelineOnly === "true") filtered = filtered.filter((o: any) => isOpen(o.stage));
+    if (filters.closedOnly === "true") filtered = filtered.filter((o: any) => isClosedWon(o.stage));
+    if (filters.quarters && filters.quarters.length > 0) {
+      const ranges = filters.quarters.map((q: string) => ({ q, range: getFiscalQuarterRange(q, "02-01") })).filter((r: any) => r.range);
+      if (ranges.length > 0) {
+        filtered = filtered.filter((o: any) => {
           const d = parseCloseDate(o.closeDate);
-          return d && d >= range.start && d <= range.end;
+          if (!d) return false;
+          return ranges.some((r: any) => d >= r.range!.start && d <= r.range!.end);
         });
       }
     }
-    if (filters.forecastCategory) {
-      filtered = filtered.filter(o => o.forecastCategory === filters.forecastCategory);
+    if (filters.forecastCategories && filters.forecastCategories.length > 0) {
+      filtered = filtered.filter((o: any) => filters.forecastCategories!.includes(o.forecastCategory));
     }
-    if (filters.geo) {
-      filtered = filtered.filter(o => o.territoryUltimateGeo === filters.geo);
+    if (filters.geos && filters.geos.length > 0) {
+      filtered = filtered.filter((o: any) => filters.geos!.includes(o.territoryUltimateGeo));
     }
   }
   if (dataSource === "actions" && filters.status) {
-    filtered = filtered.filter(a => a.status === filters.status);
+    filtered = filtered.filter((a: any) => a.status === filters.status);
   }
   if (dataSource === "alerts" && filters.severity) {
-    filtered = filtered.filter(a => a.severity === filters.severity);
+    filtered = filtered.filter((a: any) => a.severity === filters.severity);
   }
   return filtered;
 }
@@ -250,22 +279,147 @@ function formatValue(value: number, metric: string): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 }
 
+function formatCompactCurrency(val: number): string {
+  if (val < 0) return `($${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })})`;
+  return `$${val.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+}
+
+function MultiSelectCheckbox({ label, options, selected, onChange }: {
+  label: string;
+  options: string[];
+  selected: string[];
+  onChange: (selected: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  const toggleItem = (item: string) => {
+    if (selected.includes(item)) {
+      onChange(selected.filter(s => s !== item));
+    } else {
+      onChange([...selected, item]);
+    }
+  };
+
+  const displayText = selected.length === 0
+    ? `All ${label}`
+    : selected.length === 1
+      ? selected[0]
+      : `${selected.length} selected`;
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          className="h-8 w-full justify-between text-sm font-normal"
+          data-testid={`multiselect-${label.toLowerCase().replace(/\s/g, "-")}`}
+        >
+          <span className="truncate">{displayText}</span>
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 p-0 z-[9999]" align="start">
+        <div className="p-2 border-b">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start text-xs h-7"
+            onClick={() => onChange([])}
+          >
+            Clear all
+          </Button>
+        </div>
+        <div className="max-h-48 overflow-y-auto p-1">
+          {options.map(opt => (
+            <label
+              key={opt}
+              className="flex items-center gap-2 px-2 py-1.5 text-sm hover:bg-muted/50 rounded cursor-pointer"
+            >
+              <Checkbox
+                checked={selected.includes(opt)}
+                onCheckedChange={() => toggleItem(opt)}
+                className="h-3.5 w-3.5"
+              />
+              <span className="truncate">{opt}</span>
+            </label>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 function WidgetChart({ config, data }: { config: WidgetConfig; data: any }) {
   const sourceData = data?.[config.dataSource] || [];
   const filtered = useMemo(
     () => applyFilters(sourceData, config.dataSource, config.filters),
-    [sourceData, config.dataSource, config.filters]
+    [sourceData, config.dataSource, JSON.stringify(config.filters)]
   );
 
-  const chartData = useMemo(
-    () => aggregateData(filtered, config.groupBy, config.metric, config.aggregation, config.dataSource),
-    [filtered, config.groupBy, config.metric, config.aggregation, config.dataSource]
-  );
+  const quarterMode = config.filters.quarterMode || "combined";
+  const hasMultiQuarters = (config.filters.quarters?.length || 0) > 1;
+
+  const chartData = useMemo(() => {
+    if (hasMultiQuarters && quarterMode === "per_quarter" && (config.chartType === "line" || config.chartType === "area" || config.chartType === "bar")) {
+      const perQuarter: { name: string; value: number }[] = [];
+      const quarters = config.filters.quarters || [];
+      for (const q of quarters) {
+        const range = getFiscalQuarterRange(q, "02-01");
+        if (!range) continue;
+        const qData = sourceData.filter((o: any) => {
+          if (config.filters.pipelineOnly === "true" && !isOpen(o.stage)) return false;
+          if (config.filters.closedOnly === "true" && !isClosedWon(o.stage)) return false;
+          if (config.filters.forecastCategories && config.filters.forecastCategories.length > 0 && !config.filters.forecastCategories.includes(o.forecastCategory)) return false;
+          if (config.filters.geos && config.filters.geos.length > 0 && !config.filters.geos.includes(o.territoryUltimateGeo)) return false;
+          const d = parseCloseDate(o.closeDate);
+          return d && d >= range.start && d <= range.end;
+        });
+        const val = computeKpiValue(qData, config.metric, config.aggregation);
+        perQuarter.push({ name: q, value: val });
+      }
+      return perQuarter;
+    }
+    return aggregateData(filtered, config.groupBy, config.metric, config.aggregation, config.dataSource);
+  }, [filtered, config.groupBy, config.metric, config.aggregation, config.dataSource, quarterMode, hasMultiQuarters, JSON.stringify(config.filters.quarters), sourceData]);
 
   const kpiValue = useMemo(
     () => computeKpiValue(filtered, config.metric, config.aggregation),
     [filtered, config.metric, config.aggregation]
   );
+
+  if (config.chartType === "dashboard_card") {
+    const colorDef = CARD_COLORS.find(c => c.value === (config.cardColor || "blue")) || CARD_COLORS[0];
+    const metricLabel = FIELD_OPTIONS[config.dataSource]?.metrics.find(m => m.value === config.metric)?.label || config.metric;
+    return (
+      <div className="h-full apple-card" data-testid={`widget-dashboard-card-${config.id}`}>
+        <div className="p-5 h-full flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[13px] font-semibold tracking-wide text-muted-foreground">{config.title}</span>
+            <div
+              className="flex items-center justify-center"
+              style={{ width: 36, height: 36, borderRadius: 12, background: colorDef.iconBg }}
+            >
+              <DollarSign className="h-[18px] w-[18px]" style={{ color: colorDef.iconColor }} />
+            </div>
+          </div>
+          <div>
+            <div className="text-[32px] font-bold tracking-tight text-foreground" style={{ letterSpacing: "-0.02em" }}>
+              {isCurrencyMetric(config.metric) ? formatCompactCurrency(kpiValue) : kpiValue.toLocaleString()}
+            </div>
+            <div className="text-[13px] mt-2 font-medium text-muted-foreground">
+              {metricLabel}
+            </div>
+            <div className="mt-1 text-[12px] font-medium text-muted-foreground/60">
+              {filtered.length} records
+              {config.filters.quarters && config.filters.quarters.length > 0 && (
+                <span> | {config.filters.quarters.join(", ")}</span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (config.chartType === "kpi_card") {
     return (
@@ -294,7 +448,7 @@ function WidgetChart({ config, data }: { config: WidgetConfig; data: any }) {
             </tr>
           </thead>
           <tbody>
-            {chartData.map((row, i) => (
+            {chartData.map((row: any, i: number) => (
               <tr key={i} className="border-b border-border/40 hover:bg-muted/30">
                 <td className="py-1.5 px-2 truncate max-w-[180px]">{row.name}</td>
                 <td className="py-1.5 px-2 text-right tabular-nums font-medium">{formatValue(row.value, config.metric)}</td>
@@ -329,7 +483,7 @@ function WidgetChart({ config, data }: { config: WidgetConfig; data: any }) {
             nameKey="name"
             paddingAngle={2}
           >
-            {chartData.map((_, i) => (
+            {chartData.map((_: any, i: number) => (
               <Cell key={i} fill={COLORS[i % COLORS.length]} />
             ))}
           </Pie>
@@ -346,7 +500,7 @@ function WidgetChart({ config, data }: { config: WidgetConfig; data: any }) {
         <LineChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
           <XAxis dataKey="name" tick={{ fontSize: 11 }} angle={-30} textAnchor="end" height={60} />
-          <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => isCurrencyMetric(config.metric) ? `$${(v / 1000).toFixed(0)}k` : v.toLocaleString()} />
+          <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => isCurrencyMetric(config.metric) ? `$${(v / 1000).toFixed(0)}k` : v.toLocaleString()} />
           <Tooltip formatter={tooltipFormatter} />
           <Line type="monotone" dataKey="value" stroke={COLORS[0]} strokeWidth={2} dot={{ r: 3 }} />
         </LineChart>
@@ -360,7 +514,7 @@ function WidgetChart({ config, data }: { config: WidgetConfig; data: any }) {
         <AreaChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
           <XAxis dataKey="name" tick={{ fontSize: 11 }} angle={-30} textAnchor="end" height={60} />
-          <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => isCurrencyMetric(config.metric) ? `$${(v / 1000).toFixed(0)}k` : v.toLocaleString()} />
+          <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => isCurrencyMetric(config.metric) ? `$${(v / 1000).toFixed(0)}k` : v.toLocaleString()} />
           <Tooltip formatter={tooltipFormatter} />
           <Area type="monotone" dataKey="value" stroke={COLORS[0]} fill={COLORS[0]} fillOpacity={0.2} />
         </AreaChart>
@@ -373,10 +527,10 @@ function WidgetChart({ config, data }: { config: WidgetConfig; data: any }) {
       <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.4} />
         <XAxis dataKey="name" tick={{ fontSize: 11 }} angle={-30} textAnchor="end" height={60} />
-        <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => isCurrencyMetric(config.metric) ? `$${(v / 1000).toFixed(0)}k` : v.toLocaleString()} />
+        <YAxis tick={{ fontSize: 11 }} tickFormatter={(v: number) => isCurrencyMetric(config.metric) ? `$${(v / 1000).toFixed(0)}k` : v.toLocaleString()} />
         <Tooltip formatter={tooltipFormatter} />
         <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-          {chartData.map((_, i) => (
+          {chartData.map((_: any, i: number) => (
             <Cell key={i} fill={COLORS[i % COLORS.length]} />
           ))}
         </Bar>
@@ -396,7 +550,7 @@ function WidgetConfigPanel({
   onClose: () => void;
   availableFilters: { quarters: string[]; geos: string[]; forecastCategories: string[] };
 }) {
-  const [local, setLocal] = useState<WidgetConfig>({ ...config });
+  const [local, setLocal] = useState<WidgetConfig>({ ...config, filters: { ...config.filters } });
   const fields = FIELD_OPTIONS[local.dataSource];
 
   useEffect(() => {
@@ -408,6 +562,12 @@ function WidgetConfigPanel({
       setLocal(prev => ({ ...prev, metric: fields.metrics[0]?.value || "" }));
     }
   }, [local.dataSource]);
+
+  const selectedQuarters = local.filters.quarters || [];
+  const selectedForecastCategories = local.filters.forecastCategories || [];
+  const selectedGeos = local.filters.geos || [];
+  const hasMultiQuarters = selectedQuarters.length > 1;
+  const showQuarterMode = hasMultiQuarters && (local.chartType === "line" || local.chartType === "area" || local.chartType === "bar");
 
   return (
     <div className="space-y-4 p-4" data-testid="widget-config-panel">
@@ -462,7 +622,28 @@ function WidgetConfigPanel({
           </Select>
         </div>
 
-        {local.chartType !== "kpi_card" && (
+        {local.chartType === "dashboard_card" && (
+          <div>
+            <Label className="text-xs">Card Color</Label>
+            <Select value={local.cardColor || "blue"} onValueChange={v => setLocal(prev => ({ ...prev, cardColor: v }))}>
+              <SelectTrigger className="h-8 text-sm" data-testid="select-card-color">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {CARD_COLORS.map(cc => (
+                  <SelectItem key={cc.value} value={cc.value}>
+                    <span className="flex items-center gap-2">
+                      <span className="w-3 h-3 rounded-full" style={{ background: cc.iconColor }} />
+                      {cc.label}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        {local.chartType !== "kpi_card" && local.chartType !== "dashboard_card" && (
           <div>
             <Label className="text-xs">Group By</Label>
             <Select value={local.groupBy} onValueChange={v => setLocal(prev => ({ ...prev, groupBy: v }))}>
@@ -536,41 +717,80 @@ function WidgetConfigPanel({
                 </Select>
               </div>
               <div>
-                <Label className="text-xs text-muted-foreground">Quarter</Label>
-                <Select value={local.filters.quarter || "all"} onValueChange={v => setLocal(prev => ({ ...prev, filters: { ...prev.filters, quarter: v === "all" ? "" : v } }))}>
-                  <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Quarters</SelectItem>
-                    {availableFilters.quarters.map(q => (
-                      <SelectItem key={q} value={q}>{q}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs text-muted-foreground">Quarters (multi-select)</Label>
+                <MultiSelectCheckbox
+                  label="Quarters"
+                  options={availableFilters.quarters}
+                  selected={selectedQuarters}
+                  onChange={sel => setLocal(prev => ({ ...prev, filters: { ...prev.filters, quarters: sel } }))}
+                />
+              </div>
+              {showQuarterMode && (
+                <div>
+                  <Label className="text-xs text-muted-foreground">Quarter Display Mode</Label>
+                  <Select
+                    value={local.filters.quarterMode || "combined"}
+                    onValueChange={(v: QuarterMode) => setLocal(prev => ({ ...prev, filters: { ...prev.filters, quarterMode: v } }))}
+                  >
+                    <SelectTrigger className="h-8 text-sm" data-testid="select-quarter-mode"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="per_quarter">Per Quarter (trend line)</SelectItem>
+                      <SelectItem value="combined">Combined (sum across quarters)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground/60 mt-1">
+                    {(local.filters.quarterMode || "combined") === "per_quarter"
+                      ? "Shows each quarter as a separate data point"
+                      : "Merges all selected quarters into one dataset"}
+                  </p>
+                </div>
+              )}
+              <div>
+                <Label className="text-xs text-muted-foreground">Forecast Category (multi-select)</Label>
+                <MultiSelectCheckbox
+                  label="Categories"
+                  options={availableFilters.forecastCategories}
+                  selected={selectedForecastCategories}
+                  onChange={sel => setLocal(prev => ({ ...prev, filters: { ...prev.filters, forecastCategories: sel } }))}
+                />
               </div>
               <div>
-                <Label className="text-xs text-muted-foreground">Forecast Category</Label>
-                <Select value={local.filters.forecastCategory || "all"} onValueChange={v => setLocal(prev => ({ ...prev, filters: { ...prev.filters, forecastCategory: v === "all" ? "" : v } }))}>
-                  <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Categories</SelectItem>
-                    {availableFilters.forecastCategories.map(fc => (
-                      <SelectItem key={fc} value={fc}>{fc}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label className="text-xs text-muted-foreground">Geo (multi-select)</Label>
+                <MultiSelectCheckbox
+                  label="Geos"
+                  options={availableFilters.geos}
+                  selected={selectedGeos}
+                  onChange={sel => setLocal(prev => ({ ...prev, filters: { ...prev.filters, geos: sel } }))}
+                />
               </div>
-              <div>
-                <Label className="text-xs text-muted-foreground">Geo</Label>
-                <Select value={local.filters.geo || "all"} onValueChange={v => setLocal(prev => ({ ...prev, filters: { ...prev.filters, geo: v === "all" ? "" : v } }))}>
-                  <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Geos</SelectItem>
-                    {availableFilters.geos.map(g => (
-                      <SelectItem key={g} value={g}>{g}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            </div>
+          )}
+          {local.dataSource === "actions" && (
+            <div className="mt-2">
+              <Label className="text-xs text-muted-foreground">Status</Label>
+              <Select value={local.filters.status || "all"} onValueChange={v => setLocal(prev => ({ ...prev, filters: { ...prev.filters, status: v === "all" ? undefined : v } }))}>
+                <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="open">Open</SelectItem>
+                  <SelectItem value="in_progress">In Progress</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          {local.dataSource === "alerts" && (
+            <div className="mt-2">
+              <Label className="text-xs text-muted-foreground">Severity</Label>
+              <Select value={local.filters.severity || "all"} onValueChange={v => setLocal(prev => ({ ...prev, filters: { ...prev.filters, severity: v === "all" ? undefined : v } }))}>
+                <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Severities</SelectItem>
+                  <SelectItem value="high">High</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="low">Low</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           )}
         </div>
@@ -662,7 +882,7 @@ export default function AdhocDashboard() {
   });
 
   const availableFilters = useMemo(() => {
-    if (!dataSources?.opportunities) return { quarters: [], geos: [], forecastCategories: [] };
+    if (!dataSources?.opportunities) return { quarters: [] as string[], geos: [] as string[], forecastCategories: [] as string[] };
     const opps = dataSources.opportunities;
     const quarters = generateFiscalQuarters("02-01").map((q: any) => q.value);
     const geoSet = new Set<string>();
@@ -717,7 +937,7 @@ export default function AdhocDashboard() {
   }, []);
 
   const onLayoutChange = useCallback((newLayout: any[]) => {
-    const mapped = newLayout.map(l => ({ i: l.i, x: l.x, y: l.y, w: l.w, h: l.h }));
+    const mapped = newLayout.map((l: any) => ({ i: l.i, x: l.x, y: l.y, w: l.w, h: l.h }));
     setLayout(mapped);
     setHasUnsavedChanges(true);
   }, []);
@@ -863,7 +1083,7 @@ export default function AdhocDashboard() {
             >
               {widgets.map(widget => (
                 <div key={widget.id} data-testid={`widget-${widget.id}`}>
-                  <Card className="h-full flex flex-col shadow-sm border-border/60 overflow-hidden group">
+                  <Card className={`h-full flex flex-col shadow-sm border-border/60 overflow-hidden group ${widget.chartType === "dashboard_card" ? "border-0 shadow-md" : ""}`}>
                     <CardHeader className="py-2 px-3 flex-row items-center justify-between space-y-0 shrink-0 border-b border-border/40">
                       <div className="flex items-center gap-2 min-w-0">
                         <GripVertical className="h-4 w-4 text-muted-foreground/50 cursor-grab widget-drag-handle shrink-0" />
