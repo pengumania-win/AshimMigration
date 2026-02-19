@@ -1178,6 +1178,7 @@ export class DatabaseStorage implements IStorage {
       dateFilter = `AND (
         CASE
           WHEN close_date ~ '^[0-9]{4}-' THEN close_date::date
+          WHEN close_date ~ '^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}$' THEN to_date(close_date, 'MM/DD/YYYY')
           WHEN close_date ~ '^[0-9]+\\.?[0-9]*$' AND close_date::numeric > 30000 AND close_date::numeric < 100000
             THEN (DATE '1899-12-30' + (close_date::numeric)::int)
           ELSE NULL
