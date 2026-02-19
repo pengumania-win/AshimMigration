@@ -44,6 +44,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  Building2,
   Gem,
   Save,
   Loader2,
@@ -842,12 +843,9 @@ export default function RubyAccounts() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight flex items-center gap-2" data-testid="text-ruby-title">
-            <Gem className="h-8 w-8 text-rose-500" />
+            <Building2 className="h-7 w-7 text-indigo-500" />
             Account Management
           </h1>
-          <p className="text-muted-foreground">
-            Ruby: negative pipeline &middot; Emerald: positive pipeline &middot; Topaz: stagnant (&lt;3% of $ARR)
-          </p>
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1 border rounded-md p-0.5 bg-background">
