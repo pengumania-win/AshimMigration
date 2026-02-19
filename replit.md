@@ -41,6 +41,11 @@ RevPulse is built as a full-stack application using React, Express, and PostgreS
     - **View As Impersonation**: Admin-only feature for impersonating other users to validate permissions and data scope.
     - **Data Scoping**: API endpoints dynamically filter data based on the user's assigned territory and persona permissions.
 
+## Shared Utilities & Code Organization
+- **shared/constants.ts**: Centralized stage helpers (isClosedWon, isChurn, isOpen, isClosed), forecast categories, date parsing (parseCloseDate, excelSerialToDate), fiscal quarter generation (generateFiscalQuarters, generateFiscalQuartersWithDates, getFiscalQuarterRange), and utility functions (formatCurrency, safeFloat, safeInt, safeBool, getOppIarr, oppInQuarterRange). Used by both server and client.
+- **server/routeHelpers.ts**: Extracted middleware and helpers from routes.ts: auth middleware (requireAuth, requireAdmin, autoLoginDemoUser), territory scoping (getTerritoryScope, buildTerritoryFilter, applyTerritoryScopeToOpps, getScopedAccountKeys), persona scoping (getUserPersonaInfo, getPersonaScopedAccountKeys), billing segment helpers, upload header mapping (UPLOAD_HEADER_MAP with normalizeHeader/alphanumOnly), and password hashing.
+- Date parsing handles M/D/YYYY, ISO (YYYY-MM-DD), and Excel serial number formats.
+
 ## External Dependencies
 - **PostgreSQL**: Primary database.
 - **OpenAI**: Used for AI-powered NLP theme summarization (gpt-5.1) and voice executive summaries (gpt-audio, nova voice) and agent actions (gpt-4o-mini).
