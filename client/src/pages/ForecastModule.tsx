@@ -21,31 +21,42 @@ function getActiveTab(): TabKey {
   return "forecast";
 }
 
-const ToolbarPortalContext = createContext<HTMLDivElement | null>(null);
-export function useToolbarPortal() {
-  return useContext(ToolbarPortalContext);
+interface PortalContextValue {
+  nearTabs: HTMLDivElement | null;
+  actions: HTMLDivElement | null;
 }
 
-export function ToolbarSlot({ children }: { children: React.ReactNode }) {
-  const container = useToolbarPortal();
-  if (!container) return null;
-  return createPortal(children, container);
+const PortalContext = createContext<PortalContextValue>({ nearTabs: null, actions: null });
+
+export function usePortals() {
+  return useContext(PortalContext);
+}
+
+export function NearTabsSlot({ children }: { children: React.ReactNode }) {
+  const { nearTabs } = usePortals();
+  if (!nearTabs) return null;
+  return createPortal(children, nearTabs);
+}
+
+export function ActionsSlot({ children }: { children: React.ReactNode }) {
+  const { actions } = usePortals();
+  if (!actions) return null;
+  return createPortal(children, actions);
 }
 
 export default function ForecastModule() {
   const [location, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<TabKey>(getActiveTab);
-  const toolbarRef = useRef<HTMLDivElement>(null);
-  const [toolbarContainer, setToolbarContainer] = useState<HTMLDivElement | null>(null);
+  const nearTabsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const [portalValue, setPortalValue] = useState<PortalContextValue>({ nearTabs: null, actions: null });
 
   useEffect(() => {
     setActiveTab(getActiveTab());
   }, [location]);
 
   useEffect(() => {
-    if (toolbarRef.current) {
-      setToolbarContainer(toolbarRef.current);
-    }
+    setPortalValue({ nearTabs: nearTabsRef.current, actions: actionsRef.current });
   }, []);
 
   const handleTabChange = useCallback((key: TabKey) => {
@@ -57,37 +68,40 @@ export default function ForecastModule() {
   }, [setLocation]);
 
   return (
-    <ToolbarPortalContext.Provider value={toolbarContainer}>
+    <PortalContext.Provider value={portalValue}>
       <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-4" data-testid="forecast-module-page">
         <div className="flex items-center justify-between gap-4 flex-wrap">
-          <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
-            {tabs.map((tab, i) => (
-              <button
-                key={tab.key}
-                onClick={() => handleTabChange(tab.key)}
-                className={`relative flex items-center gap-2 px-6 py-2.5 text-[15px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
-                  activeTab === tab.key
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
-                } ${i > 0 ? "border-l border-border/40" : ""}`}
-                style={{ letterSpacing: "-0.01em" }}
-                data-testid={`tab-${tab.key}`}
-              >
-                <tab.icon className="h-4 w-4" />
-                {tab.label}
-                {activeTab === tab.key && (
-                  <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full" style={{ background: "#007aff" }} />
-                )}
-              </button>
-            ))}
+          <div className="flex items-center gap-3">
+            <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
+              {tabs.map((tab, i) => (
+                <button
+                  key={tab.key}
+                  onClick={() => handleTabChange(tab.key)}
+                  className={`relative flex items-center gap-2 px-6 py-2.5 text-[15px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
+                    activeTab === tab.key
+                      ? "bg-background text-foreground shadow-sm"
+                      : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+                  } ${i > 0 ? "border-l border-border/40" : ""}`}
+                  style={{ letterSpacing: "-0.01em" }}
+                  data-testid={`tab-${tab.key}`}
+                >
+                  <tab.icon className="h-4 w-4" />
+                  {tab.label}
+                  {activeTab === tab.key && (
+                    <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full" style={{ background: "#007aff" }} />
+                  )}
+                </button>
+              ))}
+            </div>
+            <div ref={nearTabsRef} className="flex items-center gap-2" />
           </div>
-          <div ref={toolbarRef} className="flex items-center gap-2 flex-wrap" />
+          <div ref={actionsRef} className="flex items-center gap-2" />
         </div>
 
         {activeTab === "forecast" && <Forecast />}
         {activeTab === "builder" && <ForecastBuilder />}
         {activeTab === "bridge" && <ForecastBridge />}
       </div>
-    </ToolbarPortalContext.Provider>
+    </PortalContext.Provider>
   );
 }

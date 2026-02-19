@@ -57,7 +57,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { MultiSelectFilter, FilterCustomizer } from "@/components/ForecastFilters";
-import { ToolbarSlot } from "./ForecastModule";
+import { NearTabsSlot, ActionsSlot } from "./ForecastModule";
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_ABBR_TO_NUM: Record<string, number> = {
@@ -535,7 +535,7 @@ export default function ForecastBridge() {
 
   return (
     <div className="space-y-4">
-      <ToolbarSlot>
+      <NearTabsSlot>
         <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
           <button
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${viewMode === "opportunities" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}
@@ -554,10 +554,12 @@ export default function ForecastBridge() {
             Accounts
           </button>
         </div>
+      </NearTabsSlot>
+      <ActionsSlot>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
-            <Button size="sm" className="h-8 text-xs" data-testid="button-take-snapshot">
-              <Camera className="h-3.5 w-3.5 mr-1" />
+            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" data-testid="button-take-snapshot">
+              <Camera className="h-3.5 w-3.5" />
               Snapshot
             </Button>
           </DialogTrigger>
@@ -578,7 +580,7 @@ export default function ForecastBridge() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      </ToolbarSlot>
+      </ActionsSlot>
 
       <Card>
         <CardHeader className="pb-3">

@@ -52,7 +52,15 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { useLocation } from "wouter";
-import { ToolbarSlot } from "./ForecastModule";
+import { NearTabsSlot, ActionsSlot } from "./ForecastModule";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import { MoreHorizontal } from "lucide-react";
 
 const formatWithCommas = (n: number) => n.toLocaleString("en-US");
 
@@ -1228,7 +1236,7 @@ export default function Forecast() {
 
   return (
     <div className="space-y-4">
-      <ToolbarSlot>
+      <NearTabsSlot>
         <div className="flex items-center rounded-lg border bg-muted/50 p-0.5" data-testid="toggle-view-mode">
           <Button
             variant={viewMode === "opportunity" ? "default" : "ghost"}
@@ -1261,6 +1269,30 @@ export default function Forecast() {
             Finance Model
           </Button>
         </div>
+      </NearTabsSlot>
+      <ActionsSlot>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" data-testid="button-actions-menu">
+              <MoreHorizontal className="h-3.5 w-3.5" />
+              Actions
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => setCollapseKey(k => k + 1)} data-testid="button-collapse-all">
+              <ChevronsDownUp className="h-3.5 w-3.5 mr-2" />
+              Collapse All
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem data-testid="button-export">
+              <Download className="h-3.5 w-3.5 mr-2" />
+              Export
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </ActionsSlot>
+
+      <div className="flex items-center gap-2 flex-wrap" data-testid="filter-bar">
         <Select value={activeQuarter} onValueChange={setSelectedQuarter} data-testid="select-quarter">
           <SelectTrigger className="w-[200px] h-8 text-xs" data-testid="select-quarter-trigger">
             <Calendar className="h-3 w-3 mr-1 shrink-0" />
@@ -1278,17 +1310,7 @@ export default function Forecast() {
             ))}
           </SelectContent>
         </Select>
-        <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setCollapseKey(k => k + 1)} data-testid="button-collapse-all">
-          <ChevronsDownUp className="h-3.5 w-3.5 mr-1" />
-          Collapse
-        </Button>
-        <Button variant="outline" size="sm" className="h-8 text-xs" data-testid="button-export">
-          <Download className="h-3.5 w-3.5 mr-1" />
-          Export
-        </Button>
-      </ToolbarSlot>
-
-      <div className="flex items-center gap-2 flex-wrap" data-testid="filter-bar">
+        <div className="w-px h-5 bg-border/60" />
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1">
           <Filter className="h-3.5 w-3.5" />
           <span className="font-medium">Filters</span>
