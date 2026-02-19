@@ -4617,7 +4617,12 @@ Guidelines:
   app.get("/api/account-assignments/my-actions", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = (req as any).user.tenantId;
-      const currentUserEmail = (req as any).user.email?.toLowerCase();
+      const viewAsUserId = (req.session as any)?.viewAsUserId;
+      let currentUserEmail = (req as any).user.email?.toLowerCase();
+      if (viewAsUserId) {
+        const viewAsUser = await storage.getUser(viewAsUserId);
+        if (viewAsUser) currentUserEmail = viewAsUser.email?.toLowerCase();
+      }
       const scope = await getTerritoryScope(req);
       const assignments = await storage.getAccountFunctionalAssignments(tenantId);
 

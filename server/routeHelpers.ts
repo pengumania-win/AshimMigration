@@ -143,7 +143,8 @@ export async function getScopedAccountKeys(tenantId: number, scope: { geo: strin
 
 export async function getUserPersonaInfo(req: Request): Promise<{ personaName: string; userEmail: string; actionsOwnOnly: boolean } | null> {
   const tenantId = req.session?.tenantId ?? (req as any).user?.tenantId;
-  const userId = req.session?.userId ?? (req as any).user?.id;
+  const viewAsUserId = (req.session as any)?.viewAsUserId;
+  const userId = viewAsUserId || (req.session?.userId ?? (req as any).user?.id);
   if (!userId || !tenantId) return null;
 
   const assignment = await storage.getUserPersonaAssignment(userId, tenantId);
