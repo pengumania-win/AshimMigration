@@ -153,10 +153,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setAiStreaming(true);
     setAiResponse("");
     try {
-      const res = await fetch("/api/ai/global-chat", {
+      const res = await authFetch("/api/ai/global-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ message: aiQuery, agentId: selectedAgentId }),
       });
       if (!res.ok) throw new Error("Failed");
