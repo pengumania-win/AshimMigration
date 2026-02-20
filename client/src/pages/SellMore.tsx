@@ -23,7 +23,7 @@ import { Checkbox as CheckboxUI } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
   Rocket, Search, Check, X, Trash2, Eye, Copy, Pencil,
-  Loader2, Zap, Mail, ChevronDown, ChevronUp,
+  Loader2, Zap, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, Clock, BarChart3, Send,
   MessageSquare, Megaphone, Users, Plus, Trophy, Target,
   UserPlus, Gamepad2, User, Sparkles, Brain, AlertCircle,
@@ -243,23 +243,10 @@ export default function SellMore() {
 
   const campaignMutation = useMutation({
     mutationFn: async ({ command, assignees, gamify }: { command: string; assignees: string[]; gamify: boolean }) => {
-      const allAccounts = accountsData?.allAccounts || [];
-      const accountsWithProducts = allAccounts.filter((a: any) => a.products != null);
       const res = await apiRequest("POST", "/api/sell-more/campaigns", {
         command,
         assignees,
         gamify,
-        accounts: accountsWithProducts.map((a: any) => ({
-          id: a.ultimateParentIdLong,
-          name: a.ultimateParentName,
-          totalArr: a.totalArr,
-          pipelineSum: a.pipelineSum,
-          products: a.products,
-          csm: a.csm,
-          ae: a.ae,
-          geo: a.geo,
-          area: a.area,
-        })),
       });
       return res.json();
     },
@@ -345,7 +332,7 @@ export default function SellMore() {
   };
 
   const handleCopy = (item: SellMoreItem) => {
-    navigator.clipboard.writeText(`Subject: ${item.messageSubject}\n\n${item.messageBody}`);
+    navigator.clipboard.writeText(`Action: ${item.messageSubject}\n\nContext: ${item.messageBody}`);
     setCopied(item.id);
     setTimeout(() => setCopied(null), 2000);
   };
@@ -513,7 +500,7 @@ export default function SellMore() {
             Call to Action
           </TabsTrigger>
           <TabsTrigger value="actions" className="gap-1.5" data-testid="tab-actions">
-            <Mail className="h-3.5 w-3.5" />
+            <Target className="h-3.5 w-3.5" />
             Actions History and Status ({items.length})
           </TabsTrigger>
           <TabsTrigger value="plays" className="gap-1.5" data-testid="tab-plays">
@@ -825,7 +812,7 @@ export default function SellMore() {
                             <div key={item.id} className="flex items-start justify-between gap-3 p-3 bg-muted/40 rounded-lg border" data-testid={`campaign-item-${item.id}`}>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 mb-1">
-                                  <Mail className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                                  <Target className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
                                   <span className="font-medium text-sm truncate">{item.accountName}</span>
                                   {statusBadge(item.status)}
                                   {item.assignedToAe && (
@@ -833,11 +820,16 @@ export default function SellMore() {
                                       AE: {item.assignedToAe}
                                     </span>
                                   )}
+                                  {item.accountArr != null && item.accountArr > 0 && (
+                                    <span className="text-xs text-muted-foreground tabular-nums">
+                                      ARR: {fmtCurrency(item.accountArr)}
+                                    </span>
+                                  )}
                                 </div>
                                 <p className="text-sm text-foreground/70 truncate">{item.messageSubject}</p>
-                                {expandedCards.has(item.id) && (
+                                {expandedCards.has(item.id) && item.messageBody && (
                                   <div className="mt-2 bg-background rounded-lg p-3 border text-sm">
-                                    <pre className="whitespace-pre-wrap leading-relaxed font-sans">{item.messageBody}</pre>
+                                    <p className="text-foreground/70 leading-relaxed">{item.messageBody}</p>
                                   </div>
                                 )}
                               </div>
@@ -853,7 +845,7 @@ export default function SellMore() {
                                 </Button>
                                 {item.status === "pending_review" && (
                                   <>
-                                    <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "approved", recipientEmails: item.recipientEmails || undefined })} className="h-7 w-7 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" disabled={reviewMutation.isPending}>
+                                    <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "approved" })} className="h-7 w-7 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" disabled={reviewMutation.isPending}>
                                       <Check className="h-3.5 w-3.5" />
                                     </Button>
                                     <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "rejected" })} className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" disabled={reviewMutation.isPending}>
@@ -884,7 +876,7 @@ export default function SellMore() {
                 className="gap-1.5 h-8"
                 data-testid="btn-list-view"
               >
-                <Mail className="h-3.5 w-3.5" />
+                <Target className="h-3.5 w-3.5" />
                 List View
               </Button>
               <Button
@@ -1012,7 +1004,7 @@ export default function SellMore() {
                           </>
                         ) : (
                           <>
-                            <Mail className="h-12 w-12 text-muted-foreground/30" />
+                            <Target className="h-12 w-12 text-muted-foreground/30" />
                             <p className="text-muted-foreground">No {tab === "approved" ? "approved" : "rejected"} actions yet.</p>
                           </>
                         )}
@@ -1026,7 +1018,7 @@ export default function SellMore() {
                         <div className="flex items-start justify-between gap-4">
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-1">
-                              <Mail className="h-4 w-4 text-indigo-500 shrink-0" />
+                              <Target className="h-4 w-4 text-indigo-500 shrink-0" />
                               <span className="font-semibold text-sm truncate">{item.accountName}</span>
                               {statusBadge(item.status)}
                               {item.assignedToAe && (
@@ -1038,28 +1030,16 @@ export default function SellMore() {
                             <p className="text-sm font-medium text-foreground/80 mb-1">{item.messageSubject}</p>
                             <div className="flex items-center gap-4 text-xs text-muted-foreground">
                               {item.accountArr != null && <span>ARR: {fmtCurrency(item.accountArr)}</span>}
-                              <span>AI: {fmtPct(item.accountAiPercent)}</span>
-                              <span>App Test: {fmtPct(item.accountAppTestPercent)}</span>
-                              {item.recipientEmails && <span className="text-indigo-600">To: {item.recipientEmails}</span>}
+                              {item.accountAiPercent != null && item.accountAiPercent > 0 && <span>AI: {fmtPct(item.accountAiPercent)}</span>}
+                              {item.accountAppTestPercent != null && item.accountAppTestPercent > 0 && <span>App Test: {fmtPct(item.accountAppTestPercent)}</span>}
                             </div>
 
                             {expandedCards.has(item.id) && (
                               <div className="mt-3 space-y-3">
-                                <div className="bg-muted/50 rounded-lg p-4 border">
-                                  <pre className="whitespace-pre-wrap text-sm leading-relaxed font-sans">{item.messageBody}</pre>
-                                </div>
-                                {item.status === "pending_review" && (
-                                  <div>
-                                    <label className="text-xs font-medium text-muted-foreground mb-1 block">Recipient Email(s)</label>
-                                    <Input
-                                      placeholder="name@customer.com, name2@customer.com"
-                                      className="h-8 text-sm"
-                                      defaultValue={item.recipientEmails || ""}
-                                      onChange={e => {
-                                        item.recipientEmails = e.target.value;
-                                      }}
-                                      data-testid={`input-email-${item.id}`}
-                                    />
+                                {item.messageBody && (
+                                  <div className="bg-muted/50 rounded-lg p-4 border">
+                                    <p className="text-xs font-medium text-muted-foreground mb-1">Context</p>
+                                    <p className="text-sm leading-relaxed">{item.messageBody}</p>
                                   </div>
                                 )}
                                 {item.reviewNotes && (
@@ -1084,7 +1064,7 @@ export default function SellMore() {
                             </Button>
                             {item.status === "pending_review" && (
                               <>
-                                <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "approved", recipientEmails: item.recipientEmails || undefined })} className="h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" disabled={reviewMutation.isPending} data-testid={`btn-approve-${item.id}`}>
+                                <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "approved" })} className="h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" disabled={reviewMutation.isPending} data-testid={`btn-approve-${item.id}`}>
                                   <Check className="h-4 w-4" />
                                 </Button>
                                 <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "rejected" })} className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" disabled={reviewMutation.isPending} data-testid={`btn-reject-${item.id}`}>
@@ -1372,9 +1352,10 @@ export default function SellMore() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
-                  <Mail className="h-5 w-5 text-indigo-600" />
+                  <Target className="h-5 w-5 text-indigo-600" />
                   {previewItem.accountName}
                 </DialogTitle>
+                <DialogDescription className="sr-only">Action item details for {previewItem.accountName}</DialogDescription>
                 <div className="flex items-center gap-3 text-sm text-muted-foreground mt-1 flex-wrap">
                   {statusBadge(previewItem.status)}
                   {previewItem.assignedToAe && (
@@ -1383,53 +1364,35 @@ export default function SellMore() {
                     </span>
                   )}
                   {previewItem.accountArr != null && <span>ARR: {fmtCurrency(previewItem.accountArr)}</span>}
-                  <span>AI: {fmtPct(previewItem.accountAiPercent)}</span>
-                  <span>App Test: {fmtPct(previewItem.accountAppTestPercent)}</span>
+                  {previewItem.accountAiPercent != null && previewItem.accountAiPercent > 0 && <span>AI: {fmtPct(previewItem.accountAiPercent)}</span>}
+                  {previewItem.accountAppTestPercent != null && previewItem.accountAppTestPercent > 0 && <span>App Test: {fmtPct(previewItem.accountAppTestPercent)}</span>}
                 </div>
               </DialogHeader>
 
               <div className="space-y-4 mt-4">
                 <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Subject</p>
+                  <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Action</p>
                   <p className="font-medium">{previewItem.messageSubject}</p>
                 </div>
-                <div>
-                  <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Message</p>
-                  <div className="bg-muted/50 rounded-lg p-4 border">
-                    <pre className="whitespace-pre-wrap text-sm leading-relaxed font-sans">{previewItem.messageBody}</pre>
+                {previewItem.messageBody && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Context</p>
+                    <div className="bg-muted/50 rounded-lg p-4 border">
+                      <p className="text-sm leading-relaxed">{previewItem.messageBody}</p>
+                    </div>
                   </div>
-                </div>
-
-                {previewItem.status === "pending_review" && (
-                  <>
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Recipient Email(s)</p>
-                      <Input
-                        value={recipientInput}
-                        onChange={e => setRecipientInput(e.target.value)}
-                        placeholder="name@customer.com, name2@customer.com"
-                        className="text-sm"
-                        data-testid="input-recipient-preview"
-                      />
-                      <p className="text-xs text-muted-foreground mt-1">Add email addresses before approving. Separate multiple with commas.</p>
-                    </div>
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Review Notes (optional)</p>
-                      <Textarea
-                        value={reviewNotes}
-                        onChange={e => setReviewNotes(e.target.value)}
-                        placeholder="Add notes about your decision..."
-                        className="h-20"
-                        data-testid="textarea-review-notes"
-                      />
-                    </div>
-                  </>
                 )}
 
-                {previewItem.recipientEmails && previewItem.status !== "pending_review" && (
+                {previewItem.status === "pending_review" && (
                   <div>
-                    <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Recipient(s)</p>
-                    <p className="text-sm">{previewItem.recipientEmails}</p>
+                    <p className="text-xs font-medium text-muted-foreground mb-1 uppercase tracking-wider">Review Notes (optional)</p>
+                    <Textarea
+                      value={reviewNotes}
+                      onChange={e => setReviewNotes(e.target.value)}
+                      placeholder="Add notes about your decision..."
+                      className="h-20"
+                      data-testid="textarea-review-notes"
+                    />
                   </div>
                 )}
 
@@ -1442,10 +1405,6 @@ export default function SellMore() {
               </div>
 
               <DialogFooter className="gap-2 mt-4">
-                <Button variant="outline" onClick={() => handleCopy(previewItem)} className="gap-1.5" data-testid="btn-copy-preview">
-                  {copied === previewItem.id ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  {copied === previewItem.id ? "Copied" : "Copy"}
-                </Button>
                 {previewItem.status === "pending_review" && (
                   <>
                     <Button
@@ -1458,7 +1417,7 @@ export default function SellMore() {
                       <X className="h-4 w-4" /> Reject
                     </Button>
                     <Button
-                      onClick={() => reviewMutation.mutate({ id: previewItem.id, status: "approved", reviewNotes, recipientEmails: recipientInput || undefined })}
+                      onClick={() => reviewMutation.mutate({ id: previewItem.id, status: "approved", reviewNotes })}
                       disabled={reviewMutation.isPending}
                       className="gap-1.5 bg-emerald-600 hover:bg-emerald-700"
                       data-testid="btn-approve-preview"

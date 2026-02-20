@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/tabs";
 import {
   ArrowLeft, Search, Check, X, Trash2, Eye, Copy,
-  Loader2, Mail, ChevronDown, ChevronUp,
+  Loader2, Target, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, Clock, Megaphone, Users,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
@@ -140,7 +140,7 @@ export default function CampaignDetailPage() {
   };
 
   const handleCopy = (item: SellMoreItem) => {
-    navigator.clipboard.writeText(`Subject: ${item.messageSubject}\n\n${item.messageBody}`);
+    navigator.clipboard.writeText(`Action: ${item.messageSubject}\n\nContext: ${item.messageBody}`);
     setCopied(item.id);
     setTimeout(() => setCopied(null), 2000);
   };
@@ -328,7 +328,7 @@ export default function CampaignDetailPage() {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
             <Input
               className="h-9 w-[240px] pl-8 text-sm"
-              placeholder="Search account, AE, or subject..."
+              placeholder="Search account, AE, or action..."
               value={search}
               onChange={e => setSearch(e.target.value)}
               data-testid="input-search-campaign"
@@ -341,7 +341,7 @@ export default function CampaignDetailPage() {
             {filteredItems.length === 0 ? (
               <Card>
                 <CardContent className="py-16 text-center">
-                  <Mail className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
+                  <Target className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
                   <p className="text-muted-foreground">
                     {tab === "all" ? "No items in this campaign." :
                      tab === "pending" ? "No pending items." :
@@ -356,7 +356,7 @@ export default function CampaignDetailPage() {
                     <div className="flex items-start justify-between gap-4">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
-                          <Mail className="h-4 w-4 text-indigo-500 shrink-0" />
+                          <Target className="h-4 w-4 text-indigo-500 shrink-0" />
                           <span className="font-semibold text-sm truncate" data-testid={`text-account-${item.id}`}>{item.accountName}</span>
                           {statusBadge(item.status)}
                           {item.assignedToAe && (
@@ -368,30 +368,16 @@ export default function CampaignDetailPage() {
                         <p className="text-sm font-medium text-foreground/80 mb-1" data-testid={`text-subject-${item.id}`}>{item.messageSubject}</p>
                         <div className="flex items-center gap-4 text-xs text-muted-foreground">
                           {item.accountArr != null && <span>ARR: {fmtCurrency(item.accountArr)}</span>}
-                          <span>AI: {fmtPct(item.accountAiPercent)}</span>
-                          <span>App Test: {fmtPct(item.accountAppTestPercent)}</span>
-                          {item.recipientEmails && <span className="text-indigo-600" data-testid={`text-recipients-${item.id}`}>To: {item.recipientEmails}</span>}
+                          {item.accountAiPercent != null && item.accountAiPercent > 0 && <span>AI: {fmtPct(item.accountAiPercent)}</span>}
+                          {item.accountAppTestPercent != null && item.accountAppTestPercent > 0 && <span>App Test: {fmtPct(item.accountAppTestPercent)}</span>}
                         </div>
 
                         {expandedCards.has(item.id) && (
                           <div className="mt-3 space-y-3">
                             <div className="bg-muted/50 rounded-lg p-4 border">
-                              <pre className="whitespace-pre-wrap text-sm leading-relaxed font-sans" data-testid={`text-body-${item.id}`}>{item.messageBody}</pre>
+                              <p className="text-xs font-medium text-muted-foreground mb-1">Context</p>
+                              <p className="text-sm leading-relaxed" data-testid={`text-body-${item.id}`}>{item.messageBody}</p>
                             </div>
-                            {item.status === "pending_review" && (
-                              <div>
-                                <label className="text-xs font-medium text-muted-foreground mb-1 block">Recipient Email(s)</label>
-                                <Input
-                                  placeholder="name@customer.com, name2@customer.com"
-                                  className="h-8 text-sm"
-                                  defaultValue={item.recipientEmails || ""}
-                                  onChange={e => {
-                                    item.recipientEmails = e.target.value;
-                                  }}
-                                  data-testid={`input-email-${item.id}`}
-                                />
-                              </div>
-                            )}
                             {item.reviewNotes && (
                               <div className="pt-2 border-t border-border">
                                 <p className="text-xs font-medium text-muted-foreground mb-1">Review Notes:</p>
@@ -440,7 +426,7 @@ export default function CampaignDetailPage() {
           <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
-                <Mail className="h-5 w-5 text-indigo-500" />
+                <Target className="h-5 w-5 text-indigo-500" />
                 {previewItem.accountName}
                 {statusBadge(previewItem.status)}
               </DialogTitle>
@@ -451,38 +437,26 @@ export default function CampaignDetailPage() {
             </DialogHeader>
             <div className="space-y-4">
               <div>
-                <p className="text-xs font-medium text-muted-foreground mb-1">Subject</p>
+                <p className="text-xs font-medium text-muted-foreground mb-1">Action</p>
                 <p className="text-sm font-medium" data-testid="preview-subject">{previewItem.messageSubject}</p>
               </div>
               <div>
-                <p className="text-xs font-medium text-muted-foreground mb-1">Message Body</p>
+                <p className="text-xs font-medium text-muted-foreground mb-1">Context</p>
                 <div className="bg-muted/50 rounded-lg p-4 border">
-                  <pre className="whitespace-pre-wrap text-sm leading-relaxed font-sans" data-testid="preview-body">{previewItem.messageBody}</pre>
+                  <p className="text-sm leading-relaxed" data-testid="preview-body">{previewItem.messageBody}</p>
                 </div>
               </div>
               {previewItem.status === "pending_review" && (
-                <>
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground mb-1 block">Recipient Email(s)</label>
-                    <Input
-                      value={recipientInput}
-                      onChange={e => setRecipientInput(e.target.value)}
-                      placeholder="name@customer.com"
-                      className="h-9 text-sm"
-                      data-testid="preview-input-email"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs font-medium text-muted-foreground mb-1 block">Review Notes (optional)</label>
-                    <Textarea
-                      value={reviewNotes}
-                      onChange={e => setReviewNotes(e.target.value)}
-                      placeholder="Add any notes..."
-                      className="min-h-[60px] text-sm"
-                      data-testid="preview-input-notes"
-                    />
-                  </div>
-                </>
+                <div>
+                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Review Notes (optional)</label>
+                  <Textarea
+                    value={reviewNotes}
+                    onChange={e => setReviewNotes(e.target.value)}
+                    placeholder="Add any notes..."
+                    className="min-h-[60px] text-sm"
+                    data-testid="preview-input-notes"
+                  />
+                </div>
               )}
             </div>
             {previewItem.status === "pending_review" && (

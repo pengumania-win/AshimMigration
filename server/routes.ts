@@ -6120,12 +6120,11 @@ Return JSON only.`
       const tenantId = req.session.tenantId!;
       const userId = (req as any).user?.id || req.session.userId;
       const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "System";
-      const { command, accounts, assignees, gamify } = req.body;
+      const { command, assignees, gamify } = req.body;
       
       if (!command || typeof command !== 'string' || command.trim().length === 0) {
         return res.status(400).json({ message: "command is required" });
       }
-      const accountsList = Array.isArray(accounts) ? accounts : [];
       const assigneeList = Array.isArray(assignees) ? assignees.filter((a: any) => typeof a === 'string' && a.length > 0) : [];
 
       const campaign = await storage.createSellMoreCampaign({
@@ -6141,27 +6140,65 @@ Return JSON only.`
         createdByName: userName,
       });
 
+      const [accountArrRows, productDataRows] = await Promise.all([
+        storage.getAccountArrData(tenantId),
+        storage.getAccountProductData(tenantId),
+      ]);
+
+      const productByParent = new Map<string, any>();
+      for (const row of productDataRows) {
+        const parentId = row.ultimateParentAccountId || "";
+        if (!parentId) continue;
+        const existing = productByParent.get(parentId);
+        const entry = { rpaUnattended: row.rpaUnattended ?? 0, rpaUser: row.rpaUser ?? 0, ai: row.ai ?? 0, applicationTesting: row.applicationTesting ?? 0, support: row.support ?? 0, other: row.other ?? 0 };
+        if (existing) { existing.rpaUnattended += entry.rpaUnattended; existing.rpaUser += entry.rpaUser; existing.ai += entry.ai; existing.applicationTesting += entry.applicationTesting; existing.support += entry.support; existing.other += entry.other; }
+        else { productByParent.set(parentId, entry); }
+      }
+
+      const arrByParent = new Map<string, { totalArr: number; parentName: string; ae: string | null; csm: string | null; geo: string | null }>();
+      for (const row of accountArrRows) {
+        const parentId = row.sfdcUltimateParentAccountId || row.accountSfdcId || "";
+        const parentName = row.accountUltimateParentName || row.accountName || "";
+        if (!parentId) continue;
+        const amt = row.arrCc ?? 0;
+        const existing = arrByParent.get(parentId);
+        if (existing) { existing.totalArr += amt; }
+        else { arrByParent.set(parentId, { totalArr: amt, parentName, ae: row.ae || null, csm: row.csm || null, geo: row.geo || null }); }
+      }
+
+      const serverAccounts = Array.from(arrByParent.entries()).map(([id, info]) => ({
+        id, name: info.parentName, totalArr: info.totalArr, ae: info.ae, csm: info.csm, geo: info.geo,
+        products: productByParent.get(id) || null,
+      }));
+
       const openai = new OpenAI({
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
         baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
       });
+
+      const accountSummary = serverAccounts.slice(0, 80).map(a => {
+        const p = a.products || {};
+        return `${a.name} | ARR: $${(a.totalArr || 0).toLocaleString()} | AE: ${a.ae || 'N/A'} | AI: $${(p.ai || 0).toLocaleString()} | AppTesting: $${(p.applicationTesting || 0).toLocaleString()}`;
+      }).join("\n");
 
       const parseCompletion = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
           {
             role: "system",
-            content: `You are a sales operations AI. A manager has given a command to create outreach actions. Parse their command and return a JSON object with:
-- "criteria": a human-readable description of which accounts qualify
-- "filterLogic": object describing the filter, e.g. {"productField": "applicationTesting", "condition": "equals_zero"} or {"productField": "ai", "condition": "less_than_percent", "threshold": 1}
-- "emailTone": the tone/theme for the outreach message
-- "emailKeyPoints": array of key points the email should cover based on the command
+            content: `You are a sales operations AI. A manager is assigning tasks to their team. Analyze their command against the account data and identify which accounts qualify.
 
-Return JSON object only, with keys: criteria, filterLogic, emailTone, emailKeyPoints`
+Return a JSON object with:
+- "criteria": human-readable description of which accounts qualify
+- "matchingAccounts": array of objects with {"name": "account name", "ae": "AE name", "arr": number, "reason": "brief reason this account matches"}
+- "actionDirective": a concise 1-line action statement that each AE should see (e.g., "Apply price increase" or "Schedule QBR to discuss testing adoption")
+
+Important: Filter accounts based on the manager's criteria (ARR thresholds, product adoption, etc.). Return only accounts that match.
+Return JSON only.`
           },
-          { role: "user", content: command }
+          { role: "user", content: `Manager command: "${command}"\n\nAccount data:\n${accountSummary}` }
         ],
-        max_tokens: 500,
+        max_tokens: 2000,
         temperature: 0.3,
         response_format: { type: "json_object" },
       });
@@ -6173,91 +6210,38 @@ Return JSON object only, with keys: criteria, filterLogic, emailTone, emailKeyPo
 
       await storage.updateSellMoreCampaignParsedCriteria(campaign.id, tenantId, JSON.stringify(parsed));
 
-      const filterLogic = parsed.filterLogic || {};
-      let qualifyingAccounts = accountsList.filter((a: any) => {
-        if (!a.products) return false;
-        const p = a.products;
-        const arr = a.totalArr || 0;
-        
-        if (filterLogic.productField) {
-          const val = p[filterLogic.productField] || 0;
-          if (filterLogic.condition === "equals_zero") return val === 0;
-          if (filterLogic.condition === "less_than_percent" && arr > 0) {
-            return (val / arr) * 100 < (filterLogic.threshold || 1);
-          }
-          if (filterLogic.condition === "less_than") return val < (filterLogic.threshold || 0);
-        }
-        return true;
-      });
-
-      qualifyingAccounts.sort((a: any, b: any) => (b.totalArr || 0) - (a.totalArr || 0));
-      const BATCH_LIMIT = 5;
-      qualifyingAccounts = qualifyingAccounts.slice(0, BATCH_LIMIT);
+      const matchingAccounts: any[] = parsed.matchingAccounts || [];
+      const actionDirective = parsed.actionDirective || command.trim();
+      const BATCH_LIMIT = 20;
+      const qualifyingAccounts = matchingAccounts.slice(0, BATCH_LIMIT);
 
       if (qualifyingAccounts.length === 0) {
         await storage.updateSellMoreCampaignStats(campaign.id, tenantId);
         return res.json({ campaign, items: [], message: "No accounts matched the criteria." });
       }
 
-      const accountList = qualifyingAccounts.map((a: any) => {
-        const p = a.products || {};
-        return `Account: ${a.name} | ARR: $${(a.totalArr || 0).toLocaleString()} | AE: ${a.ae || 'N/A'} | AI: $${(p.ai || 0).toLocaleString()} | App Testing: $${(p.applicationTesting || 0).toLocaleString()} | RPA: $${((p.rpaUnattended || 0) + (p.rpaUser || 0)).toLocaleString()}`;
-      }).join("\n");
-
-      const msgCompletion = await openai.chat.completions.create({
-        model: "gpt-4o-mini",
-        messages: [
-          {
-            role: "system",
-            content: `You are a sales enablement AI. A manager commanded: "${command}"
-          
-Generate a personalized outreach email for EACH account below. The email should be ready for the AE to review and send to the customer.
-
-For each account, return a JSON object in an "items" array with:
-- "accountName": the account name
-- "aeName": the AE name for this account
-- "subject": compelling email subject line
-- "body": professional email (2-3 paragraphs) following the manager's intent
-
-Key points to cover: ${(parsed.emailKeyPoints || []).join(', ')}
-Tone: ${parsed.emailTone || 'professional and enthusiastic'}
-
-Return: {"items": [{"accountName": "...", "aeName": "...", "subject": "...", "body": "..."}]}`
-          },
-          { role: "user", content: `Generate messages for these accounts:\n${accountList}` }
-        ],
-        max_tokens: 3000,
-        temperature: 0.7,
-        response_format: { type: "json_object" },
-      });
-
-      let messages: any[] = [];
-      try {
-        const msgParsed = JSON.parse(msgCompletion.choices[0]?.message?.content || "{}");
-        messages = msgParsed.items || msgParsed.messages || [];
-      } catch { messages = []; }
-
       const createdItems: any[] = [];
       for (const qa of qualifyingAccounts) {
-        const msg = messages.find((m: any) => m.accountName === qa.name) || messages[createdItems.length];
-        const p = qa.products || {};
-        const aiPct = qa.totalArr > 0 ? ((p.ai || 0) / qa.totalArr) * 100 : 0;
-        const appTestPct = qa.totalArr > 0 ? ((p.applicationTesting || 0) / qa.totalArr) * 100 : 0;
+        const serverAcc = serverAccounts.find(a => a.name === qa.name);
+        const p = serverAcc?.products || {};
+        const arr = serverAcc?.totalArr || qa.arr || 0;
+        const aiPct = arr > 0 ? ((p.ai || 0) / arr) * 100 : 0;
+        const appTestPct = arr > 0 ? ((p.applicationTesting || 0) / arr) * 100 : 0;
         
         const item = await storage.createSellMoreItem({
           tenantId,
           campaignId: campaign.id,
-          assignedToName: msg?.aeName || qa.ae || null,
-          assignedToAe: qa.ae || null,
+          assignedToName: qa.ae || serverAcc?.ae || null,
+          assignedToAe: qa.ae || serverAcc?.ae || null,
           templateId: null,
           templateName: "Campaign",
           accountName: qa.name,
-          accountId: qa.id,
-          accountArr: qa.totalArr || 0,
+          accountId: serverAcc?.id || "",
+          accountArr: arr,
           accountAiPercent: aiPct,
           accountAppTestPercent: appTestPct,
-          messageSubject: msg?.subject || `Action Required: ${qa.name}`,
-          messageBody: msg?.body || `Please review this account for expansion opportunities.`,
+          messageSubject: actionDirective,
+          messageBody: qa.reason || command.trim(),
           status: "pending_review",
           createdById: userId!,
           createdByName: userName,
