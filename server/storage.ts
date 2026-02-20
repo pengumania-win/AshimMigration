@@ -211,6 +211,7 @@ export interface IStorage {
   getAgentActionRuns(tenantId: number, targetType: string, targetKey: string): Promise<AgentActionRun[]>;
   createAgentActionRun(run: InsertAgentActionRun): Promise<AgentActionRun>;
   getUserAgents(tenantId: number, userId: number): Promise<UserAgent[]>;
+  getAllUserAgentsForTenant(tenantId: number): Promise<(UserAgent & { userFirstName?: string; userLastName?: string; userEmail?: string })[]>;
   getUserAgent(id: number, tenantId: number, userId: number): Promise<UserAgent | undefined>;
   createUserAgent(agent: InsertUserAgent): Promise<UserAgent>;
   updateUserAgent(id: number, tenantId: number, userId: number, data: Partial<UserAgent>): Promise<UserAgent | undefined>;
@@ -1417,6 +1418,28 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(userAgents)
       .where(and(eq(userAgents.tenantId, tenantId), eq(userAgents.userId, userId)))
       .orderBy(sql`created_at DESC`);
+  }
+
+  async getAllUserAgentsForTenant(tenantId: number): Promise<(UserAgent & { userFirstName?: string; userLastName?: string; userEmail?: string })[]> {
+    const results = await db.select({
+      id: userAgents.id,
+      tenantId: userAgents.tenantId,
+      userId: userAgents.userId,
+      parentTemplateId: userAgents.parentTemplateId,
+      name: userAgents.name,
+      description: userAgents.description,
+      customPrompt: userAgents.customPrompt,
+      isActive: userAgents.isActive,
+      createdAt: userAgents.createdAt,
+      updatedAt: userAgents.updatedAt,
+      userFirstName: users.firstName,
+      userLastName: users.lastName,
+      userEmail: users.email,
+    }).from(userAgents)
+      .leftJoin(users, eq(userAgents.userId, users.id))
+      .where(eq(userAgents.tenantId, tenantId))
+      .orderBy(sql`${userAgents.createdAt} DESC`);
+    return results;
   }
 
   async getUserAgent(id: number, tenantId: number, userId: number): Promise<UserAgent | undefined> {

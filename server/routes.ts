@@ -5805,6 +5805,17 @@ Return your response as JSON with this structure:
     }
   });
 
+  app.get("/api/admin/user-agents", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const agents = await storage.getAllUserAgentsForTenant(tenantId);
+      res.json(agents);
+    } catch (err) {
+      console.error("Get all user agents error:", err);
+      res.status(500).json({ message: "Failed to fetch user agents" });
+    }
+  });
+
   app.post("/api/user-agents", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;

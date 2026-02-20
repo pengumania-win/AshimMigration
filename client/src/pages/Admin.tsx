@@ -2860,6 +2860,24 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
     queryKey: ["/api/admin/personas"],
   });
 
+  const { data: allUserAgents = [] } = useQuery<any[]>({
+    queryKey: ["/api/admin/user-agents"],
+  });
+
+  const [expandedTemplates, setExpandedTemplates] = useState<Set<number>>(new Set());
+
+  const toggleTemplateExpand = (id: number) => {
+    setExpandedTemplates(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const getNestedAgentsForTemplate = (templateId: number) => {
+    return allUserAgents.filter((a: any) => a.parentTemplateId === templateId);
+  };
+
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
       const res = await apiRequest("POST", "/api/agent-actions/templates", data);
@@ -3095,7 +3113,10 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
             </div>
           ) : (
             <div className="space-y-3">
-              {templates.map((t: any) => (
+              {templates.map((t: any) => {
+                const nestedAgents = getNestedAgentsForTemplate(t.id);
+                const isExpanded = expandedTemplates.has(t.id);
+                return (
                 <Card key={t.id} className={`transition-all ${!t.isActive ? "opacity-60" : ""}`} data-testid={`card-agent-template-${t.id}`}>
                   <CardContent className="py-4">
                     <div className="flex items-start justify-between gap-4">
@@ -3110,6 +3131,16 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                             {t.category}
                           </Badge>
                           {!t.isActive && <Badge variant="outline" className="text-xs">Inactive</Badge>}
+                          {nestedAgents.length > 0 && (
+                            <button
+                              onClick={() => toggleTemplateExpand(t.id)}
+                              className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-900/60 transition-colors"
+                              data-testid={`btn-toggle-nested-${t.id}`}
+                            >
+                              <ChevronDown className={`h-3 w-3 transition-transform ${isExpanded ? "" : "-rotate-90"}`} />
+                              {nestedAgents.length} improved {nestedAgents.length === 1 ? "agent" : "agents"}
+                            </button>
+                          )}
                         </div>
                         {t.description && (
                           <p className="text-sm text-muted-foreground mb-2">{t.description}</p>
@@ -3117,6 +3148,45 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                         <div className="bg-muted/50 rounded-md p-3 max-h-24 overflow-y-auto">
                           <pre className="text-xs whitespace-pre-wrap font-mono text-muted-foreground">{t.promptInstructions.substring(0, 300)}{t.promptInstructions.length > 300 ? "..." : ""}</pre>
                         </div>
+
+                        {isExpanded && nestedAgents.length > 0 && (
+                          <div className="mt-3 border-l-2 border-indigo-200 dark:border-indigo-800 pl-4 space-y-2">
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">User-Improved Agents</p>
+                            {nestedAgents.map((agent: any) => (
+                              <div key={agent.id} className="bg-muted/30 border border-border/50 rounded-lg p-3" data-testid={`nested-agent-admin-${agent.id}`}>
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 mb-0.5">
+                                      <Bot className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                                      <span className="text-sm font-medium">{agent.name}</span>
+                                    </div>
+                                    {agent.description && (
+                                      <p className="text-xs text-muted-foreground mb-1.5 ml-5">{agent.description}</p>
+                                    )}
+                                    <div className="flex items-center gap-2 ml-5 text-[10px] text-muted-foreground">
+                                      <User className="h-3 w-3" />
+                                      <span className="font-medium">
+                                        {agent.userFirstName && agent.userLastName
+                                          ? `${agent.userFirstName} ${agent.userLastName}`
+                                          : agent.userEmail || `User #${agent.userId}`}
+                                      </span>
+                                      {agent.createdAt && (
+                                        <span>
+                                          {new Date(agent.createdAt).toLocaleDateString()}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {agent.customPrompt && (
+                                      <div className="mt-2 ml-5 bg-background/50 rounded p-2 max-h-20 overflow-y-auto">
+                                        <pre className="text-[10px] whitespace-pre-wrap font-mono text-muted-foreground">{agent.customPrompt.substring(0, 250)}{agent.customPrompt.length > 250 ? "..." : ""}</pre>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <Switch
@@ -3142,7 +3212,8 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
                     </div>
                   </CardContent>
                 </Card>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
