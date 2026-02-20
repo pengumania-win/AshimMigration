@@ -9,17 +9,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription,
-} from "@/components/ui/dialog";
-import {
   Tabs, TabsContent, TabsList, TabsTrigger,
 } from "@/components/ui/tabs";
 import {
-  ArrowLeft, Search, Check, X, Trash2, Eye, Copy,
-  Loader2, Target, ChevronDown, ChevronUp,
+  ArrowLeft, Search, Check, X, Trash2,
+  Loader2, Target,
   CheckCircle2, XCircle, Clock, Megaphone, Users,
 } from "lucide-react";
-import { Textarea } from "@/components/ui/textarea";
 
 type SellMoreItem = {
   id: number;
@@ -76,11 +72,6 @@ export default function CampaignDetailPage() {
 
   const [statusTab, setStatusTab] = useState("all");
   const [search, setSearch] = useState("");
-  const [expandedCards, setExpandedCards] = useState<Set<number>>(new Set());
-  const [copied, setCopied] = useState<number | null>(null);
-  const [previewItem, setPreviewItem] = useState<SellMoreItem | null>(null);
-  const [reviewNotes, setReviewNotes] = useState("");
-  const [recipientInput, setRecipientInput] = useState("");
 
   const { data: campaign, isLoading } = useQuery<CampaignDetail>({
     queryKey: [`/api/sell-more/campaigns/${campaignId}`],
@@ -88,17 +79,14 @@ export default function CampaignDetailPage() {
   });
 
   const reviewMutation = useMutation({
-    mutationFn: async ({ id, status, reviewNotes, recipientEmails }: { id: number; status: string; reviewNotes?: string; recipientEmails?: string }) => {
-      return apiRequest("PATCH", `/api/sell-more/items/${id}/review`, { status, reviewNotes, recipientEmails });
+    mutationFn: async ({ id, status }: { id: number; status: string }) => {
+      return apiRequest("PATCH", `/api/sell-more/items/${id}/review`, { status });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: [`/api/sell-more/campaigns/${campaignId}`] });
       qc.invalidateQueries({ queryKey: ["/api/sell-more/items"] });
       qc.invalidateQueries({ queryKey: ["/api/sell-more/campaigns"] });
       toast({ title: "Review saved" });
-      setPreviewItem(null);
-      setReviewNotes("");
-      setRecipientInput("");
     },
     onError: (e: any) => toast({ title: "Failed", description: e.message, variant: "destructive" }),
   });
@@ -130,20 +118,6 @@ export default function CampaignDetailPage() {
       (i.assignedToAe || "").toLowerCase().includes(s)
     );
   }, [statusTab, items, pending, approved, rejected, search]);
-
-  const toggleExpand = (id: number) => {
-    setExpandedCards(prev => {
-      const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
-      return next;
-    });
-  };
-
-  const handleCopy = (item: SellMoreItem) => {
-    navigator.clipboard.writeText(`Action: ${item.messageSubject}\n\nContext: ${item.messageBody}`);
-    setCopied(item.id);
-    setTimeout(() => setCopied(null), 2000);
-  };
 
   const statusBadge = (status: string) => {
     const variants: Record<string, string> = {
@@ -350,140 +324,51 @@ export default function CampaignDetailPage() {
                 </CardContent>
               </Card>
             ) : (
-              filteredItems.map(item => (
-                <Card key={item.id} className="hover:shadow-sm transition-shadow" data-testid={`campaign-item-card-${item.id}`}>
-                  <CardContent className="py-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <Target className="h-4 w-4 text-indigo-500 shrink-0" />
-                          <span className="font-semibold text-sm truncate" data-testid={`text-account-${item.id}`}>{item.accountName}</span>
-                          {statusBadge(item.status)}
-                          {item.assignedToAe && (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400" data-testid={`text-ae-${item.id}`}>
-                              AE: {item.assignedToAe}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-sm font-medium text-foreground/80 mb-1" data-testid={`text-subject-${item.id}`}>{item.messageSubject}</p>
-                        <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                          {item.accountArr != null && <span>ARR: {fmtCurrency(item.accountArr)}</span>}
-                          {item.accountAiPercent != null && item.accountAiPercent > 0 && <span>AI: {fmtPct(item.accountAiPercent)}</span>}
-                          {item.accountAppTestPercent != null && item.accountAppTestPercent > 0 && <span>App Test: {fmtPct(item.accountAppTestPercent)}</span>}
-                        </div>
-
-                        {expandedCards.has(item.id) && (
-                          <div className="mt-3 space-y-3">
-                            <div className="bg-muted/50 rounded-lg p-4 border">
-                              <p className="text-xs font-medium text-muted-foreground mb-1">Context</p>
-                              <p className="text-sm leading-relaxed" data-testid={`text-body-${item.id}`}>{item.messageBody}</p>
-                            </div>
-                            {item.reviewNotes && (
-                              <div className="pt-2 border-t border-border">
-                                <p className="text-xs font-medium text-muted-foreground mb-1">Review Notes:</p>
-                                <p className="text-sm">{item.reviewNotes}</p>
-                              </div>
+              <div className="rounded-lg border overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-muted/50 text-xs text-muted-foreground">
+                      <th className="text-left px-3 py-2 font-medium">Account</th>
+                      <th className="text-left px-3 py-2 font-medium">Assigned To</th>
+                      <th className="text-right px-3 py-2 font-medium">ARR</th>
+                      <th className="text-center px-3 py-2 font-medium">Status</th>
+                      <th className="text-center px-3 py-2 font-medium w-28">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {filteredItems.map(item => (
+                      <tr key={item.id} className="hover:bg-muted/20 transition-colors" data-testid={`campaign-item-card-${item.id}`}>
+                        <td className="px-3 py-2.5 font-medium truncate max-w-[200px]" data-testid={`text-account-${item.id}`}>{item.accountName}</td>
+                        <td className="px-3 py-2.5 text-muted-foreground" data-testid={`text-ae-${item.id}`}>{item.assignedToAe || "Unassigned"}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{item.accountArr != null && item.accountArr > 0 ? fmtCurrency(item.accountArr) : "—"}</td>
+                        <td className="px-3 py-2.5 text-center">{statusBadge(item.status)}</td>
+                        <td className="px-3 py-2 text-center">
+                          <div className="flex items-center justify-center gap-0.5">
+                            {item.status === "pending_review" && (
+                              <>
+                                <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "approved" })} className="h-7 w-7 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" disabled={reviewMutation.isPending} data-testid={`btn-approve-${item.id}`}>
+                                  <Check className="h-3.5 w-3.5" />
+                                </Button>
+                                <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "rejected" })} className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" disabled={reviewMutation.isPending} data-testid={`btn-reject-${item.id}`}>
+                                  <X className="h-3.5 w-3.5" />
+                                </Button>
+                              </>
                             )}
+                            <Button variant="ghost" size="sm" onClick={() => deleteMutation.mutate(item.id)} className="h-7 w-7 p-0 text-muted-foreground hover:text-red-600" data-testid={`btn-delete-${item.id}`}>
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
                           </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button variant="ghost" size="sm" onClick={() => toggleExpand(item.id)} className="h-8 w-8 p-0" data-testid={`btn-expand-${item.id}`}>
-                          {expandedCards.has(item.id) ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handleCopy(item)} className="h-8 w-8 p-0" data-testid={`btn-copy-${item.id}`}>
-                          {copied === item.id ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => { setPreviewItem(item); setReviewNotes(item.reviewNotes || ""); setRecipientInput(item.recipientEmails || ""); }} className="h-8 w-8 p-0" data-testid={`btn-preview-${item.id}`}>
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        {item.status === "pending_review" && (
-                          <>
-                            <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "approved", recipientEmails: item.recipientEmails || undefined })} className="h-8 w-8 p-0 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" disabled={reviewMutation.isPending} data-testid={`btn-approve-${item.id}`}>
-                              <Check className="h-4 w-4" />
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => reviewMutation.mutate({ id: item.id, status: "rejected" })} className="h-8 w-8 p-0 text-red-600 hover:text-red-700 hover:bg-red-50" disabled={reviewMutation.isPending} data-testid={`btn-reject-${item.id}`}>
-                              <X className="h-4 w-4" />
-                            </Button>
-                          </>
-                        )}
-                        <Button variant="ghost" size="sm" onClick={() => deleteMutation.mutate(item.id)} className="h-8 w-8 p-0 text-muted-foreground hover:text-red-600" data-testid={`btn-delete-${item.id}`}>
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             )}
           </TabsContent>
         ))}
       </Tabs>
 
-      <Dialog open={!!previewItem} onOpenChange={open => { if (!open) { setPreviewItem(null); setReviewNotes(""); setRecipientInput(""); } }}>
-        {previewItem && (
-          <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Target className="h-5 w-5 text-indigo-500" />
-                {previewItem.accountName}
-                {statusBadge(previewItem.status)}
-              </DialogTitle>
-              <DialogDescription>
-                {previewItem.assignedToAe && `AE: ${previewItem.assignedToAe} · `}
-                Created by {previewItem.createdByName}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div>
-                <p className="text-xs font-medium text-muted-foreground mb-1">Action</p>
-                <p className="text-sm font-medium" data-testid="preview-subject">{previewItem.messageSubject}</p>
-              </div>
-              <div>
-                <p className="text-xs font-medium text-muted-foreground mb-1">Context</p>
-                <div className="bg-muted/50 rounded-lg p-4 border">
-                  <p className="text-sm leading-relaxed" data-testid="preview-body">{previewItem.messageBody}</p>
-                </div>
-              </div>
-              {previewItem.status === "pending_review" && (
-                <div>
-                  <label className="text-xs font-medium text-muted-foreground mb-1 block">Review Notes (optional)</label>
-                  <Textarea
-                    value={reviewNotes}
-                    onChange={e => setReviewNotes(e.target.value)}
-                    placeholder="Add any notes..."
-                    className="min-h-[60px] text-sm"
-                    data-testid="preview-input-notes"
-                  />
-                </div>
-              )}
-            </div>
-            {previewItem.status === "pending_review" && (
-              <DialogFooter className="gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => reviewMutation.mutate({ id: previewItem.id, status: "rejected", reviewNotes: reviewNotes || undefined })}
-                  disabled={reviewMutation.isPending}
-                  className="gap-1.5 text-red-600 border-red-200 hover:bg-red-50"
-                  data-testid="preview-btn-reject"
-                >
-                  <XCircle className="h-4 w-4" /> Reject
-                </Button>
-                <Button
-                  onClick={() => reviewMutation.mutate({ id: previewItem.id, status: "approved", reviewNotes: reviewNotes || undefined, recipientEmails: recipientInput || undefined })}
-                  disabled={reviewMutation.isPending}
-                  className="gap-1.5 bg-emerald-600 hover:bg-emerald-700"
-                  data-testid="preview-btn-approve"
-                >
-                  {reviewMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                  Approve
-                </Button>
-              </DialogFooter>
-            )}
-          </DialogContent>
-        )}
-      </Dialog>
     </div>
   );
 }
