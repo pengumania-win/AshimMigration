@@ -113,6 +113,7 @@ const FUNCTION_TYPES = [
   { key: "pricing", label: "Pricing", icon: DollarSign, color: "text-amber-600", bg: "bg-amber-50" },
   { key: "exec1", label: "Exec 1", icon: Crown, color: "text-indigo-600", bg: "bg-indigo-50" },
   { key: "exec2", label: "Exec 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50" },
+  { key: "salesops", label: "Sales Ops", icon: Briefcase, color: "text-teal-600", bg: "bg-teal-50" },
 ];
 
 const MYACTIONS_FILTER_COLUMNS = [

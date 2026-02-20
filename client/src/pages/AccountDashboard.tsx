@@ -156,6 +156,7 @@ const FUNCTION_TYPES = [
   { key: "pricing", label: "Pricing", fullLabel: "Pricing", icon: DollarSign, color: "text-amber-600", bg: "bg-amber-50", border: "border-amber-200" },
   { key: "exec1", label: "Exec 1", fullLabel: "Executive Sponsor 1", icon: Crown, color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-200" },
   { key: "exec2", label: "Exec 2", fullLabel: "Executive Sponsor 2", icon: Shield, color: "text-slate-600", bg: "bg-slate-50", border: "border-slate-200" },
+  { key: "salesops", label: "Sales Ops", fullLabel: "Sales Operations", icon: Briefcase, color: "text-teal-600", bg: "bg-teal-50", border: "border-teal-200" },
 ];
 
 const PRESET_ACTIONS = [
@@ -264,7 +265,7 @@ function AssignmentChat({ accountKey, accountName, assignmentMap, onSaved, embed
 
   const fnLabelMap: Record<string, string> = {
     cs: "CS", tam: "TAM", product: "Product", services: "Services",
-    marketing: "Marketing", legal: "Legal", pricing: "Pricing", exec1: "Exec 1", exec2: "Exec 2",
+    marketing: "Marketing", legal: "Legal", pricing: "Pricing", exec1: "Exec 1", exec2: "Exec 2", salesops: "Sales Ops",
   };
 
   return (

@@ -4391,17 +4391,27 @@ Guidelines:
       const isOwnOnly = personaInfo?.actionsOwnOnly === true;
 
       if (isOwnOnly && currentUserEmail) {
-        const [actions, comments] = await Promise.all([
+        const [actions, comments, opps] = await Promise.all([
           storage.getAllDealActions(tenantId),
           storage.getAllDealComments(tenantId),
+          storage.getOpportunities(tenantId),
         ]);
+        const nameMap = new Map<string, string>();
+        for (const o of opps) {
+          if (o.customerName && o.accountIdLong && !nameMap.has(o.accountIdLong)) {
+            nameMap.set(o.accountIdLong, o.customerName);
+          }
+          if (o.customerName && o.ultimateParentIdLong && !nameMap.has(o.ultimateParentIdLong)) {
+            nameMap.set(o.ultimateParentIdLong, o.customerName);
+          }
+        }
         const ownActions = actions.filter(a =>
           a.assignedToEmail?.toLowerCase() === currentUserEmail ||
           a.assignedTo?.toLowerCase() === currentUserEmail
-        );
+        ).map(a => ({ ...a, accountName: nameMap.get(a.accountKey) || a.accountKey }));
         const ownComments = comments.filter(c =>
           c.authorId === (viewAsUserId || (req as any).user?.id)
-        );
+        ).map(c => ({ ...c, accountName: nameMap.get(c.accountKey) || c.accountKey }));
         return res.json({ actions: ownActions, comments: ownComments });
       }
 
@@ -4788,8 +4798,11 @@ Guidelines:
         { key: "product", label: "Product" },
         { key: "services", label: "Professional Services" },
         { key: "marketing", label: "Marketing" },
+        { key: "legal", label: "Legal" },
+        { key: "pricing", label: "Pricing" },
         { key: "exec1", label: "Executive Sponsor 1" },
         { key: "exec2", label: "Executive Sponsor 2" },
+        { key: "salesops", label: "Sales Operations" },
       ];
 
       const presetActions = [
@@ -4797,7 +4810,7 @@ Guidelines:
         "QBR Required", "Renewal Review", "Executive Sponsor", "Product Demo", "Health Check", "Custom"
       ];
 
-      const validFunctionTypes = ["cs", "tam", "product", "services", "marketing", "exec1", "exec2"];
+      const validFunctionTypes = ["cs", "tam", "product", "services", "marketing", "legal", "pricing", "exec1", "exec2", "salesops"];
 
       const OpenAIChat = (await import("openai")).default;
       const chatClient = new OpenAIChat({
