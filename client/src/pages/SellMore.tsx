@@ -26,7 +26,7 @@ import {
   Loader2, Zap, Mail, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, Clock, BarChart3, Send,
   MessageSquare, Megaphone, Users, Plus, Trophy, Target,
-  UserPlus, Gamepad2, User,
+  UserPlus, Gamepad2, User, Sparkles, Brain, AlertCircle,
 } from "lucide-react";
 import { ChallengesContent } from "./Challenges";
 
@@ -110,7 +110,8 @@ export default function SellMore() {
   const [commandText, setCommandText] = useState("");
   const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
   const [assigneeSearch, setAssigneeSearch] = useState("");
-  const [showAssigneeDropdown, setShowAssigneeDropdown] = useState(false);
+  const [showAssigneePanel, setShowAssigneePanel] = useState(false);
+  const [aiAnalysis, setAiAnalysis] = useState<{ matchingAccounts: any[]; suggestedAssignees: any[]; summary: string; criteria: string } | null>(null);
   const [gamifyToggle, setGamifyToggle] = useState(false);
   const [expandedCampaigns, setExpandedCampaigns] = useState<Set<number>>(new Set());
   const [gamifyOpen, setGamifyOpen] = useState(false);
@@ -152,9 +153,10 @@ export default function SellMore() {
     const q = assigneeSearch.toLowerCase();
     return allUsers.filter(u => {
       const fullName = `${u.firstName} ${u.lastName}`.toLowerCase();
-      return (fullName.includes(q) || u.email.toLowerCase().includes(q)) && !selectedAssignees.includes(u.email);
-    }).slice(0, 10);
-  }, [allUsers, assigneeSearch, selectedAssignees]);
+      if (!q) return true;
+      return fullName.includes(q) || u.email.toLowerCase().includes(q);
+    }).slice(0, 50);
+  }, [allUsers, assigneeSearch]);
 
   const { data: plays = [], isLoading: playsLoading } = useQuery<any[]>({
     queryKey: ["/api/sales-plays"],
@@ -270,6 +272,8 @@ export default function SellMore() {
       setSelectedAssignees([]);
       setAssigneeSearch("");
       setGamifyToggle(false);
+      setAiAnalysis(null);
+      setShowAssigneePanel(false);
       if (data.items?.length > 0) {
         toast({
           title: "Call to Action created",
@@ -358,6 +362,37 @@ export default function SellMore() {
     },
     onError: (e: any) => toast({ title: "Failed to create challenge", description: e.message, variant: "destructive" }),
   });
+
+  const aiAnalyzeMutation = useMutation({
+    mutationFn: async (command: string) => {
+      const res = await apiRequest("POST", "/api/sell-more/ai-analyze", { command });
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      setAiAnalysis(data);
+      const validEmails = (data.suggestedAssignees || [])
+        .filter((a: any) => a.email && a.email.length > 0)
+        .map((a: any) => a.email);
+      if (validEmails.length > 0) {
+        setSelectedAssignees(prev => {
+          const existing = new Set(prev);
+          const newOnes = validEmails.filter((e: string) => !existing.has(e));
+          return [...prev, ...newOnes];
+        });
+      }
+      toast({
+        title: "AI Analysis Complete",
+        description: data.summary || `Found ${data.matchingAccounts?.length || 0} matching accounts`,
+      });
+    },
+    onError: (e: any) => toast({ title: "AI analysis failed", description: e.message, variant: "destructive" }),
+  });
+
+  const handleAiAnalyze = () => {
+    if (!commandText.trim()) return;
+    setAiAnalysis(null);
+    aiAnalyzeMutation.mutate(commandText.trim());
+  };
 
   const handleSubmitCommand = () => {
     if (!commandText.trim()) return;
@@ -508,13 +543,91 @@ export default function SellMore() {
                 data-testid="input-campaign-command"
               />
 
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAiAnalyze}
+                  disabled={!commandText.trim() || aiAnalyzeMutation.isPending}
+                  className="gap-1.5 border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-900/20"
+                  data-testid="btn-ai-analyze"
+                >
+                  {aiAnalyzeMutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Brain className="h-3.5 w-3.5" />
+                  )}
+                  {aiAnalyzeMutation.isPending ? "Analyzing..." : "AI Identify & Assign"}
+                </Button>
+                <span className="text-xs text-muted-foreground">
+                  AI will analyze your command, find matching accounts, and suggest the right owners
+                </span>
+              </div>
+
+              {aiAnalysis && (
+                <div className="rounded-lg border border-purple-200 dark:border-purple-800/40 bg-purple-50/50 dark:bg-purple-950/20 p-3 space-y-2" data-testid="ai-analysis-results">
+                  <div className="flex items-start gap-2">
+                    <Sparkles className="h-4 w-4 text-purple-600 mt-0.5 shrink-0" />
+                    <div className="space-y-1 flex-1">
+                      <p className="text-sm font-medium text-purple-800 dark:text-purple-200">{aiAnalysis.summary}</p>
+                      <p className="text-xs text-purple-600 dark:text-purple-400">{aiAnalysis.criteria}</p>
+                    </div>
+                    <button onClick={() => setAiAnalysis(null)} className="text-muted-foreground hover:text-foreground">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {aiAnalysis.matchingAccounts?.length > 0 && (
+                    <div className="mt-2">
+                      <p className="text-xs font-medium text-muted-foreground mb-1">Matching Accounts ({aiAnalysis.matchingAccounts.length})</p>
+                      <div className="max-h-32 overflow-y-auto space-y-1">
+                        {aiAnalysis.matchingAccounts.map((acc: any, i: number) => (
+                          <div key={i} className="flex items-center gap-2 text-xs px-2 py-1 rounded bg-white/60 dark:bg-gray-900/40">
+                            <span className="font-medium truncate flex-1">{acc.name}</span>
+                            <span className="text-muted-foreground">{acc.ae || "No AE"}</span>
+                            {acc.arr != null && <span className="tabular-nums text-muted-foreground">${Number(acc.arr).toLocaleString()}</span>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {aiAnalysis.suggestedAssignees?.length > 0 && (
+                    <div className="mt-2">
+                      <p className="text-xs font-medium text-muted-foreground mb-1">Auto-assigned ({aiAnalysis.suggestedAssignees.filter((a: any) => a.email).length} matched to users)</p>
+                      <div className="flex flex-wrap gap-1">
+                        {aiAnalysis.suggestedAssignees.map((a: any, i: number) => (
+                          <span key={i} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${a.email ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'}`}>
+                            <User className="h-3 w-3" />
+                            {a.name}
+                            {!a.email && <AlertCircle className="h-3 w-3" />}
+                            <span className="text-[10px] opacity-70">({a.matchedAccounts?.length || 0})</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-2">
-                <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-                  <UserPlus className="h-3.5 w-3.5" />
-                  Assign To (optional)
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Assign To {selectedAssignees.length > 0 && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{selectedAssignees.length} selected</Badge>}
+                  </label>
+                  <div className="flex gap-1">
+                    {selectedAssignees.length > 0 && (
+                      <Button variant="ghost" size="sm" className="h-6 text-xs text-red-500 hover:text-red-700 px-2" onClick={() => setSelectedAssignees([])} data-testid="btn-clear-assignees">
+                        Clear all
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setShowAssigneePanel(!showAssigneePanel)} data-testid="btn-toggle-assignee-panel">
+                      {showAssigneePanel ? <ChevronUp className="h-3 w-3 mr-1" /> : <ChevronDown className="h-3 w-3 mr-1" />}
+                      {showAssigneePanel ? "Hide" : "Select people"}
+                    </Button>
+                  </div>
+                </div>
                 {selectedAssignees.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mb-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {selectedAssignees.map(email => {
                       const u = allUsers.find(u => u.email === email);
                       const label = u ? `${u.firstName} ${u.lastName}` : email;
@@ -530,36 +643,62 @@ export default function SellMore() {
                     })}
                   </div>
                 )}
-                <div className="relative">
-                  <Input
-                    value={assigneeSearch}
-                    onChange={e => { setAssigneeSearch(e.target.value); setShowAssigneeDropdown(true); }}
-                    onFocus={() => setShowAssigneeDropdown(true)}
-                    placeholder="Search people by name or email..."
-                    className="h-9 text-sm"
-                    data-testid="input-assignee-search"
-                  />
-                  {showAssigneeDropdown && assigneeSearch.length > 0 && filteredAssigneeOptions.length > 0 && (
-                    <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-popover border rounded-md shadow-lg max-h-48 overflow-y-auto">
-                      {filteredAssigneeOptions.map(u => (
-                        <button
-                          key={u.id}
-                          className="w-full text-left px-3 py-2 text-sm hover:bg-accent flex items-center gap-2"
-                          onClick={() => {
-                            setSelectedAssignees(prev => [...prev, u.email]);
-                            setAssigneeSearch("");
-                            setShowAssigneeDropdown(false);
-                          }}
-                          data-testid={`assignee-option-${u.id}`}
-                        >
-                          <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                          <span className="font-medium">{u.firstName} {u.lastName}</span>
-                          <span className="text-muted-foreground text-xs truncate">{u.email}</span>
-                        </button>
-                      ))}
+                {showAssigneePanel && (
+                  <div className="border rounded-lg p-2 space-y-2 bg-muted/20" data-testid="assignee-panel">
+                    <Input
+                      value={assigneeSearch}
+                      onChange={e => setAssigneeSearch(e.target.value)}
+                      placeholder="Filter people by name or email..."
+                      className="h-8 text-sm"
+                      data-testid="input-assignee-search"
+                    />
+                    <div className="flex items-center justify-between px-1">
+                      <span className="text-[10px] text-muted-foreground">{filteredAssigneeOptions.length} people</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-5 text-[10px] px-2"
+                        onClick={() => {
+                          const allEmails = filteredAssigneeOptions.map(u => u.email);
+                          setSelectedAssignees(prev => {
+                            const existing = new Set(prev);
+                            const newOnes = allEmails.filter(e => !existing.has(e));
+                            return [...prev, ...newOnes];
+                          });
+                        }}
+                        data-testid="btn-select-all"
+                      >
+                        Select all visible
+                      </Button>
                     </div>
-                  )}
-                </div>
+                    <div className="max-h-48 overflow-y-auto space-y-0.5">
+                      {filteredAssigneeOptions.map(u => {
+                        const isSelected = selectedAssignees.includes(u.email);
+                        return (
+                          <button
+                            key={u.id}
+                            className={`w-full text-left px-2 py-1.5 text-sm rounded flex items-center gap-2 transition-colors ${isSelected ? 'bg-indigo-100 dark:bg-indigo-900/30' : 'hover:bg-accent'}`}
+                            onClick={() => {
+                              setSelectedAssignees(prev =>
+                                isSelected ? prev.filter(e => e !== u.email) : [...prev, u.email]
+                              );
+                            }}
+                            data-testid={`assignee-option-${u.id}`}
+                          >
+                            <div className={`h-4 w-4 rounded border flex items-center justify-center shrink-0 ${isSelected ? 'bg-indigo-600 border-indigo-600 text-white' : 'border-gray-300 dark:border-gray-600'}`}>
+                              {isSelected && <Check className="h-3 w-3" />}
+                            </div>
+                            <span className="font-medium">{u.firstName} {u.lastName}</span>
+                            <span className="text-muted-foreground text-xs truncate ml-auto">{u.email}</span>
+                          </button>
+                        );
+                      })}
+                      {filteredAssigneeOptions.length === 0 && (
+                        <p className="text-xs text-muted-foreground text-center py-3">No matching people found</p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-3 py-1">

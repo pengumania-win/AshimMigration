@@ -6001,6 +6001,120 @@ Return a JSON object with an "items" key containing an array of these objects. E
     }
   });
 
+  app.post("/api/sell-more/ai-analyze", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { command } = req.body;
+      if (!command || typeof command !== 'string' || command.trim().length === 0) {
+        return res.status(400).json({ message: "command is required" });
+      }
+
+      const [accountArrRows, productDataRows] = await Promise.all([
+        storage.getAccountArrData(tenantId),
+        storage.getAccountProductData(tenantId),
+      ]);
+
+      const productByParent = new Map<string, any>();
+      for (const row of productDataRows) {
+        const parentId = row.ultimateParentAccountId || "";
+        if (!parentId) continue;
+        const existing = productByParent.get(parentId);
+        const entry = { rpaUnattended: row.rpaUnattended ?? 0, rpaUser: row.rpaUser ?? 0, ai: row.ai ?? 0, applicationTesting: row.applicationTesting ?? 0, support: row.support ?? 0, other: row.other ?? 0 };
+        if (existing) { existing.rpaUnattended += entry.rpaUnattended; existing.rpaUser += entry.rpaUser; existing.ai += entry.ai; existing.applicationTesting += entry.applicationTesting; existing.support += entry.support; existing.other += entry.other; }
+        else { productByParent.set(parentId, entry); }
+      }
+
+      const arrByParent = new Map<string, { totalArr: number; parentName: string; ae: string | null; csm: string | null; geo: string | null }>();
+      for (const row of accountArrRows) {
+        const parentId = row.sfdcUltimateParentAccountId || row.accountSfdcId || "";
+        const parentName = row.accountUltimateParentName || row.accountName || "";
+        if (!parentId) continue;
+        const amt = row.arrCc ?? 0;
+        const existing = arrByParent.get(parentId);
+        if (existing) { existing.totalArr += amt; }
+        else { arrByParent.set(parentId, { totalArr: amt, parentName, ae: row.ae || null, csm: row.csm || null, geo: row.geo || null }); }
+      }
+
+      const serverAccounts = Array.from(arrByParent.entries()).map(([id, info]) => ({
+        id, name: info.parentName, totalArr: info.totalArr, ae: info.ae, csm: info.csm, geo: info.geo,
+        products: productByParent.get(id) || null,
+      }));
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const accountSummary = serverAccounts.slice(0, 50).map((a: any) => {
+        const p = a.products || {};
+        return `${a.name} | ARR: $${(a.totalArr || 0).toLocaleString()} | AE: ${a.ae || 'N/A'} | CSM: ${a.csm || 'N/A'} | Geo: ${a.geo || 'N/A'} | AI: $${(p.ai || 0).toLocaleString()} | AppTesting: $${(p.applicationTesting || 0).toLocaleString()} | RPA: $${((p.rpaUnattended || 0) + (p.rpaUser || 0)).toLocaleString()}`;
+      }).join("\n");
+
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `You are a sales operations AI. A manager is creating a call to action. Analyze their command against the account data provided, and return a JSON object with:
+- "matchingAccounts": array of account objects that match the criteria, each with {"name": "...", "ae": "...", "aeEmail": "...", "arr": number, "reason": "brief reason this account matches"}
+- "suggestedAssignees": array of unique AE email addresses who own the matching accounts
+- "summary": 1-2 sentence summary of the analysis (e.g. "Found 5 accounts under $2,000 ARR owned by 3 AEs")
+- "criteria": human-readable description of the filter criteria
+
+Important: Match the AE names to likely email patterns if email isn't available. For each account, look at the AE field. Return unique AEs only in suggestedAssignees.
+If the command mentions ARR thresholds, filter on totalArr. If it mentions product adoption, filter on the product fields.
+Return JSON only.`
+          },
+          {
+            role: "user",
+            content: `Manager command: "${command}"\n\nAccount data:\n${accountSummary}`
+          }
+        ],
+        max_tokens: 2000,
+        temperature: 0.3,
+        response_format: { type: "json_object" },
+      });
+
+      let result: any = {};
+      try {
+        result = JSON.parse(completion.choices[0]?.message?.content || "{}");
+      } catch { result = {}; }
+
+      const matchingAccounts = result.matchingAccounts || [];
+      const suggestedAeNames = new Set<string>();
+      for (const acc of matchingAccounts) {
+        if (acc.ae) suggestedAeNames.add(acc.ae);
+      }
+
+      const allUsers = await storage.getUsersByTenant(tenantId);
+      const suggestedAssignees: { email: string; name: string; matchedAccounts: string[] }[] = [];
+      for (const aeName of suggestedAeNames) {
+        const parts = aeName.toLowerCase().split(/\s+/);
+        const matched = allUsers.find(u => {
+          const fn = u.firstName?.toLowerCase() || "";
+          const ln = u.lastName?.toLowerCase() || "";
+          return parts.some(p => fn.includes(p)) && parts.some(p => ln.includes(p));
+        });
+        const accountsForAe = matchingAccounts.filter((a: any) => a.ae === aeName).map((a: any) => a.name);
+        if (matched) {
+          suggestedAssignees.push({ email: matched.email, name: `${matched.firstName} ${matched.lastName}`, matchedAccounts: accountsForAe });
+        } else {
+          suggestedAssignees.push({ email: "", name: aeName, matchedAccounts: accountsForAe });
+        }
+      }
+
+      res.json({
+        matchingAccounts,
+        suggestedAssignees,
+        summary: result.summary || `Found ${matchingAccounts.length} matching accounts`,
+        criteria: result.criteria || command,
+      });
+    } catch (err) {
+      console.error("AI analyze error:", err);
+      res.status(500).json({ message: "Failed to analyze command" });
+    }
+  });
+
   app.post("/api/sell-more/campaigns", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
