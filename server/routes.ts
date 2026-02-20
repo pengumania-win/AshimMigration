@@ -5860,68 +5860,78 @@ Return your response as JSON with this structure:
     }
   });
 
-  app.post("/api/ai/global-chat", requireAuth, async (req: Request, res: Response) => {
+  app.post("/api/ai/improve-agent", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
-      const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "User";
-      const { message, agentId } = req.body;
-      if (!message) return res.status(400).json({ message: "message is required" });
+      const { instructions, parentTemplateId } = req.body;
+      if (!instructions) return res.status(400).json({ message: "instructions is required" });
+      if (!parentTemplateId) return res.status(400).json({ message: "parentTemplateId is required" });
 
-      let systemPrompt = "You are RevPulse AI, an intelligent revenue operations assistant. You help sales leaders, account executives, and revenue operations professionals with data analysis, forecasting insights, pipeline management, and strategic recommendations. Be concise, professional, and actionable in your responses.";
-
-      if (agentId) {
-        const userAgent = await storage.getUserAgent(agentId, tenantId, userId);
-        if (userAgent) {
-          if (userAgent.parentTemplateId) {
-            const parentTemplate = await storage.getAgentActionTemplate(userAgent.parentTemplateId, tenantId);
-            if (parentTemplate) {
-              systemPrompt = parentTemplate.promptInstructions + "\n\nAdditional user instructions:\n" + userAgent.customPrompt;
-            } else {
-              systemPrompt = userAgent.customPrompt || systemPrompt;
-            }
-          } else {
-            systemPrompt = userAgent.customPrompt || systemPrompt;
-          }
-        }
-      }
+      const parentTemplate = await storage.getAgentActionTemplate(parentTemplateId, tenantId);
+      if (!parentTemplate) return res.status(404).json({ message: "Parent template not found" });
 
       const openai = new OpenAI({
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
         baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
       });
 
-      res.setHeader("Content-Type", "text/event-stream");
-      res.setHeader("Cache-Control", "no-cache");
-      res.setHeader("Connection", "keep-alive");
-
-      const stream = await openai.chat.completions.create({
+      const completion = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: message },
+          {
+            role: "system",
+            content: `You are an expert at creating AI agent prompts for sales and revenue operations. Given a parent agent template and user instructions, generate an improved/customized version of the agent with enhanced prompts and instructions.
+
+You must respond ONLY with valid JSON in this exact format:
+{
+  "name": "Short descriptive name for this customized agent (max 60 chars)",
+  "description": "Brief description of what this agent specializes in (max 200 chars)",
+  "customPrompt": "The full improved prompt instructions. Start with the parent template's approach but customize/improve based on the user's instructions. Be specific, actionable, and include relevant context."
+}`
+          },
+          {
+            role: "user",
+            content: `PARENT TEMPLATE:
+Name: ${parentTemplate.name}
+Category: ${parentTemplate.category}
+Description: ${parentTemplate.description}
+Original Prompt Instructions:
+${parentTemplate.promptInstructions}
+
+USER'S CUSTOMIZATION INSTRUCTIONS:
+${instructions}
+
+Generate an improved agent that builds on the parent template but incorporates the user's customization instructions. The customPrompt should be a complete, enhanced version of the original prompt instructions.`
+          }
         ],
         max_tokens: 2000,
         temperature: 0.7,
-        stream: true,
+        response_format: { type: "json_object" },
       });
 
-      for await (const chunk of stream) {
-        const content = chunk.choices[0]?.delta?.content;
-        if (content) {
-          res.write(`data: ${JSON.stringify({ content })}\n\n`);
-        }
+      const responseText = completion.choices[0]?.message?.content || "{}";
+      let generated;
+      try {
+        generated = JSON.parse(responseText);
+      } catch {
+        return res.status(500).json({ message: "Failed to parse AI response" });
       }
-      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
-      res.end();
+
+      const newAgent = await storage.createUserAgent({
+        tenantId,
+        userId,
+        parentTemplateId,
+        name: generated.name || `${parentTemplate.name} (Custom)`,
+        description: generated.description || "",
+        customPrompt: generated.customPrompt || instructions,
+        isActive: true,
+      });
+
+      res.json(newAgent);
     } catch (err) {
-      console.error("Global AI chat error:", err);
-      if (!res.headersSent) {
-        res.status(500).json({ message: "Failed to process AI request" });
-      } else {
-        res.write(`data: ${JSON.stringify({ error: "Failed to process request" })}\n\n`);
-        res.end();
-      }
+      console.error("Improve agent error:", err);
+      res.status(500).json({ message: "Failed to generate improved agent" });
     }
   });
 
