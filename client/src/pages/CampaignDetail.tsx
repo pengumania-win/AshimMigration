@@ -176,8 +176,8 @@ export default function CampaignDetailPage() {
   if (!campaign) {
     return (
       <div className="p-6 space-y-4" data-testid="campaign-detail-not-found">
-        <Button variant="ghost" onClick={() => setLocation("/app/sell-more")} className="gap-2" data-testid="btn-back-not-found">
-          <ArrowLeft className="h-4 w-4" /> Back to Sell More
+        <Button variant="ghost" onClick={() => setLocation("/app/mgr-workspace")} className="gap-2" data-testid="btn-back-not-found">
+          <ArrowLeft className="h-4 w-4" /> Back to Mgr Workspace
         </Button>
         <Card>
           <CardContent className="py-16 text-center">
@@ -192,7 +192,7 @@ export default function CampaignDetailPage() {
   return (
     <div className="space-y-6 p-6" data-testid="campaign-detail-page">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={() => setLocation("/app/sell-more")} className="gap-1.5 text-muted-foreground hover:text-foreground" data-testid="btn-back">
+        <Button variant="ghost" size="sm" onClick={() => setLocation("/app/mgr-workspace")} className="gap-1.5 text-muted-foreground hover:text-foreground" data-testid="btn-back">
           <ArrowLeft className="h-4 w-4" />
           Back
         </Button>

@@ -6006,12 +6006,13 @@ Return a JSON object with an "items" key containing an array of these objects. E
       const tenantId = req.session.tenantId!;
       const userId = (req as any).user?.id || req.session.userId;
       const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "System";
-      const { command, accounts } = req.body;
+      const { command, accounts, assignees, gamify } = req.body;
       
       if (!command || typeof command !== 'string' || command.trim().length === 0) {
         return res.status(400).json({ message: "command is required" });
       }
       const accountsList = Array.isArray(accounts) ? accounts : [];
+      const assigneeList = Array.isArray(assignees) ? assignees.filter((a: any) => typeof a === 'string' && a.length > 0) : [];
 
       const campaign = await storage.createSellMoreCampaign({
         tenantId,
@@ -6020,6 +6021,8 @@ Return a JSON object with an "items" key containing an array of these objects. E
         itemCount: 0,
         approvedCount: 0,
         rejectedCount: 0,
+        assignees: assigneeList.length > 0 ? assigneeList : null,
+        gamify: gamify === true,
         createdById: userId!,
         createdByName: userName,
       });

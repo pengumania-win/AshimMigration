@@ -848,6 +848,8 @@ export const sellMoreCampaigns = pgTable("sell_more_campaigns", {
   itemCount: integer("item_count").notNull().default(0),
   approvedCount: integer("approved_count").notNull().default(0),
   rejectedCount: integer("rejected_count").notNull().default(0),
+  assignees: text("assignees").array(),
+  gamify: boolean("gamify").default(false),
   createdById: integer("created_by_id").notNull(),
   createdByName: text("created_by_name").notNull(),
   createdAt: timestamp("created_at").defaultNow(),

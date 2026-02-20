@@ -18,11 +18,15 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox as CheckboxUI } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   Rocket, Search, Check, X, Trash2, Eye, Copy, Pencil,
   Loader2, Zap, Mail, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, Clock, BarChart3, Send,
   MessageSquare, Megaphone, Users, Plus, Trophy, Target,
+  UserPlus, Gamepad2, User,
 } from "lucide-react";
 import { ChallengesContent } from "./Challenges";
 
@@ -62,6 +66,8 @@ type Campaign = {
   itemCount: number;
   approvedCount: number;
   rejectedCount: number;
+  assignees: string[] | null;
+  gamify: boolean | null;
   createdById: number;
   createdByName: string;
   createdAt: string;
@@ -102,8 +108,13 @@ export default function SellMore() {
   const [expandedCards, setExpandedCards] = useState<Set<number>>(new Set());
   const [copied, setCopied] = useState<number | null>(null);
   const [commandText, setCommandText] = useState("");
+  const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
+  const [assigneeSearch, setAssigneeSearch] = useState("");
+  const [showAssigneeDropdown, setShowAssigneeDropdown] = useState(false);
+  const [gamifyToggle, setGamifyToggle] = useState(false);
   const [expandedCampaigns, setExpandedCampaigns] = useState<Set<number>>(new Set());
   const [gamifyOpen, setGamifyOpen] = useState(false);
+  const [statusByPersonView, setStatusByPersonView] = useState(false);
   const [gamifyCampaignCommand, setGamifyCampaignCommand] = useState("");
   const [gamifyTitle, setGamifyTitle] = useState("");
   const [gamifyMetric, setGamifyMetric] = useState("actions_completed");
@@ -131,6 +142,19 @@ export default function SellMore() {
     queryKey: ["/api/ruby/accounts", { groupBy: "parent" }],
     staleTime: 60_000,
   });
+
+  const { data: allUsers = [] } = useQuery<{ id: number; firstName: string; lastName: string; email: string }[]>({
+    queryKey: ["/api/users/list"],
+    staleTime: 60_000,
+  });
+
+  const filteredAssigneeOptions = useMemo(() => {
+    const q = assigneeSearch.toLowerCase();
+    return allUsers.filter(u => {
+      const fullName = `${u.firstName} ${u.lastName}`.toLowerCase();
+      return (fullName.includes(q) || u.email.toLowerCase().includes(q)) && !selectedAssignees.includes(u.email);
+    }).slice(0, 10);
+  }, [allUsers, assigneeSearch, selectedAssignees]);
 
   const { data: plays = [], isLoading: playsLoading } = useQuery<any[]>({
     queryKey: ["/api/sales-plays"],
@@ -186,7 +210,7 @@ export default function SellMore() {
     const params = new URLSearchParams(searchString);
     if (params.get("generate") === "true" && !autoGenerateTriggered.current && accountsData) {
       autoGenerateTriggered.current = true;
-      setLocation("/app/sell-more", { replace: true });
+      setLocation("/app/mgr-workspace", { replace: true });
       setMainTab("campaigns");
     }
   }, [searchString, accountsData]);
@@ -216,11 +240,13 @@ export default function SellMore() {
   });
 
   const campaignMutation = useMutation({
-    mutationFn: async (command: string) => {
+    mutationFn: async ({ command, assignees, gamify }: { command: string; assignees: string[]; gamify: boolean }) => {
       const allAccounts = accountsData?.allAccounts || [];
       const accountsWithProducts = allAccounts.filter((a: any) => a.products != null);
       const res = await apiRequest("POST", "/api/sell-more/campaigns", {
         command,
+        assignees,
+        gamify,
         accounts: accountsWithProducts.map((a: any) => ({
           id: a.ultimateParentIdLong,
           name: a.ultimateParentName,
@@ -239,22 +265,28 @@ export default function SellMore() {
       qc.invalidateQueries({ queryKey: ["/api/sell-more/items"] });
       qc.invalidateQueries({ queryKey: ["/api/sell-more/campaigns"] });
       const savedCommand = commandText.trim();
+      const wasGamified = gamifyToggle;
       setCommandText("");
+      setSelectedAssignees([]);
+      setAssigneeSearch("");
+      setGamifyToggle(false);
       if (data.items?.length > 0) {
         toast({
-          title: "Campaign created",
-          description: `Created ${data.items.length} action items`,
+          title: "Call to Action created",
+          description: `Created ${data.items.length} action items${data.campaign?.assignees?.length ? ` assigned to ${data.campaign.assignees.length} people` : ""}`,
         });
-        setGamifyCampaignCommand(savedCommand);
-        const shortTitle = savedCommand.length > 60 ? savedCommand.slice(0, 60) + "..." : savedCommand;
-        setGamifyTitle(shortTitle);
-        setGamifyTarget(String(data.items.length));
-        const twoWeeks = new Date();
-        twoWeeks.setDate(twoWeeks.getDate() + 14);
-        setGamifyEndDate(twoWeeks.toISOString().split("T")[0]);
-        setGamifyMetric("actions_completed");
-        setGamifyBadge("🏆");
-        setGamifyOpen(true);
+        if (wasGamified) {
+          setGamifyCampaignCommand(savedCommand);
+          const shortTitle = savedCommand.length > 60 ? savedCommand.slice(0, 60) + "..." : savedCommand;
+          setGamifyTitle(shortTitle);
+          setGamifyTarget(String(data.items.length));
+          const twoWeeks = new Date();
+          twoWeeks.setDate(twoWeeks.getDate() + 14);
+          setGamifyEndDate(twoWeeks.toISOString().split("T")[0]);
+          setGamifyMetric("actions_completed");
+          setGamifyBadge("🏆");
+          setGamifyOpen(true);
+        }
       } else {
         toast({
           title: "Campaign created",
@@ -329,7 +361,11 @@ export default function SellMore() {
 
   const handleSubmitCommand = () => {
     if (!commandText.trim()) return;
-    campaignMutation.mutate(commandText.trim());
+    campaignMutation.mutate({
+      command: commandText.trim(),
+      assignees: selectedAssignees,
+      gamify: gamifyToggle,
+    });
   };
 
   const handleCreateChallenge = () => {
@@ -373,9 +409,9 @@ export default function SellMore() {
     <div className="space-y-6 p-6" data-testid="sell-more-page">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold font-[Outfit] tracking-tight">Sell More & Challenges</h1>
+          <h1 className="text-2xl font-bold font-[Outfit] tracking-tight">Mgr Workspace</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            AI-powered sales actions, campaigns, plays, and team challenges.
+            AI-powered calls to action, campaigns, plays, and team challenges.
           </p>
         </div>
       </div>
@@ -439,11 +475,11 @@ export default function SellMore() {
         <TabsList>
           <TabsTrigger value="campaigns" className="gap-1.5" data-testid="tab-campaigns">
             <Megaphone className="h-3.5 w-3.5" />
-            Manager Commands
+            Call to Action
           </TabsTrigger>
           <TabsTrigger value="actions" className="gap-1.5" data-testid="tab-actions">
             <Mail className="h-3.5 w-3.5" />
-            Action Items ({items.length})
+            Actions History and Status ({items.length})
           </TabsTrigger>
           <TabsTrigger value="plays" className="gap-1.5" data-testid="tab-plays">
             <Target className="h-3.5 w-3.5" />
@@ -460,10 +496,10 @@ export default function SellMore() {
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
                 <MessageSquare className="h-4 w-4 text-indigo-600" />
-                New Command
+                New Call to Action
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-4">
               <Textarea
                 value={commandText}
                 onChange={e => setCommandText(e.target.value)}
@@ -471,6 +507,75 @@ export default function SellMore() {
                 className="min-h-[80px] text-sm"
                 data-testid="input-campaign-command"
               />
+
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Assign To (optional)
+                </label>
+                {selectedAssignees.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mb-2">
+                    {selectedAssignees.map(email => {
+                      const u = allUsers.find(u => u.email === email);
+                      const label = u ? `${u.firstName} ${u.lastName}` : email;
+                      return (
+                        <span key={email} className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300" data-testid={`assignee-badge-${email}`}>
+                          <User className="h-3 w-3" />
+                          {label}
+                          <button onClick={() => setSelectedAssignees(prev => prev.filter(e => e !== email))} className="ml-0.5 hover:text-red-500">
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="relative">
+                  <Input
+                    value={assigneeSearch}
+                    onChange={e => { setAssigneeSearch(e.target.value); setShowAssigneeDropdown(true); }}
+                    onFocus={() => setShowAssigneeDropdown(true)}
+                    placeholder="Search people by name or email..."
+                    className="h-9 text-sm"
+                    data-testid="input-assignee-search"
+                  />
+                  {showAssigneeDropdown && assigneeSearch.length > 0 && filteredAssigneeOptions.length > 0 && (
+                    <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-popover border rounded-md shadow-lg max-h-48 overflow-y-auto">
+                      {filteredAssigneeOptions.map(u => (
+                        <button
+                          key={u.id}
+                          className="w-full text-left px-3 py-2 text-sm hover:bg-accent flex items-center gap-2"
+                          onClick={() => {
+                            setSelectedAssignees(prev => [...prev, u.email]);
+                            setAssigneeSearch("");
+                            setShowAssigneeDropdown(false);
+                          }}
+                          data-testid={`assignee-option-${u.id}`}
+                        >
+                          <User className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                          <span className="font-medium">{u.firstName} {u.lastName}</span>
+                          <span className="text-muted-foreground text-xs truncate">{u.email}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 py-1">
+                <label className="flex items-center gap-2 cursor-pointer" data-testid="toggle-gamify">
+                  <CheckboxUI
+                    checked={gamifyToggle}
+                    onCheckedChange={(checked) => setGamifyToggle(!!checked)}
+                  />
+                  <span className="text-sm flex items-center gap-1.5">
+                    <Trophy className="h-3.5 w-3.5 text-amber-500" />
+                    Gamify this action
+                  </span>
+                </label>
+                <span className="text-xs text-muted-foreground">Create a challenge for the leaderboard</span>
+              </div>
+
               <div className="flex items-center justify-between">
                 <p className="text-xs text-muted-foreground">
                   Describe what you want your team to do. The AI will identify qualifying accounts and generate personalized messages.
@@ -486,14 +591,14 @@ export default function SellMore() {
                   ) : (
                     <Send className="h-4 w-4" />
                   )}
-                  {campaignMutation.isPending ? "Processing..." : "Send Command"}
+                  {campaignMutation.isPending ? "Processing..." : "Send"}
                 </Button>
               </div>
             </CardContent>
           </Card>
 
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Campaign History</h3>
+            <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Action History</h3>
             {campaignsLoading ? (
               <div className="flex items-center justify-center py-8 text-muted-foreground gap-2">
                 <Loader2 className="h-5 w-5 animate-spin" /> Loading...
@@ -515,15 +620,25 @@ export default function SellMore() {
                     <CardContent className="py-4">
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-2">
+                          <div className="flex items-center gap-2 mb-2 flex-wrap">
                             <Megaphone className="h-4 w-4 text-indigo-500 shrink-0" />
                             <span className="text-xs text-muted-foreground">
                               {new Date(c.createdAt).toLocaleDateString()} by {c.createdByName}
                             </span>
+                            {c.gamify && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                                <Trophy className="h-3 w-3" /> Gamified
+                              </span>
+                            )}
+                            {c.assignees && c.assignees.length > 0 && (
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                                <Users className="h-3 w-3" /> {c.assignees.length} assigned
+                              </span>
+                            )}
                           </div>
                           <p
                             className="text-sm font-medium mb-3 leading-relaxed cursor-pointer hover:text-indigo-600 transition-colors"
-                            onClick={() => setLocation(`/app/sell-more/campaign/${c.id}`)}
+                            onClick={() => setLocation(`/app/mgr-workspace/campaign/${c.id}`)}
                             data-testid={`link-campaign-detail-${c.id}`}
                           >{c.command}</p>
                           <div className="flex items-center gap-4">
@@ -621,8 +736,109 @@ export default function SellMore() {
         </TabsContent>
 
         <TabsContent value="actions" className="mt-4 space-y-4">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <div className="flex items-center gap-2">
+              <Button
+                variant={statusByPersonView ? "outline" : "default"}
+                size="sm"
+                onClick={() => setStatusByPersonView(false)}
+                className="gap-1.5 h-8"
+                data-testid="btn-list-view"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                List View
+              </Button>
+              <Button
+                variant={statusByPersonView ? "default" : "outline"}
+                size="sm"
+                onClick={() => setStatusByPersonView(true)}
+                className="gap-1.5 h-8"
+                data-testid="btn-person-view"
+              >
+                <Users className="h-3.5 w-3.5" />
+                By Person
+              </Button>
+            </div>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input
+                className="h-9 w-[240px] pl-8 text-sm"
+                placeholder="Search account, AE, or subject..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                data-testid="input-search-sellmore"
+              />
+            </div>
+          </div>
+
+          {statusByPersonView ? (() => {
+            const byPerson = new Map<string, { pending: number; approved: number; rejected: number; total: number; items: SellMoreItem[] }>();
+            for (const item of items) {
+              const person = item.assignedToAe || item.assignedToName || "Unassigned";
+              if (!byPerson.has(person)) byPerson.set(person, { pending: 0, approved: 0, rejected: 0, total: 0, items: [] });
+              const entry = byPerson.get(person)!;
+              entry.total++;
+              entry.items.push(item);
+              if (item.status === "pending_review") entry.pending++;
+              else if (item.status === "approved") entry.approved++;
+              else if (item.status === "rejected") entry.rejected++;
+            }
+            const filtered = search
+              ? Array.from(byPerson.entries()).filter(([name]) => name.toLowerCase().includes(search.toLowerCase()))
+              : Array.from(byPerson.entries());
+            return filtered.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <Users className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
+                  <p className="text-muted-foreground">No assignees found.</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {filtered.sort((a, b) => b[1].total - a[1].total).map(([person, stats]) => (
+                  <Card key={person} className="hover:shadow-sm transition-shadow" data-testid={`person-card-${person}`}>
+                    <CardContent className="py-4">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                          <div className="p-2 rounded-full bg-indigo-100 dark:bg-indigo-900/30">
+                            <User className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                          </div>
+                          <div>
+                            <p className="font-medium text-sm">{person}</p>
+                            <p className="text-xs text-muted-foreground">{stats.total} actions</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4 text-xs">
+                          <span className="flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 text-amber-500" />
+                            <span className="font-medium">{stats.pending}</span> pending
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                            <span className="font-medium">{stats.approved}</span> approved
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <XCircle className="h-3.5 w-3.5 text-red-500" />
+                            <span className="font-medium">{stats.rejected}</span> rejected
+                          </span>
+                          {stats.total > 0 && (
+                            <div className="flex items-center gap-2">
+                              <div className="w-16 h-2 bg-muted rounded-full overflow-hidden">
+                                <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.round((stats.approved / stats.total) * 100)}%` }} />
+                              </div>
+                              <span className="font-medium text-muted-foreground">{Math.round((stats.approved / stats.total) * 100)}%</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            );
+          })() : (
           <Tabs value={actionTab} onValueChange={setActionTab}>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
               <TabsList>
                 <TabsTrigger value="pending_review" className="gap-1.5" data-testid="tab-pending">
                   <Clock className="h-3.5 w-3.5" />
@@ -637,16 +853,6 @@ export default function SellMore() {
                   Rejected ({rejected.length})
                 </TabsTrigger>
               </TabsList>
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                <Input
-                  className="h-9 w-[240px] pl-8 text-sm"
-                  placeholder="Search account, AE, or subject..."
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  data-testid="input-search-sellmore"
-                />
-              </div>
             </div>
 
             {["pending_review", "approved", "rejected"].map(tab => (
@@ -663,7 +869,7 @@ export default function SellMore() {
                           <>
                             <Rocket className="h-12 w-12 text-muted-foreground/30" />
                             <p className="text-muted-foreground">No pending actions.</p>
-                            <p className="text-sm text-muted-foreground/70">Go to Manager Commands to create a campaign.</p>
+                            <p className="text-sm text-muted-foreground/70">Go to Call to Action to create one.</p>
                           </>
                         ) : (
                           <>
@@ -759,6 +965,7 @@ export default function SellMore() {
               </TabsContent>
             ))}
           </Tabs>
+          )}
         </TabsContent>
 
         <TabsContent value="plays" className="mt-4 space-y-4">

@@ -556,7 +556,7 @@ export default function RubyAccounts() {
 
   const handleRunTerritoryAgent = (agent: any) => {
     if (agent.category === "sell_more") {
-      navigate("/app/sell-more?generate=true");
+      navigate("/app/mgr-workspace?generate=true");
       return;
     }
     if (displayAccounts.length === 0) {

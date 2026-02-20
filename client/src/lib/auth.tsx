@@ -17,7 +17,8 @@ const SLUG_TO_PATH: Record<string, string> = {
   "dashboard": "/app/dashboard",
   "forecast": "/app/forecast",
   "accounts": "/app/ruby",
-  "sell-more": "/app/sell-more",
+  "mgr-workspace": "/app/mgr-workspace",
+  "sell-more": "/app/mgr-workspace",
   "challenges": "/app/challenges",
   "my-actions": "/app/my-actions",
   "ae-workspace": "/app/ae-workspace",
@@ -31,7 +32,8 @@ const PATH_TO_SLUG: Record<string, string> = {
   "/app/forecast/builder": "forecast",
   "/app/ruby": "accounts",
   "/app/account": "accounts",
-  "/app/sell-more": "sell-more",
+  "/app/mgr-workspace": "mgr-workspace",
+  "/app/sell-more": "mgr-workspace",
   "/app/challenges": "challenges",
   "/app/my-actions": "my-actions",
   "/app/ae-workspace": "ae-workspace",
@@ -52,7 +54,7 @@ export function isRouteAllowed(path: string, user: User): boolean {
   if (user.role === "admin") return true;
   if (path.startsWith("/app/admin")) return allowed.includes("admin");
   if (path.startsWith("/app/deal/")) return true;
-  if (path.startsWith("/app/sell-more/campaign/")) return allowed.includes("sell-more");
+  if (path.startsWith("/app/mgr-workspace/campaign/") || path.startsWith("/app/sell-more/campaign/")) return allowed.includes("mgr-workspace") || allowed.includes("sell-more");
   if (path.startsWith("/app/swat/")) return allowed.includes("accounts");
   if (path === "/app/account") return allowed.includes("accounts");
   if (path === "/app/onboarding") return true;

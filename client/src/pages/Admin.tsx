@@ -746,7 +746,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
   const [canManageCampaigns, setCanManageCampaigns] = useState(false);
   const [actionsOwnOnly, setActionsOwnOnly] = useState(false);
   const [allowedNavItems, setAllowedNavItems] = useState<string[]>([
-    "dashboard", "forecast", "bridge", "builder", "accounts", "sell-more", "challenges", "my-actions", "alerts", "admin"
+    "dashboard", "forecast", "bridge", "builder", "accounts", "mgr-workspace", "challenges", "my-actions", "alerts", "admin"
   ]);
   const [allowedAgentIds, setAllowedAgentIds] = useState("");
 
@@ -782,7 +782,7 @@ function PersonasTab({ personas, queryClient }: { personas: any[]; queryClient: 
   ];
 
   const ALL_NAV_ITEMS = [
-    "dashboard", "forecast", "bridge", "builder", "accounts", "sell-more", "challenges", "my-actions", "alerts", "admin"
+    "dashboard", "forecast", "bridge", "builder", "accounts", "mgr-workspace", "challenges", "my-actions", "alerts", "admin"
   ];
 
   const TERRITORY_ICON_MAP: Record<string, React.ReactNode> = {

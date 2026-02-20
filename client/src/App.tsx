@@ -119,6 +119,8 @@ function Router() {
                   <Route path="/app/alerts" component={Alerts} />
                   <Route path="/app/ruby" component={RubyAccounts} />
                   <Route path="/app/account" component={AccountDashboard} />
+                  <Route path="/app/mgr-workspace/campaign/:id" component={CampaignDetail} />
+                  <Route path="/app/mgr-workspace" component={SellMore} />
                   <Route path="/app/sell-more/campaign/:id" component={CampaignDetail} />
                   <Route path="/app/sell-more" component={SellMore} />
                   <Route path="/app/my-actions" component={MyActions} />
