@@ -780,6 +780,23 @@ export const insertAgentActionRunSchema = createInsertSchema(agentActionRuns).om
 export type AgentActionRun = typeof agentActionRuns.$inferSelect;
 export type InsertAgentActionRun = z.infer<typeof insertAgentActionRunSchema>;
 
+export const userAgents = pgTable("user_agents", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  userId: integer("user_id").notNull(),
+  parentTemplateId: integer("parent_template_id"),
+  name: text("name").notNull(),
+  description: text("description").notNull().default(""),
+  customPrompt: text("custom_prompt").notNull().default(""),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertUserAgentSchema = createInsertSchema(userAgents).omit({ id: true });
+export type UserAgent = typeof userAgents.$inferSelect;
+export type InsertUserAgent = z.infer<typeof insertUserAgentSchema>;
+
 export const employees = pgTable("employees", {
   id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
   tenantId: integer("tenant_id").notNull(),

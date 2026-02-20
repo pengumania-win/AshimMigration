@@ -31,6 +31,13 @@ import {
   ClipboardCheck,
   Briefcase,
   Sparkles,
+  Search,
+  Bot,
+  Send,
+  X,
+  Plus,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -96,6 +103,96 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [briefingPopoverOpen, setBriefingPopoverOpen] = useState(false);
   const [voiceState, setVoiceState] = useState<"idle" | "playing">("idle");
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const [aiSearchOpen, setAiSearchOpen] = useState(false);
+  const [aiQuery, setAiQuery] = useState("");
+  const [aiStreaming, setAiStreaming] = useState(false);
+  const [aiResponse, setAiResponse] = useState("");
+  const [selectedAgentId, setSelectedAgentId] = useState<number | null>(null);
+  const [showAgentManager, setShowAgentManager] = useState(false);
+  const [editingAgent, setEditingAgent] = useState<any | null>(null);
+  const [agentForm, setAgentForm] = useState({ name: "", description: "", customPrompt: "", parentTemplateId: "" });
+  const aiInputRef = useRef<HTMLInputElement>(null);
+  const aiResponseRef = useRef<HTMLDivElement>(null);
+
+  const { data: userAgents = [], refetch: refetchUserAgents } = useQuery<any[]>({
+    queryKey: ["/api/user-agents"],
+    enabled: !!user,
+  });
+
+  const { data: adminTemplates = [] } = useQuery<any[]>({
+    queryKey: ["/api/agent-actions/templates"],
+    enabled: !!user,
+  });
+
+  const createAgentMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await apiRequest("POST", "/api/user-agents", data);
+      return res.json();
+    },
+    onSuccess: () => { refetchUserAgents(); setEditingAgent(null); setAgentForm({ name: "", description: "", customPrompt: "", parentTemplateId: "" }); },
+  });
+
+  const updateAgentMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const res = await apiRequest("PATCH", `/api/user-agents/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => { refetchUserAgents(); setEditingAgent(null); setAgentForm({ name: "", description: "", customPrompt: "", parentTemplateId: "" }); },
+  });
+
+  const deleteAgentMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest("DELETE", `/api/user-agents/${id}`);
+    },
+    onSuccess: () => refetchUserAgents(),
+  });
+
+  const sendAiQuery = async () => {
+    if (!aiQuery.trim() || aiStreaming) return;
+    setAiStreaming(true);
+    setAiResponse("");
+    try {
+      const res = await fetch("/api/ai/global-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ message: aiQuery, agentId: selectedAgentId }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      if (!reader) throw new Error("No reader");
+      let accumulated = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        const lines = text.split("\n");
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const json = JSON.parse(line.slice(6));
+              if (json.content) {
+                accumulated += json.content;
+                setAiResponse(accumulated);
+              }
+              if (json.done) break;
+            } catch {}
+          }
+        }
+      }
+    } catch (err) {
+      setAiResponse("Sorry, something went wrong. Please try again.");
+    }
+    setAiStreaming(false);
+  };
+
+  useEffect(() => {
+    if (aiResponseRef.current) {
+      aiResponseRef.current.scrollTop = aiResponseRef.current.scrollHeight;
+    }
+  }, [aiResponse]);
 
   const VOICE_TOPICS = [
     { key: "forecast", label: "Forecast Summary", icon: BarChart, description: "Quota attainment and pipeline categories" },
@@ -414,6 +511,211 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="absolute top-1.5 right-1.5 size-1.5 bg-red-500 rounded-full"></span>
               </Button>
             </Link>
+
+            <div className="w-px h-5 bg-border/60 mx-1" />
+
+            <div className="relative">
+              <button
+                onClick={() => { setAiSearchOpen(!aiSearchOpen); setTimeout(() => aiInputRef.current?.focus(), 100); }}
+                className={`flex items-center gap-1.5 h-8 px-2.5 rounded-md text-xs font-medium transition-all ${aiSearchOpen ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300" : "text-muted-foreground hover:text-foreground hover:bg-accent"}`}
+                data-testid="btn-ai-agent-search"
+              >
+                <Bot className="size-[15px]" />
+                <span className="hidden lg:inline">AI Agent</span>
+              </button>
+
+              {aiSearchOpen && (
+                <div className="absolute right-0 top-10 w-[480px] bg-background border border-border rounded-xl shadow-xl z-50 overflow-hidden" data-testid="ai-agent-panel">
+                  <div className="p-3 border-b border-border/50">
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 relative">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
+                        <input
+                          ref={aiInputRef}
+                          value={aiQuery}
+                          onChange={e => setAiQuery(e.target.value)}
+                          onKeyDown={e => { if (e.key === "Enter") sendAiQuery(); }}
+                          placeholder="Ask RevPulse AI anything..."
+                          className="w-full h-9 pl-8 pr-10 rounded-lg bg-muted/50 border border-border/50 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400"
+                          data-testid="input-ai-agent-query"
+                        />
+                        <button
+                          onClick={sendAiQuery}
+                          disabled={aiStreaming || !aiQuery.trim()}
+                          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 disabled:opacity-30 disabled:cursor-not-allowed"
+                          data-testid="btn-ai-agent-send"
+                        >
+                          {aiStreaming ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                        </button>
+                      </div>
+                      <button
+                        onClick={() => setAiSearchOpen(false)}
+                        className="p-1.5 rounded-md text-muted-foreground hover:bg-accent"
+                        data-testid="btn-ai-agent-close"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2 mt-2">
+                      <select
+                        value={selectedAgentId ?? ""}
+                        onChange={e => setSelectedAgentId(e.target.value ? parseInt(e.target.value) : null)}
+                        className="h-7 text-[11px] rounded-md bg-muted/50 border border-border/50 px-2 flex-1 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                        data-testid="select-ai-agent"
+                      >
+                        <option value="">RevPulse AI (Default)</option>
+                        {userAgents.filter((a: any) => a.isActive).map((a: any) => (
+                          <option key={a.id} value={a.id}>{a.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        onClick={() => setShowAgentManager(!showAgentManager)}
+                        className="h-7 px-2 rounded-md text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 flex items-center gap-1"
+                        data-testid="btn-manage-agents"
+                      >
+                        <Settings className="size-3" />
+                        My Agents
+                      </button>
+                    </div>
+                  </div>
+
+                  {aiResponse && (
+                    <div ref={aiResponseRef} className="max-h-[350px] overflow-y-auto p-4 text-sm leading-relaxed whitespace-pre-wrap" data-testid="ai-agent-response">
+                      {aiResponse}
+                      {aiStreaming && <span className="inline-block w-1.5 h-4 bg-indigo-500 animate-pulse ml-0.5 -mb-0.5 rounded-sm" />}
+                    </div>
+                  )}
+
+                  {showAgentManager && (
+                    <div className="border-t border-border/50">
+                      <div className="p-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">My Agents</h4>
+                          <button
+                            onClick={() => {
+                              setEditingAgent({ isNew: true });
+                              setAgentForm({ name: "", description: "", customPrompt: "", parentTemplateId: "" });
+                            }}
+                            className="h-6 px-2 rounded text-[11px] font-medium text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 flex items-center gap-1"
+                            data-testid="btn-new-agent"
+                          >
+                            <Plus className="size-3" /> New
+                          </button>
+                        </div>
+
+                        {userAgents.length === 0 && !editingAgent && (
+                          <p className="text-xs text-muted-foreground py-2">No custom agents yet. Create one to personalize your AI experience.</p>
+                        )}
+
+                        {userAgents.map((agent: any) => (
+                          <div key={agent.id} className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 group" data-testid={`agent-row-${agent.id}`}>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Bot className="size-3.5 text-indigo-500 shrink-0" />
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium truncate">{agent.name}</p>
+                                {agent.description && <p className="text-[10px] text-muted-foreground truncate">{agent.description}</p>}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button
+                                onClick={() => {
+                                  setEditingAgent(agent);
+                                  setAgentForm({
+                                    name: agent.name,
+                                    description: agent.description || "",
+                                    customPrompt: agent.customPrompt || "",
+                                    parentTemplateId: agent.parentTemplateId?.toString() || "",
+                                  });
+                                }}
+                                className="p-1 rounded hover:bg-accent"
+                                data-testid={`btn-edit-agent-${agent.id}`}
+                              >
+                                <Pencil className="size-3 text-muted-foreground" />
+                              </button>
+                              <button
+                                onClick={() => deleteAgentMutation.mutate(agent.id)}
+                                className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20"
+                                data-testid={`btn-delete-agent-${agent.id}`}
+                              >
+                                <Trash2 className="size-3 text-red-400" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+
+                        {editingAgent && (
+                          <div className="mt-2 p-3 rounded-lg bg-muted/30 border border-border/50 space-y-2" data-testid="agent-edit-form">
+                            <input
+                              value={agentForm.name}
+                              onChange={e => setAgentForm(f => ({ ...f, name: e.target.value }))}
+                              placeholder="Agent name..."
+                              className="w-full h-8 px-2.5 rounded-md bg-background border border-border/50 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                              data-testid="input-agent-name"
+                            />
+                            <input
+                              value={agentForm.description}
+                              onChange={e => setAgentForm(f => ({ ...f, description: e.target.value }))}
+                              placeholder="Short description..."
+                              className="w-full h-8 px-2.5 rounded-md bg-background border border-border/50 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                              data-testid="input-agent-description"
+                            />
+                            <select
+                              value={agentForm.parentTemplateId}
+                              onChange={e => setAgentForm(f => ({ ...f, parentTemplateId: e.target.value }))}
+                              className="w-full h-8 px-2 rounded-md bg-background border border-border/50 text-xs focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                              data-testid="select-parent-template"
+                            >
+                              <option value="">No parent template (standalone)</option>
+                              {adminTemplates.filter((t: any) => t.isActive).map((t: any) => (
+                                <option key={t.id} value={t.id}>{t.name} ({t.category})</option>
+                              ))}
+                            </select>
+                            <textarea
+                              value={agentForm.customPrompt}
+                              onChange={e => setAgentForm(f => ({ ...f, customPrompt: e.target.value }))}
+                              placeholder="Custom instructions for this agent... (e.g., 'Focus on renewal forecasting and churn risk analysis')"
+                              rows={3}
+                              className="w-full px-2.5 py-2 rounded-md bg-background border border-border/50 text-xs resize-none focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                              data-testid="textarea-agent-prompt"
+                            />
+                            <div className="flex justify-end gap-2">
+                              <button
+                                onClick={() => { setEditingAgent(null); setAgentForm({ name: "", description: "", customPrompt: "", parentTemplateId: "" }); }}
+                                className="h-7 px-3 rounded text-xs text-muted-foreground hover:bg-accent"
+                                data-testid="btn-cancel-agent"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                onClick={() => {
+                                  const data = {
+                                    name: agentForm.name,
+                                    description: agentForm.description,
+                                    customPrompt: agentForm.customPrompt,
+                                    parentTemplateId: agentForm.parentTemplateId ? parseInt(agentForm.parentTemplateId) : null,
+                                  };
+                                  if (editingAgent.isNew) {
+                                    createAgentMutation.mutate(data);
+                                  } else {
+                                    updateAgentMutation.mutate({ id: editingAgent.id, data });
+                                  }
+                                }}
+                                disabled={!agentForm.name.trim()}
+                                className="h-7 px-3 rounded text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50"
+                                data-testid="btn-save-agent"
+                              >
+                                {editingAgent.isNew ? "Create" : "Update"}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <div className="w-px h-5 bg-border/60 mx-1" />
 

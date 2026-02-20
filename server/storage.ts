@@ -35,6 +35,7 @@ import {
   type DealAction, type InsertDealAction,
   type AgentActionTemplate, type InsertAgentActionTemplate,
   type AgentActionRun, type InsertAgentActionRun,
+  type UserAgent, type InsertUserAgent,
   type Employee, type InsertEmployee,
   type SellMoreItem, type InsertSellMoreItem,
   type SellMoreCampaign, type InsertSellMoreCampaign,
@@ -62,7 +63,7 @@ import {
   billingSegments, opportunitySplits, opportunityLineItems, servicesBudgets,
   historicalCloseData, historicalQuarterCurve, opportunitySnapshots, accountArrData,
   accountProductData,
-  snapshotSchedules, dealComments, dealActions, agentActionTemplates, agentActionRuns,
+  snapshotSchedules, dealComments, dealActions, agentActionTemplates, agentActionRuns, userAgents,
   employees,
   sellMoreItems,
   sellMoreCampaigns,
@@ -209,6 +210,11 @@ export interface IStorage {
   deleteAgentActionTemplate(id: number, tenantId: number): Promise<boolean>;
   getAgentActionRuns(tenantId: number, targetType: string, targetKey: string): Promise<AgentActionRun[]>;
   createAgentActionRun(run: InsertAgentActionRun): Promise<AgentActionRun>;
+  getUserAgents(tenantId: number, userId: number): Promise<UserAgent[]>;
+  getUserAgent(id: number, tenantId: number, userId: number): Promise<UserAgent | undefined>;
+  createUserAgent(agent: InsertUserAgent): Promise<UserAgent>;
+  updateUserAgent(id: number, tenantId: number, userId: number, data: Partial<UserAgent>): Promise<UserAgent | undefined>;
+  deleteUserAgent(id: number, tenantId: number, userId: number): Promise<boolean>;
   getSellMoreItems(tenantId: number): Promise<SellMoreItem[]>;
   getSellMoreItem(id: number, tenantId: number): Promise<SellMoreItem | undefined>;
   createSellMoreItem(item: InsertSellMoreItem): Promise<SellMoreItem>;
@@ -1405,6 +1411,37 @@ export class DatabaseStorage implements IStorage {
   async createAgentActionRun(run: InsertAgentActionRun): Promise<AgentActionRun> {
     const [created] = await db.insert(agentActionRuns).values(run).returning();
     return created;
+  }
+
+  async getUserAgents(tenantId: number, userId: number): Promise<UserAgent[]> {
+    return db.select().from(userAgents)
+      .where(and(eq(userAgents.tenantId, tenantId), eq(userAgents.userId, userId)))
+      .orderBy(sql`created_at DESC`);
+  }
+
+  async getUserAgent(id: number, tenantId: number, userId: number): Promise<UserAgent | undefined> {
+    const [agent] = await db.select().from(userAgents)
+      .where(and(eq(userAgents.id, id), eq(userAgents.tenantId, tenantId), eq(userAgents.userId, userId)));
+    return agent;
+  }
+
+  async createUserAgent(agent: InsertUserAgent): Promise<UserAgent> {
+    const [created] = await db.insert(userAgents).values(agent).returning();
+    return created;
+  }
+
+  async updateUserAgent(id: number, tenantId: number, userId: number, data: Partial<UserAgent>): Promise<UserAgent | undefined> {
+    const [updated] = await db.update(userAgents)
+      .set({ ...data, updatedAt: new Date() })
+      .where(and(eq(userAgents.id, id), eq(userAgents.tenantId, tenantId), eq(userAgents.userId, userId)))
+      .returning();
+    return updated;
+  }
+
+  async deleteUserAgent(id: number, tenantId: number, userId: number): Promise<boolean> {
+    const result = await db.delete(userAgents)
+      .where(and(eq(userAgents.id, id), eq(userAgents.tenantId, tenantId), eq(userAgents.userId, userId)));
+    return (result.rowCount ?? 0) > 0;
   }
 
   async getSellMoreItems(tenantId: number): Promise<SellMoreItem[]> {

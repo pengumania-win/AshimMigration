@@ -5792,6 +5792,139 @@ Return your response as JSON with this structure:
     }
   });
 
+  // ── User Agents (Nested Agents) ──
+  app.get("/api/user-agents", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const agents = await storage.getUserAgents(tenantId, userId);
+      res.json(agents);
+    } catch (err) {
+      console.error("Get user agents error:", err);
+      res.status(500).json({ message: "Failed to fetch user agents" });
+    }
+  });
+
+  app.post("/api/user-agents", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const { name, description, customPrompt, parentTemplateId } = req.body;
+      if (!name) return res.status(400).json({ message: "name is required" });
+      const agent = await storage.createUserAgent({
+        tenantId,
+        userId,
+        parentTemplateId: parentTemplateId || null,
+        name,
+        description: description || "",
+        customPrompt: customPrompt || "",
+      });
+      res.json(agent);
+    } catch (err) {
+      console.error("Create user agent error:", err);
+      res.status(500).json({ message: "Failed to create user agent" });
+    }
+  });
+
+  app.patch("/api/user-agents/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const id = parseInt(req.params.id);
+      const { name, description, customPrompt, isActive, parentTemplateId } = req.body;
+      const updated = await storage.updateUserAgent(id, tenantId, userId, {
+        ...(name !== undefined && { name }),
+        ...(description !== undefined && { description }),
+        ...(customPrompt !== undefined && { customPrompt }),
+        ...(isActive !== undefined && { isActive }),
+        ...(parentTemplateId !== undefined && { parentTemplateId }),
+      });
+      if (!updated) return res.status(404).json({ message: "Agent not found" });
+      res.json(updated);
+    } catch (err) {
+      console.error("Update user agent error:", err);
+      res.status(500).json({ message: "Failed to update user agent" });
+    }
+  });
+
+  app.delete("/api/user-agents/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const deleted = await storage.deleteUserAgent(parseInt(req.params.id), tenantId, userId);
+      if (!deleted) return res.status(404).json({ message: "Agent not found" });
+      res.json({ success: true });
+    } catch (err) {
+      console.error("Delete user agent error:", err);
+      res.status(500).json({ message: "Failed to delete user agent" });
+    }
+  });
+
+  app.post("/api/ai/global-chat", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "User";
+      const { message, agentId } = req.body;
+      if (!message) return res.status(400).json({ message: "message is required" });
+
+      let systemPrompt = "You are RevPulse AI, an intelligent revenue operations assistant. You help sales leaders, account executives, and revenue operations professionals with data analysis, forecasting insights, pipeline management, and strategic recommendations. Be concise, professional, and actionable in your responses.";
+
+      if (agentId) {
+        const userAgent = await storage.getUserAgent(agentId, tenantId, userId);
+        if (userAgent) {
+          if (userAgent.parentTemplateId) {
+            const parentTemplate = await storage.getAgentActionTemplate(userAgent.parentTemplateId, tenantId);
+            if (parentTemplate) {
+              systemPrompt = parentTemplate.promptInstructions + "\n\nAdditional user instructions:\n" + userAgent.customPrompt;
+            } else {
+              systemPrompt = userAgent.customPrompt || systemPrompt;
+            }
+          } else {
+            systemPrompt = userAgent.customPrompt || systemPrompt;
+          }
+        }
+      }
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: message },
+        ],
+        max_tokens: 2000,
+        temperature: 0.7,
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err) {
+      console.error("Global AI chat error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Failed to process AI request" });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: "Failed to process request" })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
   // Sell More Module
   app.get("/api/sell-more/items", requireAuth, async (req: Request, res: Response) => {
     try {
