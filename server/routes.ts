@@ -28,6 +28,7 @@ import {
   mapUploadHeaders,
   UPLOAD_HEADER_MAP, NORMALIZED_HEADER_MAP, ALPHANUM_HEADER_MAP,
   normalizeHeader, alphanumOnly,
+  buildScopedDataContext,
   type BillingSegmentIarrMap,
 } from "./routeHelpers";
 
@@ -5657,6 +5658,8 @@ Return your response as JSON with this structure:
       }
       prompt = prompt.replace(/\{\{[^}]+\}\}/g, 'N/A');
 
+      const scopedData = await buildScopedDataContext(req);
+
       const openai = new OpenAI({
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
         baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
@@ -5664,7 +5667,7 @@ Return your response as JSON with this structure:
       const completion = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
-          { role: "system", content: "You are a professional business assistant that generates high-quality content for enterprise sales and customer success teams." },
+          { role: "system", content: `You are a professional business assistant that generates high-quality content for enterprise sales and customer success teams.\n\nYou have access to the following revenue data scoped to the current user's role and permissions:${scopedData}` },
           { role: "user", content: prompt },
         ],
         max_tokens: 2000,
@@ -5736,6 +5739,8 @@ Return your response as JSON with this structure:
       }
       prompt = prompt.replace(/\{\{[^}]+\}\}/g, 'N/A');
 
+      const scopedDataChild = await buildScopedDataContext(req);
+
       const openai = new OpenAI({
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
         baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
@@ -5743,7 +5748,7 @@ Return your response as JSON with this structure:
       const completion = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
-          { role: "system", content: "You are a professional business assistant that generates high-quality content for enterprise sales and customer success teams." },
+          { role: "system", content: `You are a professional business assistant that generates high-quality content for enterprise sales and customer success teams.\n\nYou have access to the following revenue data scoped to the current user's role and permissions:${scopedDataChild}` },
           { role: "user", content: prompt },
         ],
         max_tokens: 2000,
@@ -6120,7 +6125,9 @@ Format your response clearly with labeled sections.`;
       const agent = await storage.getUserAgent(agentId, tenantId, userId);
       if (!agent) return res.status(404).json({ message: "Agent not found" });
 
-      let enrichedContext = "";
+      const scopedDataContext = await buildScopedDataContext(req);
+
+      let pageSpecificContext = "";
       if (pageContext) {
         if (pageContext.page === "account" && pageContext.entityId) {
           try {
@@ -6132,16 +6139,16 @@ Format your response clearly with labeled sections.`;
               const st = (o.stage || "").toLowerCase();
               return !st.includes("closed");
             });
-            enrichedContext = `\n\nAccount Data for "${accountName}":
+            pageSpecificContext = `\n\n## Current Account Detail — "${accountName}"
 - Total Opportunities: ${opps.length}
-- Open Pipeline: ${openOpps.length} deals
-- Key Deals: ${openOpps.slice(0, 5).map(o => `${o.name || o.opportunityId} ($${(getOppIarr(o) || 0).toLocaleString()}, ${o.forecastCategory || "N/A"})`).join("; ")}`;
+- Open Pipeline: ${openOpps.length} deals worth $${openOpps.reduce((s, o) => s + getOppIarr(o), 0).toLocaleString()}
+- Deals: ${openOpps.slice(0, 10).map(o => `${o.name || o.opportunityId} ($${(getOppIarr(o) || 0).toLocaleString()}, ${o.forecastCategory || "N/A"}, ${o.stage || "N/A"})`).join("; ")}`;
           } catch {}
         } else if (pageContext.page === "deal" && pageContext.entityId) {
           try {
             const opp = await storage.getOpportunity(parseInt(pageContext.entityId));
             if (opp && opp.tenantId === tenantId) {
-              enrichedContext = `\n\nDeal Data:
+              pageSpecificContext = `\n\n## Current Deal Detail
 - Name: ${opp.name || opp.opportunityId}
 - Customer: ${opp.customerName || "N/A"}
 - Amount (iARR): $${(opp.iArr || 0).toLocaleString()}
@@ -6152,8 +6159,10 @@ Format your response clearly with labeled sections.`;
             }
           } catch {}
         }
-        enrichedContext += `\nCurrent Page: ${pageContext.label || pageContext.page}`;
+        pageSpecificContext += `\nCurrent Page: ${pageContext.label || pageContext.page}`;
       }
+
+      const enrichedContext = scopedDataContext + pageSpecificContext;
 
       const systemPrompt = `You are "${agent.name}", an AI sales assistant agent. ${agent.description || ""}
 

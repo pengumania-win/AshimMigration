@@ -4,6 +4,7 @@ import { scrypt, randomBytes, timingSafeEqual } from "crypto";
 import { promisify } from "util";
 import { eq } from "drizzle-orm";
 import { opportunities } from "@shared/schema";
+import { isClosedWon, isOpen, getOppIarr, generateFiscalQuarters, getFiscalQuarterRange, formatCurrency } from "@shared/constants";
 
 declare module "express-session" {
   interface SessionData {
@@ -498,4 +499,144 @@ export function mapUploadHeaders(row: Record<string, any>): Record<string, any> 
     mapped[camelCase] = value;
   }
   return mapped;
+}
+
+export async function buildScopedDataContext(req: Request): Promise<string> {
+  try {
+    const tenantId = req.session?.tenantId ?? (req as any).user?.tenantId;
+    if (!tenantId) return "\n[No tenant context available]";
+
+    const viewAsUserId = (req.session as any)?.viewAsUserId;
+    const userId = viewAsUserId || req.session?.userId || (req as any).user?.id;
+    if (!userId) return "\n[No user context available]";
+
+    const user = await storage.getUser(userId);
+    const userEmail = user?.email || "";
+    const userName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "Unknown";
+
+    const scope = await getTerritoryScope(req);
+    const personaInfo = await getUserPersonaInfo(req);
+    const personaName = personaInfo?.personaName || "Unknown";
+    const personaScopedKeys = await getPersonaScopedAccountKeys(req);
+
+    const allOpps = await storage.getOpportunities(tenantId);
+
+    let scopedOpps = applyTerritoryScopeToOpps(allOpps, scope);
+
+    if (personaScopedKeys) {
+      scopedOpps = scopedOpps.filter(o => {
+        const k = o.ultimateParentIdLong || o.accountIdLong;
+        return k && personaScopedKeys.has(k);
+      });
+    }
+
+    const tenant = await storage.getTenant(tenantId);
+    const fiscalYearStart = tenant?.fiscalYearStart || "feb";
+    const quarters = generateFiscalQuarters(fiscalYearStart, 4);
+    const currentQ = quarters.find(q => q.isCurrent);
+    const currentQLabel = currentQ?.value || "";
+    const currentQRange = currentQLabel ? getFiscalQuarterRange(currentQLabel, fiscalYearStart) : null;
+
+    let cqOpps = scopedOpps;
+    if (currentQRange) {
+      const { parseCloseDate } = await import("@shared/constants");
+      cqOpps = scopedOpps.filter(o => {
+        const cd = parseCloseDate(o.closeDate);
+        if (!cd) return false;
+        return cd >= currentQRange.start && cd <= currentQRange.end;
+      });
+    }
+
+    const openOpps = cqOpps.filter(o => isOpen(o.stage || ""));
+    const closedWonOpps = cqOpps.filter(o => isClosedWon(o.stage || ""));
+    const closedWonTotal = closedWonOpps.reduce((sum, o) => sum + getOppIarr(o), 0);
+    const openTotal = openOpps.reduce((sum, o) => sum + getOppIarr(o), 0);
+
+    const committed = openOpps.filter(o => (o.forecastCategory || "").toLowerCase().includes("commit"));
+    const probable = openOpps.filter(o => (o.forecastCategory || "").toLowerCase().includes("probable"));
+    const upside = openOpps.filter(o => (o.forecastCategory || "").toLowerCase().includes("upside") || (o.forecastCategory || "").toLowerCase().includes("best"));
+    const committedTotal = committed.reduce((sum, o) => sum + getOppIarr(o), 0);
+    const probableTotal = probable.reduce((sum, o) => sum + getOppIarr(o), 0);
+    const upsideTotal = upside.reduce((sum, o) => sum + getOppIarr(o), 0);
+    const mathForecast = closedWonTotal + committedTotal + probableTotal;
+
+    let quotaInfo = "";
+    try {
+      const quotas = await storage.getQuotas(tenantId);
+      if (quotas.length > 0) {
+        let userQuota = quotas.find(q => q.userName?.toLowerCase() === userName.toLowerCase());
+        if (!userQuota && scope?.territory) {
+          userQuota = quotas.find(q => q.territoryId === scope.territory);
+        }
+        if (userQuota) {
+          const currentQNum = currentQ ? parseInt(currentQ.value.replace(/[^0-9]/g, "")) : 1;
+          const qKey = `q${currentQNum}` as keyof typeof userQuota;
+          const qAmt = Number(userQuota[qKey] || 0);
+          const attainment = qAmt > 0 ? ((closedWonTotal / qAmt) * 100).toFixed(1) : "N/A";
+          quotaInfo = `\n- Quota: ${formatCurrency(qAmt)} | Attainment: ${attainment}%`;
+        }
+      }
+    } catch {}
+
+    const accountMap = new Map<string, { name: string; totalIarr: number; openCount: number; closedWon: number }>();
+    for (const o of cqOpps) {
+      const key = o.ultimateParentIdLong || o.accountIdLong || "";
+      if (!key) continue;
+      const existing = accountMap.get(key) || { name: o.ultimateParentName || o.accountName || key, totalIarr: 0, openCount: 0, closedWon: 0 };
+      existing.totalIarr += getOppIarr(o);
+      if (isOpen(o.stage || "")) existing.openCount++;
+      if (isClosedWon(o.stage || "")) existing.closedWon += getOppIarr(o);
+      accountMap.set(key, existing);
+    }
+    const topAccounts = Array.from(accountMap.entries())
+      .sort((a, b) => b[1].totalIarr - a[1].totalIarr)
+      .slice(0, 10);
+
+    const topDeals = [...openOpps]
+      .sort((a, b) => getOppIarr(b) - getOppIarr(a))
+      .slice(0, 10);
+
+    const atRiskDeals = openOpps.filter(o => {
+      const cat = (o.forecastCategory || "").toLowerCase();
+      return cat.includes("upside") || cat.includes("pipeline") || cat.includes("omit");
+    }).sort((a, b) => getOppIarr(b) - getOppIarr(a)).slice(0, 5);
+
+    const scopeLabel = scope
+      ? `Territory: ${[scope.geo, scope.area, scope.region, scope.territory].filter(Boolean).join(" > ")}`
+      : "Global (all territories)";
+
+    let ctx = `
+## Your Data Access Context
+User: ${userName} (${userEmail})
+Role/Persona: ${personaName}
+Scope: ${scopeLabel}
+Current Quarter: ${currentQLabel || "Unknown"}
+
+## ${currentQLabel} Revenue Summary
+- Closed Won: ${formatCurrency(closedWonTotal)} (${closedWonOpps.length} deals)
+- Open Pipeline: ${formatCurrency(openTotal)} (${openOpps.length} deals)
+- Committed: ${formatCurrency(committedTotal)} (${committed.length} deals)
+- Probable: ${formatCurrency(probableTotal)} (${probable.length} deals)
+- Upside/Best Case: ${formatCurrency(upsideTotal)} (${upside.length} deals)
+- Mathematical Forecast: ${formatCurrency(mathForecast)} (Closed Won + Committed + Probable)${quotaInfo}
+
+## Top 10 Accounts by Value (${currentQLabel})
+${topAccounts.map(([key, a], i) => `${i + 1}. ${a.name} — ${formatCurrency(a.totalIarr)} (${a.openCount} open, ${formatCurrency(a.closedWon)} closed won)`).join("\n")}
+
+## Top 10 Open Deals (${currentQLabel})
+${topDeals.map((o, i) => `${i + 1}. ${o.name || o.opportunityId} — ${formatCurrency(getOppIarr(o))} | ${o.forecastCategory || "N/A"} | ${o.stage || "N/A"} | ${o.ultimateParentName || o.accountName || "N/A"} | Close: ${o.closeDate || "N/A"}`).join("\n")}`;
+
+    if (atRiskDeals.length > 0) {
+      ctx += `\n\n## At-Risk / Upside Deals
+${atRiskDeals.map((o, i) => `${i + 1}. ${o.name || o.opportunityId} — ${formatCurrency(getOppIarr(o))} | ${o.forecastCategory || "N/A"} | ${o.stage || "N/A"}`).join("\n")}`;
+    }
+
+    ctx += `\n\n## Data Scope Notice
+You are showing data scoped to this user's role (${personaName}) and territory assignment. ${personaScopedKeys ? `Account access is restricted to ${personaScopedKeys.size} assigned accounts.` : scope ? "Data is filtered by territory hierarchy." : "Full global access."} Total opportunities visible: ${scopedOpps.length}.`;
+
+    return ctx;
+  } catch (err) {
+    console.error("buildScopedDataContext error:", err);
+    return "\n[Data context unavailable due to an error]";
+  }
 }
