@@ -2025,7 +2025,7 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
               type: row.type || null,
               dealType: row.dealType || row.deal_type || null,
               dealSubType: row.dealSubType || row.deal_sub_type || null,
-              iArr: parseFloat(row.iArr || row.i_arr) || 0,
+              iArr: parseFloat(row.iArr || row.i_arr || row.segmentReportingQuarterIarrConverted || row.segment_reporting_quarter_iarr_converted) || 0,
               iArrCurrency: row.iArrCurrency || row.i_arr_currency || "USD",
               billedArr: parseFloat(row.billedArr || row.billed_arr) || null,
               billedArrCurrency: row.billedArrCurrency || row.billed_arr_currency || null,
