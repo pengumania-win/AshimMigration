@@ -1003,6 +1003,13 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
           }
         }
 
+        const leafTerritoryIds = new Set(
+          filteredTerritories
+            .filter(t => !filteredTerritories.some(c => c.parentTerritoryId === t.territoryId))
+            .map(t => t.territoryId)
+        );
+
+        const territoryOppMap = new Map<string, any[]>();
         enriched = filteredTerritories.map(t => {
           const descendantIds = getDescendantIds(t.territoryId);
           const tOpps = opps.filter(o => {
@@ -1011,6 +1018,9 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
             if (o.territoryUltimateGeo && descendantIds.includes(o.territoryUltimateGeo)) return true;
             return false;
           });
+          if (leafTerritoryIds.has(t.territoryId)) {
+            territoryOppMap.set(t.territoryId, tOpps);
+          }
           const buckets = computeBuckets(tOpps);
 
           const descendantQuotas = allQuotas.filter(q => q.territoryId && descendantIds.includes(q.territoryId));
@@ -1023,6 +1033,23 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
             coverage: quotaAmount > 0 ? Math.round((buckets.totalPipeline / quotaAmount) * 10) / 10 : 0,
           };
         });
+
+        for (const [leafId, leafOpps] of territoryOppMap.entries()) {
+          const ownerGroups = new Map<string, any[]>();
+          for (const o of leafOpps) {
+            const owner = o.ownerName || "Unassigned";
+            if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
+            ownerGroups.get(owner)!.push(o);
+          }
+          Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
+            const buckets = computeBuckets(ownerOpps);
+            enriched.push({
+              id: 0, tenantId, territoryId: `owner-${leafId}|${owner}`, name: owner,
+              ownerName: owner, parentTerritoryId: leafId,
+              quota: 0, ...buckets, coverage: 0,
+            });
+          });
+        }
       } else {
         const territoryOwnerList = await storage.getTerritoryOwners(tenantId);
 
@@ -1091,11 +1118,31 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
             const region = regionKey.split("|")[2];
             const parentId = (scopeLevel === "territory") ? null : `area-${geo}|${area}`;
             enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, parentId, regionOpps, findOwnerName(geo, area, region)));
+
+            const ownerGroups = new Map<string, any[]>();
+            for (const o of regionOpps) {
+              const owner = o.ownerName || "Unassigned";
+              if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
+              ownerGroups.get(owner)!.push(o);
+            }
+            Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
+              enriched.push(buildTerritoryFromOpps(`owner-${regionKey}|${owner}`, owner, `region-${regionKey}`, ownerOpps, owner));
+            });
           });
         } else {
           Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
             const region = regionKey.split("|")[2];
             enriched.push(buildTerritoryFromOpps(`region-${regionKey}`, region, null, regionOpps, findOwnerName(geo, area, region)));
+
+            const ownerGroups = new Map<string, any[]>();
+            for (const o of regionOpps) {
+              const owner = o.ownerName || "Unassigned";
+              if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
+              ownerGroups.get(owner)!.push(o);
+            }
+            Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
+              enriched.push(buildTerritoryFromOpps(`owner-${regionKey}|${owner}`, owner, `region-${regionKey}`, ownerOpps, owner));
+            });
           });
         }
       }
