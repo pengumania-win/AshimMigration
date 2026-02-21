@@ -972,6 +972,18 @@ interface CoachingMessage {
   content: string;
 }
 
+interface CoachingSessionSummary {
+  id: number;
+  opportunityName: string;
+  accountName: string;
+  dealAmount: number;
+  status: string;
+  likelihoodScore: number | null;
+  coachingTheme: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
 function DealCoachingTab() {
   const [search, setSearch] = useState("");
   const [selectedDeal, setSelectedDeal] = useState<InspectionDeal | null>(null);
@@ -980,9 +992,12 @@ function DealCoachingTab() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [sessionStarted, setSessionStarted] = useState(false);
+  const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
+  const [viewingPastSession, setViewingPastSession] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
 
   const { data: deals, isLoading } = useQuery<InspectionDeal[]>({
     queryKey: ["/api/deal-inspection/opportunities"],
@@ -992,6 +1007,18 @@ function DealCoachingTab() {
       return res.json();
     },
     staleTime: 60_000,
+  });
+
+  const { data: pastSessions } = useQuery<CoachingSessionSummary[]>({
+    queryKey: ["/api/deal-coaching/sessions", selectedDeal?.id],
+    queryFn: async () => {
+      const url = selectedDeal ? `/api/deal-coaching/sessions?opportunityId=${selectedDeal.id}` : "/api/deal-coaching/sessions";
+      const res = await authFetch(url);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!selectedDeal,
+    staleTime: 30_000,
   });
 
   const filteredDeals = (deals || []).filter(d =>
@@ -1016,7 +1043,7 @@ function DealCoachingTab() {
     }
   }, [messages]);
 
-  const streamResponse = useCallback(async (chatHistory: CoachingMessage[]) => {
+  const streamResponse = useCallback(async (chatHistory: CoachingMessage[], sessId?: number | null) => {
     if (!selectedDeal) return;
     setIsStreaming(true);
 
@@ -1027,6 +1054,7 @@ function DealCoachingTab() {
         body: JSON.stringify({
           opportunityId: selectedDeal.id,
           messages: chatHistory,
+          sessionId: sessId || activeSessionId,
         }),
       });
 
@@ -1053,6 +1081,9 @@ function DealCoachingTab() {
           if (!line.startsWith("data: ")) continue;
           try {
             const data = JSON.parse(line.slice(6));
+            if (data.sessionId && !activeSessionId) {
+              setActiveSessionId(data.sessionId);
+            }
             if (data.done) break;
             if (data.content) {
               accumulated += data.content;
@@ -1065,19 +1096,35 @@ function DealCoachingTab() {
           } catch {}
         }
       }
+      queryClient.invalidateQueries({ queryKey: ["/api/deal-coaching/sessions"] });
     } catch (err: any) {
       setMessages(prev => [...prev, { role: "assistant", content: "I encountered an error. Please try again." }]);
     } finally {
       setIsStreaming(false);
     }
-  }, [selectedDeal]);
+  }, [selectedDeal, activeSessionId, queryClient]);
 
   const startSession = useCallback(async () => {
     if (!selectedDeal) return;
     setSessionStarted(true);
+    setViewingPastSession(false);
     setMessages([]);
-    await streamResponse([]);
+    setActiveSessionId(null);
+    await streamResponse([], null);
   }, [selectedDeal, streamResponse]);
+
+  const loadPastSession = useCallback(async (sessId: number) => {
+    try {
+      const res = await authFetch(`/api/deal-coaching/sessions/${sessId}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const msgs: CoachingMessage[] = (data.messages || []).map((m: any) => ({ role: m.role, content: m.content }));
+      setMessages(msgs);
+      setActiveSessionId(sessId);
+      setSessionStarted(true);
+      setViewingPastSession(data.status === "completed");
+    } catch {}
+  }, []);
 
   const sendMessage = useCallback(async () => {
     const text = input.trim();
@@ -1086,12 +1133,14 @@ function DealCoachingTab() {
 
     const newMessages: CoachingMessage[] = [...messages, { role: "user", content: text }];
     setMessages(newMessages);
-    await streamResponse(newMessages);
-  }, [input, isStreaming, messages, streamResponse]);
+    await streamResponse(newMessages, activeSessionId);
+  }, [input, isStreaming, messages, streamResponse, activeSessionId]);
 
   const resetSession = useCallback(() => {
     setMessages([]);
     setSessionStarted(false);
+    setActiveSessionId(null);
+    setViewingPastSession(false);
     setInput("");
   }, []);
 
@@ -1235,8 +1284,39 @@ function DealCoachingTab() {
                   data-testid="button-start-coaching"
                 >
                   <GraduationCap className="h-4 w-4 mr-2" />
-                  Start Deal Coaching Session
+                  Start New Coaching Session
                 </Button>
+
+                {pastSessions && pastSessions.length > 0 && (
+                  <div className="mt-4 space-y-2">
+                    <div className="text-[13px] font-semibold text-muted-foreground">Past Sessions</div>
+                    {pastSessions.map(s => (
+                      <button
+                        key={s.id}
+                        onClick={() => loadPastSession(s.id)}
+                        className="w-full text-left p-3 rounded-lg bg-background border border-border/30 hover:border-violet-300 transition-colors cursor-pointer"
+                        data-testid={`coaching-session-${s.id}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <Badge variant="outline" className={`text-[10px] px-1.5 ${s.status === "completed" ? "bg-emerald-50 text-emerald-600 border-emerald-200" : "bg-amber-50 text-amber-600 border-amber-200"}`}>
+                              {s.status === "completed" ? "Completed" : "In Progress"}
+                            </Badge>
+                            <span className="text-[12px] text-muted-foreground">{new Date(s.createdAt).toLocaleDateString()}</span>
+                          </div>
+                          {s.likelihoodScore != null && (
+                            <Badge variant="outline" className="text-[10px] px-1.5">
+                              Likelihood: {s.likelihoodScore}%
+                            </Badge>
+                          )}
+                        </div>
+                        {s.coachingTheme && (
+                          <div className="text-[11px] text-muted-foreground mt-1 truncate">Theme: {s.coachingTheme}</div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
@@ -1307,43 +1387,54 @@ function DealCoachingTab() {
             </div>
 
             <div className="border-t border-border/40 px-4 py-3">
-              <div className="flex gap-2">
-                <Input
-                  ref={inputRef}
-                  placeholder={isStreaming ? "Waiting for response..." : "Type your response..."}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-                  disabled={isStreaming}
-                  className="flex-1 h-10 text-[14px]"
-                  data-testid="input-coaching-message"
-                />
-                <Button
-                  onClick={sendMessage}
-                  disabled={isStreaming || !input.trim()}
-                  size="sm"
-                  className="h-10 px-4 bg-violet-600 hover:bg-violet-700 text-white"
-                  data-testid="button-send-coaching"
-                >
-                  <Send className="h-4 w-4" />
-                </Button>
-              </div>
-              <div className="flex gap-2 mt-2">
-                <button
-                  onClick={() => { setInput("Generate scorecard"); }}
-                  className="text-[11px] px-2.5 py-1 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                  data-testid="button-quick-scorecard"
-                >
-                  Generate Scorecard
-                </button>
-                <button
-                  onClick={() => { setInput("Wrap up and summarize"); }}
-                  className="text-[11px] px-2.5 py-1 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                  data-testid="button-quick-wrapup"
-                >
-                  Wrap Up
-                </button>
-              </div>
+              {viewingPastSession ? (
+                <div className="text-center py-2">
+                  <p className="text-[12px] text-muted-foreground mb-2">This session is completed. You can review the conversation and scorecard above.</p>
+                  <Button variant="outline" size="sm" onClick={startSession} className="text-[12px]" data-testid="button-new-session-from-past">
+                    Start New Session
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex gap-2">
+                    <Input
+                      ref={inputRef}
+                      placeholder={isStreaming ? "Waiting for response..." : "Type your response..."}
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+                      disabled={isStreaming}
+                      className="flex-1 h-10 text-[14px]"
+                      data-testid="input-coaching-message"
+                    />
+                    <Button
+                      onClick={sendMessage}
+                      disabled={isStreaming || !input.trim()}
+                      size="sm"
+                      className="h-10 px-4 bg-violet-600 hover:bg-violet-700 text-white"
+                      data-testid="button-send-coaching"
+                    >
+                      <Send className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  <div className="flex gap-2 mt-2">
+                    <button
+                      onClick={() => { setInput("Generate scorecard"); }}
+                      className="text-[11px] px-2.5 py-1 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                      data-testid="button-quick-scorecard"
+                    >
+                      Generate Scorecard
+                    </button>
+                    <button
+                      onClick={() => { setInput("Wrap up and summarize"); }}
+                      className="text-[11px] px-2.5 py-1 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                      data-testid="button-quick-wrapup"
+                    >
+                      Wrap Up
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </CardContent>
         </Card>

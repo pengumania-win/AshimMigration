@@ -8172,7 +8172,8 @@ Based on tier, state who must review this deal.`;
   app.post("/api/deal-coaching/run", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
-      const { opportunityId, messages } = req.body;
+      const userId = req.session.userId!;
+      const { opportunityId, messages, sessionId } = req.body;
       if (!opportunityId) return res.status(400).json({ message: "opportunityId is required" });
 
       const opp = await storage.getOpportunity(parseInt(opportunityId));
@@ -8333,15 +8334,34 @@ When the conversation has covered all phases (or the AE says "generate scorecard
 
 Now begin the conversation. If this is the first message, start with Phase 1.`;
 
+      let activeSessionId = sessionId ? parseInt(sessionId) : null;
+      if (!activeSessionId) {
+        const session = await storage.createDealCoachingSession({
+          tenantId,
+          userId,
+          opportunityId: opp.id,
+          opportunityName: opp.name || opp.opportunityId || "",
+          accountName: opp.accountName || opp.ultimateParentName || "",
+          dealAmount,
+          status: "in_progress",
+        });
+        activeSessionId = session.id;
+      }
+
       const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
         { role: "system", content: systemPrompt },
       ];
 
-      if (Array.isArray(messages) && messages.length > 0) {
+      const isNewSession = !Array.isArray(messages) || messages.length === 0;
+      if (!isNewSession) {
         for (const m of messages) {
           if (m.role === "user" || m.role === "assistant") {
             chatMessages.push({ role: m.role, content: m.content });
           }
+        }
+        const lastUserMsg = messages.filter((m: any) => m.role === "user").pop();
+        if (lastUserMsg) {
+          await storage.createDealCoachingMessage({ sessionId: activeSessionId, role: "user", content: lastUserMsg.content });
         }
       } else {
         chatMessages.push({ role: "user", content: "Let's start the deal review." });
@@ -8355,12 +8375,169 @@ Now begin the conversation. If this is the first message, start with Phase 1.`;
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
+      res.write(`data: ${JSON.stringify({ sessionId: activeSessionId })}\n\n`);
 
       const stream = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: chatMessages,
         max_tokens: 2000,
         temperature: 0.4,
+        stream: true,
+      });
+
+      let fullResponse = "";
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          fullResponse += content;
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+
+      await storage.createDealCoachingMessage({ sessionId: activeSessionId, role: "assistant", content: fullResponse });
+
+      const isScorecardResponse = fullResponse.includes("DEAL COACHING SCORECARD") || fullResponse.includes("Likelihood to Close");
+      if (isScorecardResponse) {
+        const likelihoodMatch = fullResponse.match(/Score:\s*(\d+)/);
+        const themeMatch = fullResponse.match(/Coaching Theme\s*\n\*\*([^*]+)\*\*/);
+        await storage.updateDealCoachingSession(activeSessionId, tenantId, {
+          status: "completed",
+          scorecard: fullResponse as any,
+          likelihoodScore: likelihoodMatch ? parseInt(likelihoodMatch[1]) : null,
+          coachingTheme: themeMatch ? themeMatch[1].trim() : null,
+          completedAt: new Date(),
+        });
+      }
+
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err: any) {
+      console.error("Deal coaching error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Internal server error" });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: "Coaching failed" })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
+  app.get("/api/deal-coaching/sessions", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const opportunityId = req.query.opportunityId ? parseInt(req.query.opportunityId as string) : undefined;
+      const sessions = await storage.getDealCoachingSessions(tenantId, opportunityId);
+      res.json(sessions);
+    } catch (err: any) {
+      console.error("Get coaching sessions error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/deal-coaching/sessions/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const sessionId = parseInt(req.params.id);
+      const session = await storage.getDealCoachingSession(sessionId, tenantId);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      const messages = await storage.getDealCoachingMessages(sessionId);
+      res.json({ ...session, messages });
+    } catch (err: any) {
+      console.error("Get coaching session error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/deal-summary/generate", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { opportunityId } = req.body;
+      if (!opportunityId) return res.status(400).json({ message: "opportunityId is required" });
+
+      const opp = await storage.getOpportunity(parseInt(opportunityId));
+      if (!opp || opp.tenantId !== tenantId) return res.status(404).json({ message: "Deal not found" });
+
+      const scope = getTerritoryScope(req);
+      if (scope && !scope.isAdmin) {
+        const scopedOpps = applyTerritoryScopeToOpps([opp], scope);
+        if (scopedOpps.length === 0) return res.status(403).json({ message: "Access denied" });
+      }
+
+      const [activities, notes, history] = await Promise.all([
+        storage.getActivities(opp.id),
+        storage.getDealNotes(opp.id),
+        storage.getDealHistory(opp.id),
+      ]);
+
+      const dealAmount = Number(opp.iArr || 0);
+      const dealSnapshot = `
+- Deal: ${opp.name || opp.opportunityId}
+- Account: ${opp.accountName || opp.ultimateParentName || "N/A"}
+- Amount (iARR): $${dealAmount.toLocaleString()}
+- Stage: ${opp.stage || "N/A"}
+- Forecast: ${opp.forecastCategory || "N/A"}
+- Close Date: ${opp.closeDate || "N/A"}
+- Type: ${opp.type || "N/A"} / ${opp.dealType || "N/A"}
+- Territory: ${opp.territoryArea || "N/A"} > ${opp.territoryRegion || "N/A"}
+- Owner: ${opp.ownerName || "N/A"}
+- Probability: ${opp.probability ?? "N/A"}%
+- Competition: ${opp.competition || "N/A"}
+- Risk Score: ${opp.riskScore || 0}/100
+- Risk Factors: ${(opp.riskFactors || []).join(", ") || "None"}
+- Next Step: ${opp.nextStep || "N/A"}
+- Opportunity Age: ${opp.opportunityAge ?? "N/A"} days
+- Last Activity: ${opp.lastActivityDate || "N/A"}
+- Manager Judgement: ${opp.managerForecastJudgement || "N/A"}
+- Clari Score: ${opp.clariScore ?? "N/A"}
+
+Recent Activities (${activities.length}):
+${activities.slice(0, 10).map(a => `  [${a.date || ""}] ${a.type}: ${a.description}`).join("\n") || "  None"}
+
+Notes (${notes.length}):
+${notes.slice(0, 5).map(n => `  ${n.content}`).join("\n") || "  None"}
+
+Recent Changes (${history.length}):
+${history.slice(0, 10).map(h => `  [${h.changedAt}] ${h.field}: "${h.oldValue}" → "${h.newValue}"`).join("\n") || "  None"}`;
+
+      const systemPrompt = `You are a Revenue Operations analyst providing concise deal summaries for sales managers. Given the deal data below, produce a structured summary with:
+
+## Deal Summary
+A 3-4 sentence executive summary of the deal's current state, momentum, and key considerations.
+
+## Likelihood of Closure
+**Score: [0-100]** — Assign a numeric likelihood based on stage, activity recency, risk factors, competitive position, and forecast category. Provide a 1-sentence rationale.
+
+## Key Signals
+- List 3-5 bullet points of the most important signals (positive or negative) from the deal data
+
+## Recommended Actions
+- List 2-3 specific actions the manager should take or discuss with the AE
+
+## Risk Assessment
+**Overall Risk: HIGH / MEDIUM / LOW** — 1-sentence explanation
+
+Be data-driven and direct. Don't sugarcoat. If data is missing, flag it as a gap.
+
+DEAL DATA:
+${dealSnapshot}`;
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: "Generate the deal summary and likelihood assessment." },
+        ],
+        max_tokens: 1500,
+        temperature: 0.3,
         stream: true,
       });
 
@@ -8373,11 +8550,11 @@ Now begin the conversation. If this is the first message, start with Phase 1.`;
       res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
       res.end();
     } catch (err: any) {
-      console.error("Deal coaching error:", err);
+      console.error("Deal summary error:", err);
       if (!res.headersSent) {
         res.status(500).json({ message: "Internal server error" });
       } else {
-        res.write(`data: ${JSON.stringify({ error: "Coaching failed" })}\n\n`);
+        res.write(`data: ${JSON.stringify({ error: "Summary failed" })}\n\n`);
         res.end();
       }
     }

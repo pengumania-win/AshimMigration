@@ -1165,4 +1165,36 @@ export const insertAdhocDashboardSchema = createInsertSchema(adhocDashboards).om
 export type AdhocDashboard = typeof adhocDashboards.$inferSelect;
 export type InsertAdhocDashboard = z.infer<typeof insertAdhocDashboardSchema>;
 
+export const dealCoachingSessions = pgTable("deal_coaching_sessions", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  tenantId: integer("tenant_id").notNull(),
+  userId: integer("user_id").notNull(),
+  opportunityId: integer("opportunity_id").notNull(),
+  opportunityName: text("opportunity_name"),
+  accountName: text("account_name"),
+  dealAmount: real("deal_amount"),
+  status: text("status").notNull().default("in_progress"),
+  scorecard: jsonb("scorecard"),
+  likelihoodScore: integer("likelihood_score"),
+  coachingTheme: text("coaching_theme"),
+  createdAt: timestamp("created_at").defaultNow(),
+  completedAt: timestamp("completed_at"),
+});
+
+export const insertDealCoachingSessionSchema = createInsertSchema(dealCoachingSessions).omit({ id: true });
+export type DealCoachingSession = typeof dealCoachingSessions.$inferSelect;
+export type InsertDealCoachingSession = z.infer<typeof insertDealCoachingSessionSchema>;
+
+export const dealCoachingMessages = pgTable("deal_coaching_messages", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  sessionId: integer("session_id").notNull(),
+  role: text("role").notNull(),
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertDealCoachingMessageSchema = createInsertSchema(dealCoachingMessages).omit({ id: true });
+export type DealCoachingMessage = typeof dealCoachingMessages.$inferSelect;
+export type InsertDealCoachingMessage = z.infer<typeof insertDealCoachingMessageSchema>;
+
 export * from "./models/chat";

@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, authFetch } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import {
   Card, CardContent, CardHeader, CardTitle,
@@ -485,6 +485,10 @@ export default function SellMore() {
           <TabsTrigger value="plays" className="gap-1.5" data-testid="tab-plays">
             <Target className="h-3.5 w-3.5" />
             Sales Plays
+          </TabsTrigger>
+          <TabsTrigger value="deal-summary" className="gap-1.5" data-testid="tab-deal-summary">
+            <Brain className="h-3.5 w-3.5" />
+            AI Deal Summary
           </TabsTrigger>
           <TabsTrigger value="challenges" className="gap-1.5" data-testid="tab-challenges">
             <Trophy className="h-3.5 w-3.5" />
@@ -1130,6 +1134,10 @@ export default function SellMore() {
           )}
         </TabsContent>
 
+        <TabsContent value="deal-summary" className="mt-4">
+          <DealSummaryTab />
+        </TabsContent>
+
         <TabsContent value="challenges" className="mt-4">
           <ChallengesContent />
         </TabsContent>
@@ -1288,6 +1296,223 @@ export default function SellMore() {
         </DialogContent>
       </Dialog>
 
+    </div>
+  );
+}
+
+function DealSummaryTab() {
+  const [dealSearch, setDealSearch] = useState("");
+  const [selectedDeal, setSelectedDeal] = useState<{ id: number; name: string; accountName: string; amount: number; stage: string; forecastCategory: string; closeDate: string } | null>(null);
+  const [showDealDropdown, setShowDealDropdown] = useState(false);
+  const [summaryContent, setSummaryContent] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const { data: deals = [], isLoading: dealsLoading } = useQuery<any[]>({
+    queryKey: ["/api/deal-inspection/opportunities"],
+    staleTime: 60_000,
+  });
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) setShowDealDropdown(false);
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  const filteredDeals = useMemo(() => {
+    const q = dealSearch.toLowerCase();
+    return deals.filter((d: any) =>
+      d.name?.toLowerCase().includes(q) || d.accountName?.toLowerCase().includes(q) || d.opportunityId?.toLowerCase().includes(q)
+    ).slice(0, 50);
+  }, [deals, dealSearch]);
+
+  const generateSummary = async () => {
+    if (!selectedDeal) return;
+    setIsGenerating(true);
+    setSummaryContent("");
+
+    try {
+      const res = await authFetch("/api/deal-summary/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ opportunityId: selectedDeal.id }),
+      });
+
+      if (!res.ok) throw new Error("Failed to generate summary");
+
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No stream");
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let accumulated = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const data = JSON.parse(line.slice(6));
+            if (data.done) break;
+            if (data.content) {
+              accumulated += data.content;
+              setSummaryContent(accumulated);
+            }
+          } catch {}
+        }
+      }
+    } catch {
+      setSummaryContent("Failed to generate summary. Please try again.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const escapeHtml = (str: string) => str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const safeBold = (text: string) => escapeHtml(text).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+
+  const renderSummaryContent = (content: string) => {
+    const lines = content.split("\n");
+    return lines.map((line, i) => {
+      const trimmed = line.trim();
+      if (!trimmed) return <div key={i} className="h-2" />;
+      if (trimmed.startsWith("## ")) return <h2 key={i} className="text-[15px] font-bold text-foreground mt-4 mb-1">{trimmed.replace(/^## /, "")}</h2>;
+      if (trimmed.startsWith("### ")) return <h3 key={i} className="text-[14px] font-semibold text-foreground mt-3 mb-1">{trimmed.replace(/^### /, "")}</h3>;
+      if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+        return <div key={i} className="flex gap-2 text-[13px] text-foreground/90 ml-2 my-0.5"><span className="text-muted-foreground">•</span><span dangerouslySetInnerHTML={{ __html: safeBold(trimmed.replace(/^[-*] /, "")) }} /></div>;
+      }
+      if (trimmed.startsWith("|")) {
+        return <div key={i} className="text-[12px] font-mono text-foreground/80 overflow-x-auto">{trimmed}</div>;
+      }
+      return <p key={i} className="text-[13px] text-foreground/90 my-0.5" dangerouslySetInnerHTML={{ __html: safeBold(trimmed) }} />;
+    });
+  };
+
+  return (
+    <div className="space-y-4" data-testid="deal-summary-tab">
+      <Card className="border-border/40 shadow-sm">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-[16px] flex items-center gap-2">
+            <Brain className="h-5 w-5 text-indigo-500" />
+            AI Deal Summary
+          </CardTitle>
+          <p className="text-[13px] text-muted-foreground mt-1">
+            Generate an AI-powered deal summary with likelihood-of-closure score, key signals, and recommended actions.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <div className="relative" ref={dropdownRef}>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search deals by name, account, or ID..."
+                value={dealSearch}
+                onChange={(e) => { setDealSearch(e.target.value); setShowDealDropdown(true); }}
+                onFocus={() => setShowDealDropdown(true)}
+                className="pl-10 h-11 text-[14px]"
+                data-testid="input-deal-summary-search"
+              />
+              {selectedDeal && !showDealDropdown && (
+                <button onClick={() => { setSelectedDeal(null); setDealSearch(""); setSummaryContent(""); }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  data-testid="button-clear-deal-summary">
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {showDealDropdown && (
+              <div className="absolute z-50 w-full mt-1 bg-background border border-border/60 rounded-lg shadow-lg max-h-[320px] overflow-y-auto">
+                {dealsLoading ? (
+                  <div className="flex items-center justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+                ) : filteredDeals.length === 0 ? (
+                  <div className="py-4 text-center text-sm text-muted-foreground">No deals found</div>
+                ) : (
+                  filteredDeals.map((deal: any) => (
+                    <button
+                      key={deal.id}
+                      onClick={() => {
+                        setSelectedDeal({ id: deal.id, name: deal.name, accountName: deal.accountName, amount: Number(deal.iArr || 0), stage: deal.stage, forecastCategory: deal.forecastCategory, closeDate: deal.closeDate });
+                        setDealSearch(deal.name);
+                        setShowDealDropdown(false);
+                        setSummaryContent("");
+                      }}
+                      className="w-full text-left px-4 py-3 hover:bg-muted/50 border-b border-border/20 last:border-0 cursor-pointer transition-colors"
+                      data-testid={`summary-deal-option-${deal.id}`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[14px] font-medium text-foreground truncate">{deal.name}</div>
+                          <div className="text-[12px] text-muted-foreground truncate">{deal.accountName}</div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-[13px] font-semibold">${Number(deal.iArr || 0).toLocaleString()}</div>
+                          <Badge variant="outline" className="text-[10px] px-1.5">{deal.stage}</Badge>
+                        </div>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {selectedDeal && (
+            <div className="mt-4 space-y-3">
+              <div className="p-3 rounded-lg bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200/50 dark:border-indigo-800/30">
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <div className="text-[14px] font-semibold text-foreground">{selectedDeal.name}</div>
+                    <div className="text-[12px] text-muted-foreground">{selectedDeal.accountName}</div>
+                  </div>
+                  <Badge variant="outline" className="text-[11px] px-2.5 py-1 font-semibold">${selectedDeal.amount.toLocaleString()}</Badge>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="text-center p-2 rounded bg-background border border-border/30">
+                    <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Stage</div>
+                    <div className="text-[13px] font-bold">{selectedDeal.stage}</div>
+                  </div>
+                  <div className="text-center p-2 rounded bg-background border border-border/30">
+                    <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Forecast</div>
+                    <div className="text-[13px] font-bold">{selectedDeal.forecastCategory}</div>
+                  </div>
+                  <div className="text-center p-2 rounded bg-background border border-border/30">
+                    <div className="text-[10px] text-muted-foreground uppercase tracking-wide">Close Date</div>
+                    <div className="text-[13px] font-bold">{selectedDeal.closeDate || "N/A"}</div>
+                  </div>
+                </div>
+              </div>
+
+              <Button
+                onClick={generateSummary}
+                disabled={isGenerating}
+                className="w-full h-11 text-[14px] font-semibold bg-indigo-600 hover:bg-indigo-700 text-white"
+                data-testid="button-generate-summary"
+              >
+                {isGenerating ? (
+                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Generating Summary...</>
+                ) : (
+                  <><Brain className="h-4 w-4 mr-2" />Generate AI Deal Summary</>
+                )}
+              </Button>
+            </div>
+          )}
+
+          {summaryContent && (
+            <div className="mt-4 p-4 rounded-lg bg-muted/30 border border-border/40 max-h-[500px] overflow-y-auto" data-testid="deal-summary-output">
+              {renderSummaryContent(summaryContent)}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

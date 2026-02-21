@@ -56,6 +56,8 @@ import {
   type QmiSession, type InsertQmiSession,
   type QmiMessage, type InsertQmiMessage,
   type AdhocDashboard, type InsertAdhocDashboard,
+  type DealCoachingSession, type InsertDealCoachingSession,
+  type DealCoachingMessage, type InsertDealCoachingMessage,
   users, tenants, opportunities, forecastEntries, forecastTerritories,
   alerts, activities, dealNotes, dealHistory, kpiSnapshots, quotas,
   personas, dataUploads, rubyActionPlans, forecastSnapshots,
@@ -79,6 +81,8 @@ import {
   qmiSessions,
   qmiMessages,
   adhocDashboards,
+  dealCoachingSessions,
+  dealCoachingMessages,
 } from "@shared/schema";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -305,6 +309,13 @@ export interface IStorage {
   createAdhocDashboard(dashboard: InsertAdhocDashboard): Promise<AdhocDashboard>;
   updateAdhocDashboard(id: number, tenantId: number, data: Partial<AdhocDashboard>): Promise<AdhocDashboard | undefined>;
   deleteAdhocDashboard(id: number, tenantId: number): Promise<void>;
+
+  createDealCoachingSession(session: InsertDealCoachingSession): Promise<DealCoachingSession>;
+  getDealCoachingSessions(tenantId: number, opportunityId?: number): Promise<DealCoachingSession[]>;
+  getDealCoachingSession(id: number, tenantId: number): Promise<DealCoachingSession | undefined>;
+  updateDealCoachingSession(id: number, tenantId: number, data: Partial<DealCoachingSession>): Promise<DealCoachingSession | undefined>;
+  createDealCoachingMessage(message: InsertDealCoachingMessage): Promise<DealCoachingMessage>;
+  getDealCoachingMessages(sessionId: number): Promise<DealCoachingMessage[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1866,6 +1877,37 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAdhocDashboard(id: number, tenantId: number): Promise<void> {
     await db.delete(adhocDashboards).where(and(eq(adhocDashboards.id, id), eq(adhocDashboards.tenantId, tenantId)));
+  }
+
+  async createDealCoachingSession(session: InsertDealCoachingSession): Promise<DealCoachingSession> {
+    const [created] = await db.insert(dealCoachingSessions).values(session).returning();
+    return created;
+  }
+
+  async getDealCoachingSessions(tenantId: number, opportunityId?: number): Promise<DealCoachingSession[]> {
+    if (opportunityId) {
+      return db.select().from(dealCoachingSessions).where(and(eq(dealCoachingSessions.tenantId, tenantId), eq(dealCoachingSessions.opportunityId, opportunityId))).orderBy(desc(dealCoachingSessions.createdAt));
+    }
+    return db.select().from(dealCoachingSessions).where(eq(dealCoachingSessions.tenantId, tenantId)).orderBy(desc(dealCoachingSessions.createdAt));
+  }
+
+  async getDealCoachingSession(id: number, tenantId: number): Promise<DealCoachingSession | undefined> {
+    const [session] = await db.select().from(dealCoachingSessions).where(and(eq(dealCoachingSessions.id, id), eq(dealCoachingSessions.tenantId, tenantId)));
+    return session;
+  }
+
+  async updateDealCoachingSession(id: number, tenantId: number, data: Partial<DealCoachingSession>): Promise<DealCoachingSession | undefined> {
+    const [updated] = await db.update(dealCoachingSessions).set(data).where(and(eq(dealCoachingSessions.id, id), eq(dealCoachingSessions.tenantId, tenantId))).returning();
+    return updated;
+  }
+
+  async createDealCoachingMessage(message: InsertDealCoachingMessage): Promise<DealCoachingMessage> {
+    const [created] = await db.insert(dealCoachingMessages).values(message).returning();
+    return created;
+  }
+
+  async getDealCoachingMessages(sessionId: number): Promise<DealCoachingMessage[]> {
+    return db.select().from(dealCoachingMessages).where(eq(dealCoachingMessages.sessionId, sessionId)).orderBy(dealCoachingMessages.createdAt);
   }
 }
 
