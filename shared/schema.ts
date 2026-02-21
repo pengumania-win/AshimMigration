@@ -78,6 +78,7 @@ export const opportunities = pgTable("opportunities", {
   accountClassification: text("account_classification"),
   accountCountry: text("account_country"),
   accountOwnerId: text("account_owner_id"),
+  accountOwnerEmail: text("account_owner_email"),
   accountSubVertical: text("account_sub_vertical"),
   accountTopAccount: boolean("account_top_account"),
   accountTopAccountGtm: boolean("account_top_account_gtm"),

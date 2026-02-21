@@ -292,6 +292,8 @@ export const UPLOAD_HEADER_MAP: Record<string, string> = {
   "Account Classification": "accountClassification",
   "Account Country": "accountCountry",
   "Account Owner Id": "accountOwnerId",
+  "Account owner email": "accountOwnerEmail",
+  "Account Owner Email": "accountOwnerEmail",
   "Account Sub Vertical": "accountSubVertical",
   "Account Top Account": "accountTopAccount",
   "Account Top Account GTM": "accountTopAccountGtm",
