@@ -69,7 +69,7 @@ import { useAuth } from "@/lib/auth";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const { theme, setTheme, resolved } = useTheme();
   const { compact, compactLevel, setCompactLevel, toggleCompact } = useCompact();
   const { tickerVisible, toggleTicker } = useTicker();
@@ -433,6 +433,59 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setToolError(null);
   };
 
+  const VALID_NAV_ROUTES = [
+    "/app/dashboard", "/app/forecast", "/app/forecast/bridge", "/app/forecast/builder",
+    "/app/ruby", "/app/alerts", "/app/mgr-workspace", "/app/ae-workspace",
+    "/app/my-actions", "/app/admin", "/app/account", "/app/deal",
+    "/app/sell-more", "/app/admin/risk-rules", "/app/admin/quotas",
+  ];
+
+  const NAV_ROUTE_NAMES: Record<string, string> = {
+    "/app/dashboard": "Dashboard",
+    "/app/forecast": "Forecast",
+    "/app/forecast/bridge": "Forecast Bridge",
+    "/app/forecast/builder": "Forecast Builder",
+    "/app/ruby": "Account Management",
+    "/app/alerts": "Alerts",
+    "/app/mgr-workspace": "Manager Workspace",
+    "/app/ae-workspace": "AE Workspace",
+    "/app/my-actions": "My Actions",
+    "/app/admin": "Admin Center",
+    "/app/account": "Account Dashboard",
+    "/app/deal": "Deal Detail",
+    "/app/sell-more": "Manager Workspace",
+  };
+
+  const isValidNavRoute = (path: string): boolean => {
+    const basePath = path.split("?")[0].replace(/\/\d+$/, "");
+    return VALID_NAV_ROUTES.some(r => basePath === r || basePath.startsWith(r + "/"));
+  };
+
+  const getNavLabel = (path: string): string => {
+    const basePath = path.split("?")[0].replace(/\/\d+$/, "");
+    return NAV_ROUTE_NAMES[basePath] || basePath;
+  };
+
+  const navExecutedRef = useRef(false);
+
+  const checkAndNavigate = (text: string) => {
+    if (navExecutedRef.current) return;
+    const navMatch = text.match(/\[\[NAV:\s*(\/app\/[^\]\s]+)\s*\]\]/);
+    if (navMatch) {
+      const target = navMatch[1];
+      if (isValidNavRoute(target)) {
+        navExecutedRef.current = true;
+        setTimeout(() => setLocation(target), 300);
+      }
+    }
+  };
+
+  const cleanNavTags = (text: string): string => {
+    return text.replace(/\[\[NAV:\s*(\/app\/[^\]\s]+)\s*\]\]/g, (_, path) => {
+      return `**Navigating to ${getNavLabel(path)}...**`;
+    });
+  };
+
   const sendAgentMessage = async () => {
     if (!runningAgent || !agentChatInput.trim() || agentChatStreaming) return;
     const userMsg = agentChatInput.trim();
@@ -440,6 +493,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setAgentChatMessages(prev => [...prev, { role: "user", content: userMsg }]);
     setAgentChatStreaming(true);
     setAgentCurrentResponse("");
+    navExecutedRef.current = false;
     const ctx = getPageContext();
     try {
       const res = await authFetch(`/api/user-agents/${runningAgent.id}/run`, {
@@ -470,12 +524,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               if (json.content) {
                 accumulated += json.content;
                 setAgentCurrentResponse(accumulated);
+                checkAndNavigate(accumulated);
               }
             } catch {}
           }
         }
       }
-      setAgentChatMessages(prev => [...prev, { role: "assistant", content: accumulated }]);
+      const cleanedResponse = cleanNavTags(accumulated);
+      setAgentChatMessages(prev => [...prev, { role: "assistant", content: cleanedResponse }]);
       setAgentCurrentResponse("");
     } catch {
       setAgentChatMessages(prev => [...prev, { role: "assistant", content: "Sorry, I encountered an error. Please try again." }]);
