@@ -1041,14 +1041,16 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
             if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
             ownerGroups.get(owner)!.push(o);
           }
-          Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
-            const buckets = computeBuckets(ownerOpps);
-            enriched.push({
-              id: 0, tenantId, territoryId: `owner-${leafId}|${owner}`, name: owner,
-              ownerName: owner, parentTerritoryId: leafId,
-              quota: 0, ...buckets, coverage: 0,
+          if (ownerGroups.size > 1 || (ownerGroups.size === 1 && !ownerGroups.has("Unassigned"))) {
+            Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
+              const buckets = computeBuckets(ownerOpps);
+              enriched.push({
+                id: 0, tenantId, territoryId: `owner-${leafId}|${owner}`, name: owner,
+                ownerName: owner, parentTerritoryId: leafId,
+                quota: 0, ...buckets, coverage: 0,
+              });
             });
-          });
+          }
         }
       } else {
         const territoryOwnerList = await storage.getTerritoryOwners(tenantId);
@@ -1125,9 +1127,11 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
               if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
               ownerGroups.get(owner)!.push(o);
             }
-            Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
-              enriched.push(buildTerritoryFromOpps(`owner-${regionKey}|${owner}`, owner, `region-${regionKey}`, ownerOpps, owner));
-            });
+            if (ownerGroups.size > 1 || (ownerGroups.size === 1 && !ownerGroups.has("Unassigned"))) {
+              Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
+                enriched.push(buildTerritoryFromOpps(`owner-${regionKey}|${owner}`, owner, `region-${regionKey}`, ownerOpps, owner));
+              });
+            }
           });
         } else {
           Array.from(regionMap.entries()).forEach(([regionKey, { geo, area, opps: regionOpps }]) => {
@@ -1140,9 +1144,11 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
               if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
               ownerGroups.get(owner)!.push(o);
             }
-            Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
-              enriched.push(buildTerritoryFromOpps(`owner-${regionKey}|${owner}`, owner, `region-${regionKey}`, ownerOpps, owner));
-            });
+            if (ownerGroups.size > 1 || (ownerGroups.size === 1 && !ownerGroups.has("Unassigned"))) {
+              Array.from(ownerGroups.entries()).forEach(([owner, ownerOpps]) => {
+                enriched.push(buildTerritoryFromOpps(`owner-${regionKey}|${owner}`, owner, `region-${regionKey}`, ownerOpps, owner));
+              });
+            }
           });
         }
       }
@@ -1244,36 +1250,56 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
               acctOwnerMap.get(acctOwnerKey)!.accounts.set(accountKey, accountOpps);
             }
 
-            for (const [acctOwnerKey, { ownerName: aoName, accounts: ownerAccounts }] of acctOwnerMap.entries()) {
-              const ownerId = `acctview-owner-${geo}-${area}-${region}-${acctOwnerKey}`;
-              let ownerTotals = { closedWonBooked: 0, cwp: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, discovery: 0 };
+            const showOwnerLevel = acctOwnerMap.size > 1 || (acctOwnerMap.size === 1 && !acctOwnerMap.has("Unassigned"));
 
-              for (const [accountKey, accountOpps] of ownerAccounts.entries()) {
+            if (showOwnerLevel) {
+              for (const [acctOwnerKey, { ownerName: aoName, accounts: ownerAccounts }] of acctOwnerMap.entries()) {
+                const ownerId = `acctview-owner-${geo}-${area}-${region}-${acctOwnerKey}`;
+                let ownerTotals = { closedWonBooked: 0, cwp: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, discovery: 0 };
+
+                for (const [accountKey, accountOpps] of ownerAccounts.entries()) {
+                  const amounts = calcAmounts(accountOpps);
+                  ownerTotals.closedWonBooked += amounts.closedWonBooked;
+                  ownerTotals.cwp += amounts.cwp;
+                  ownerTotals.closedWon += amounts.closedWon;
+                  ownerTotals.committed += amounts.committed;
+                  ownerTotals.probable += amounts.probable;
+                  ownerTotals.upside += amounts.upside;
+                  ownerTotals.discovery += amounts.discovery;
+
+                  result.push(makeNode(`acctview-account-${accountKey}`, accountOpps[0]._accountName, ownerId, amounts, {
+                    accountIdLong: accountKey,
+                    oppCount: accountOpps.length,
+                  }));
+                }
+
+                const otp = ownerTotals.committed + ownerTotals.probable + ownerTotals.upside + ownerTotals.discovery;
+                result.push(makeNode(ownerId, aoName, regionId, { ...ownerTotals, totalPipeline: otp, mathForecast: ownerTotals.closedWon + ownerTotals.committed + ownerTotals.probable }, { isAccountOwner: true }));
+
+                regionTotals.closedWonBooked += ownerTotals.closedWonBooked;
+                regionTotals.cwp += ownerTotals.cwp;
+                regionTotals.closedWon += ownerTotals.closedWon;
+                regionTotals.committed += ownerTotals.committed;
+                regionTotals.probable += ownerTotals.probable;
+                regionTotals.upside += ownerTotals.upside;
+                regionTotals.discovery += ownerTotals.discovery;
+              }
+            } else {
+              for (const [accountKey, accountOpps] of regionAccounts.entries()) {
                 const amounts = calcAmounts(accountOpps);
-                ownerTotals.closedWonBooked += amounts.closedWonBooked;
-                ownerTotals.cwp += amounts.cwp;
-                ownerTotals.closedWon += amounts.closedWon;
-                ownerTotals.committed += amounts.committed;
-                ownerTotals.probable += amounts.probable;
-                ownerTotals.upside += amounts.upside;
-                ownerTotals.discovery += amounts.discovery;
+                regionTotals.closedWonBooked += amounts.closedWonBooked;
+                regionTotals.cwp += amounts.cwp;
+                regionTotals.closedWon += amounts.closedWon;
+                regionTotals.committed += amounts.committed;
+                regionTotals.probable += amounts.probable;
+                regionTotals.upside += amounts.upside;
+                regionTotals.discovery += amounts.discovery;
 
-                result.push(makeNode(`acctview-account-${accountKey}`, accountOpps[0]._accountName, ownerId, amounts, {
+                result.push(makeNode(`acctview-account-${accountKey}`, accountOpps[0]._accountName, regionId, amounts, {
                   accountIdLong: accountKey,
                   oppCount: accountOpps.length,
                 }));
               }
-
-              const otp = ownerTotals.committed + ownerTotals.probable + ownerTotals.upside + ownerTotals.discovery;
-              result.push(makeNode(ownerId, aoName, regionId, { ...ownerTotals, totalPipeline: otp, mathForecast: ownerTotals.closedWon + ownerTotals.committed + ownerTotals.probable }, { isAccountOwner: true }));
-
-              regionTotals.closedWonBooked += ownerTotals.closedWonBooked;
-              regionTotals.cwp += ownerTotals.cwp;
-              regionTotals.closedWon += ownerTotals.closedWon;
-              regionTotals.committed += ownerTotals.committed;
-              regionTotals.probable += ownerTotals.probable;
-              regionTotals.upside += ownerTotals.upside;
-              regionTotals.discovery += ownerTotals.discovery;
             }
 
             const rtp = regionTotals.committed + regionTotals.probable + regionTotals.upside + regionTotals.discovery;
@@ -5154,6 +5180,9 @@ Return your response as JSON with this structure:
           segmentReportingQuarterFcstChurn: parseFloat(mapped.segmentReportingQuarterFcstChurn) || null,
           ownerId: mapped.ownerId || null,
           ownerName: mapped.ownerName || null,
+          opportunityOwnerFullName: mapped.opportunityOwnerFullName || null,
+          opportunityOwnerEmail: mapped.opportunityOwnerEmail || null,
+          opportunityOwnerRoleName: mapped.opportunityOwnerRoleName || null,
           probability: parseFloat(mapped.probability) || null,
           competition: mapped.competition || null,
           recordTypeName: mapped.recordTypeName || null,
