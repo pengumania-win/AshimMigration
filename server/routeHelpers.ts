@@ -166,7 +166,7 @@ export async function getPersonaScopedAccountKeys(req: Request): Promise<Set<str
   const tenantId = req.session?.tenantId ?? (req as any).user?.tenantId;
   if (!tenantId) return null;
 
-  if (pName === "customer success manager" || pName === "execution user") {
+  if (pName === "customer success manager" || pName === "execution user" || pName === "account executive") {
     const keys = new Set<string>();
 
     const assignments = await storage.getAccountFunctionalAssignments(tenantId);
@@ -176,7 +176,7 @@ export async function getPersonaScopedAccountKeys(req: Request): Promise<Set<str
       }
     }
 
-    if (pName === "execution user") {
+    if (pName === "execution user" || pName === "account executive") {
       const allSwatTeams = await storage.getSwatTeams(tenantId);
       for (const team of allSwatTeams) {
         const members = await storage.getSwatMembers(team.id, tenantId);
