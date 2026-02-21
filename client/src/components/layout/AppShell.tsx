@@ -110,6 +110,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
   const [expandedTemplates, setExpandedTemplates] = useState<Set<number>>(new Set());
   const [aiMode, setAiMode] = useState<"direct" | "chat">("direct");
+  const [personalizeAgentName, setPersonalizeAgentName] = useState("");
   const [chatMessages, setChatMessages] = useState<{ role: string; content: string }[]>([]);
   const [chatStreaming, setChatStreaming] = useState(false);
   const [chatCurrentResponse, setChatCurrentResponse] = useState("");
@@ -231,10 +232,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       const res = await apiRequest("POST", "/api/ai/improve-agent", {
         instructions: aiQuery,
         parentTemplateId: selectedTemplateId,
+        ...(personalizeAgentName.trim() && { name: personalizeAgentName.trim() }),
       });
       const newAgent = await res.json();
       setAiResult({ success: true, message: `Created "${newAgent.name}" under the selected template.`, agent: newAgent });
       setAiQuery("");
+      setPersonalizeAgentName("");
       refetchUserAgents();
       setExpandedTemplates(prev => new Set(prev).add(selectedTemplateId));
     } catch (err) {
@@ -306,12 +309,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       const res = await apiRequest("POST", "/api/ai/improve-agent", {
         instructions: `Based on this conversation about customization:\n\nUser requests: ${allUserMsgs}\n\nAI recommendations: ${lastAssistantMsg.content}`,
         parentTemplateId: selectedTemplateId,
+        ...(personalizeAgentName.trim() && { name: personalizeAgentName.trim() }),
       });
       const newAgent = await res.json();
       setAiResult({ success: true, message: `Created "${newAgent.name}" from your conversation.`, agent: newAgent });
       refetchUserAgents();
       setExpandedTemplates(prev => new Set(prev).add(selectedTemplateId));
       setChatMessages([]);
+      setPersonalizeAgentName("");
     } catch (err) {
       setAiResult({ success: false, message: "Failed to create agent. Please try again." });
     }
@@ -1038,6 +1043,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                           <option key={t.id} value={t.id}>{t.name} ({t.category})</option>
                         ))}
                       </select>
+
+                      <input
+                        value={personalizeAgentName}
+                        onChange={e => setPersonalizeAgentName(e.target.value)}
+                        placeholder="Name your personalized agent (optional)..."
+                        className="w-full h-8 text-xs rounded-md bg-muted/50 border border-border/50 px-2.5 mb-2 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                        data-testid="input-personalize-agent-name"
+                      />
 
                       <div className="flex items-center gap-1 mb-2">
                         <button onClick={() => setAiMode("direct")} className={`flex items-center gap-1.5 h-7 px-3 rounded-md text-[11px] font-medium transition-all ${aiMode === "direct" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`} data-testid="btn-mode-direct">

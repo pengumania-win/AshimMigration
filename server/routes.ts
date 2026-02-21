@@ -6228,7 +6228,7 @@ Be helpful, concise, and specific. Reference real data when available. Format re
     try {
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
-      const { instructions, parentTemplateId } = req.body;
+      const { instructions, parentTemplateId, name: userProvidedName } = req.body;
       if (!instructions) return res.status(400).json({ message: "instructions is required" });
       if (!parentTemplateId) return res.status(400).json({ message: "parentTemplateId is required" });
 
@@ -6286,7 +6286,7 @@ Generate an improved agent that builds on the parent template but incorporates t
         tenantId,
         userId,
         parentTemplateId,
-        name: generated.name || `${parentTemplate.name} (Custom)`,
+        name: userProvidedName || generated.name || `${parentTemplate.name} (Custom)`,
         description: generated.description || "",
         customPrompt: generated.customPrompt || instructions,
         isActive: true,
