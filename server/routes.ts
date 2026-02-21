@@ -5879,7 +5879,7 @@ Return your response as JSON with this structure:
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
       const agentId = parseInt(req.params.id);
-      const { tool, context } = req.body;
+      const { tool, context, pageContext } = req.body;
       if (!tool) return res.status(400).json({ message: "tool is required" });
 
       const agent = await storage.getUserAgent(agentId, tenantId, userId);
@@ -5888,49 +5888,91 @@ Return your response as JSON with this structure:
         return res.status(400).json({ message: `Agent does not have the "${tool}" tool enabled` });
       }
 
+      let enrichedContext = context || "";
+      if (pageContext) {
+        if (pageContext.page === "account" && pageContext.entityId) {
+          try {
+            const allOpps = await storage.getOpportunities(tenantId);
+            const acctKey = pageContext.entityId;
+            const opps = allOpps.filter(o => (o.ultimateParentIdLong || o.accountIdLong) === acctKey || (o.accountIdLong || o.ultimateParentIdLong) === acctKey);
+            const accountName = opps[0]?.ultimateParentName || opps[0]?.accountName || acctKey;
+            const openOpps = opps.filter(o => {
+              const st = (o.stage || "").toLowerCase();
+              return !st.includes("closed");
+            });
+            enrichedContext += `\n\nAccount Data for "${accountName}":
+- Total Opportunities: ${opps.length}
+- Open Pipeline: ${openOpps.length} deals
+- Key Deals: ${openOpps.slice(0, 5).map(o => `${o.name || o.opportunityId} ($${(getOppIarr(o) || 0).toLocaleString()}, ${o.forecastCategory || "N/A"})`).join("; ")}`;
+          } catch {}
+        } else if (pageContext.page === "deal" && pageContext.entityId) {
+          try {
+            const opp = await storage.getOpportunity(parseInt(pageContext.entityId));
+            if (opp && opp.tenantId === tenantId) {
+              enrichedContext += `\n\nDeal Data:
+- Name: ${opp.name || opp.opportunityId}
+- Customer: ${opp.customerName || "N/A"}
+- Amount (iARR): $${(opp.iArr || 0).toLocaleString()}
+- Stage: ${opp.stage || "N/A"}
+- Forecast Tag: ${opp.forecastTag || "N/A"}
+- Close Date: ${opp.closeDate || "N/A"}
+- Status: ${opp.status || "N/A"}`;
+            }
+          } catch {}
+        }
+        enrichedContext += `\n\nCurrent Page: ${pageContext.label || pageContext.page}`;
+      }
+
       const openai = new OpenAI({
         apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
         baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
       });
 
       let systemPrompt = "";
-      let outputFormat = "";
 
       if (tool === "email_draft") {
         systemPrompt = `You are an AI assistant that drafts professional sales emails. The user's agent has these instructions: ${agent.customPrompt || "General sales agent"}.
 
-Based on the context provided, draft a professional email with:
-- Subject line
-- Email body
+Based on the context provided (including real account/deal data), draft a professional email with:
+- A clear Subject line
+- A well-structured Email body
 
-Keep the tone professional but warm. Be concise and action-oriented.`;
-        outputFormat = "Return JSON with fields: subject, body";
+Use the real account and deal data to make the email specific and relevant. Keep the tone professional but warm. Be concise and action-oriented.
+
+Format your response as:
+**Subject:** [subject line]
+
+**Body:**
+[email body]`;
       } else if (tool === "create_action") {
         systemPrompt = `You are an AI assistant that creates actionable task items for sales teams. The user's agent has these instructions: ${agent.customPrompt || "General sales agent"}.
 
-Based on the context provided, create a specific, actionable task with:
+Based on the context provided (including real account/deal data), create a specific, actionable task with:
 - Task title (short, action-oriented)
-- Description (what specifically needs to be done)
+- Description (what specifically needs to be done, referencing real data)
 - Priority (high/medium/low)
-- Suggested due date timeframe (e.g., "within 3 days", "this week")`;
-        outputFormat = "Return JSON with fields: title, description, priority, dueTimeframe";
+- Suggested due date timeframe
+
+Format your response clearly with labeled sections.`;
       } else if (tool === "meeting_prep") {
         systemPrompt = `You are an AI assistant that prepares meeting briefings for sales teams. The user's agent has these instructions: ${agent.customPrompt || "General sales agent"}.
 
-Based on the context provided, create a meeting prep brief with:
-- Key talking points (3-5 bullets)
-- Potential objections and responses
-- Recommended next steps`;
-        outputFormat = "Return JSON with fields: talkingPoints (array), objections (array of {objection, response}), nextSteps (array)";
+Based on the context provided (including real account/deal data), create a meeting prep brief with:
+- Key talking points (3-5 bullets with specific data references)
+- Potential objections and suggested responses
+- Recommended next steps
+
+Format your response clearly with labeled sections.`;
       } else if (tool === "deal_analysis") {
         systemPrompt = `You are an AI assistant that analyzes deals for sales teams. The user's agent has these instructions: ${agent.customPrompt || "General sales agent"}.
 
-Based on the context provided, provide deal analysis with:
-- Risk assessment (high/medium/low with explanation)
-- Win probability estimate
+Based on the context provided (including real deal data), provide deal analysis with:
+- Risk assessment (high/medium/low with data-driven explanation)
+- Win probability estimate with reasoning
 - Key factors affecting the deal
-- Recommended actions`;
-        outputFormat = "Return JSON with fields: riskLevel, riskExplanation, winProbability, keyFactors (array), recommendedActions (array)";
+- Recommended actions
+
+Format your response clearly with labeled sections.`;
       } else {
         return res.status(400).json({ message: `Unknown tool: ${tool}` });
       }
@@ -5942,8 +5984,8 @@ Based on the context provided, provide deal analysis with:
       const stream = await openai.chat.completions.create({
         model: "gpt-4o-mini",
         messages: [
-          { role: "system", content: `${systemPrompt}\n\n${outputFormat}` },
-          { role: "user", content: context || "General context - provide a helpful example" },
+          { role: "system", content: systemPrompt },
+          { role: "user", content: enrichedContext || "No specific context provided." },
         ],
         max_tokens: 2000,
         temperature: 0.7,

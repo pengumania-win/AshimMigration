@@ -125,11 +125,55 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
   const AVAILABLE_TOOLS = [
-    { id: "email_draft", label: "Email Draft", icon: "Mail", description: "Draft professional sales emails" },
-    { id: "create_action", label: "Create Action", icon: "ClipboardCheck", description: "Generate actionable task items" },
-    { id: "meeting_prep", label: "Meeting Prep", icon: "Briefcase", description: "Prepare meeting briefings" },
-    { id: "deal_analysis", label: "Deal Analysis", icon: "BarChart", description: "Analyze deal risk and win probability" },
+    { id: "email_draft", label: "Email Draft", icon: "Mail", description: "Draft professional sales emails", requiredPages: ["account", "deal"], needsEntity: true },
+    { id: "create_action", label: "Create Action", icon: "ClipboardCheck", description: "Generate actionable task items", requiredPages: ["account", "deal", "dashboard", "pipeline", "forecast", "ae-workspace", "my-actions", "mgr-workspace"], needsEntity: false },
+    { id: "meeting_prep", label: "Meeting Prep", icon: "Briefcase", description: "Prepare meeting briefings", requiredPages: ["account", "deal"], needsEntity: true },
+    { id: "deal_analysis", label: "Deal Analysis", icon: "BarChart", description: "Analyze deal risk and win probability", requiredPages: ["deal", "pipeline", "forecast"], needsEntity: false },
   ];
+
+  const getPageContext = (): { page: string; label: string; entityId?: string; entityName?: string } => {
+    const params = new URLSearchParams(window.location.search);
+    if (location.startsWith("/app/account")) {
+      const key = params.get("key") || "";
+      return { page: "account", label: "Account Dashboard", entityId: key, entityName: key };
+    }
+    if (location.startsWith("/app/deal/")) {
+      const id = location.split("/app/deal/")[1];
+      return { page: "deal", label: "Deal Detail", entityId: id };
+    }
+    if (location === "/app/dashboard") return { page: "dashboard", label: "Dashboard" };
+    if (location === "/app/forecast") return { page: "forecast", label: "Forecast" };
+    if (location.startsWith("/app/forecast/builder")) return { page: "forecast", label: "Forecast Builder" };
+    if (location.startsWith("/app/forecast/bridge")) return { page: "forecast", label: "Forecast Bridge" };
+    if (location === "/app/ruby") return { page: "pipeline", label: "Account Management" };
+    if (location.startsWith("/app/mgr-workspace") || location.startsWith("/app/sell-more")) return { page: "mgr-workspace", label: "Mgr Workspace" };
+    if (location === "/app/my-actions") return { page: "my-actions", label: "My Actions" };
+    if (location === "/app/ae-workspace") return { page: "ae-workspace", label: "AE Workspace" };
+    if (location === "/app/alerts") return { page: "alerts", label: "Alerts" };
+    if (location.startsWith("/app/admin")) return { page: "admin", label: "Admin Center" };
+    return { page: "other", label: "RevPulse" };
+  };
+
+  const isToolCompatible = (toolId: string): { compatible: boolean; message?: string } => {
+    const tool = AVAILABLE_TOOLS.find(t => t.id === toolId);
+    if (!tool) return { compatible: false, message: "Unknown tool." };
+    const ctx = getPageContext();
+    if (!tool.requiredPages.includes(ctx.page)) {
+      const friendlyPages = tool.requiredPages.filter(p => !["mgr-workspace", "my-actions", "ae-workspace"].includes(p)).map(p => {
+        if (p === "account") return "Account Dashboard";
+        if (p === "deal") return "Deal Detail";
+        if (p === "dashboard") return "Dashboard";
+        if (p === "pipeline") return "Account Management";
+        if (p === "forecast") return "Forecast";
+        return p;
+      });
+      return { compatible: false, message: `"${tool.label}" requires context from: ${friendlyPages.join(", ")}. Navigate to one of those pages first.` };
+    }
+    if (tool.needsEntity && (ctx.page === "account" || ctx.page === "deal") && !ctx.entityId) {
+      return { compatible: false, message: `"${tool.label}" needs a specific ${ctx.page === "account" ? "account" : "deal"} selected. Please open a specific ${ctx.page === "account" ? "account" : "deal"} first.` };
+    }
+    return { compatible: true };
+  };
 
   const { data: userAgents = [], refetch: refetchUserAgents } = useQuery<any[]>({
     queryKey: ["/api/user-agents"],
@@ -290,9 +334,31 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setNewAgentTools(prev => prev.includes(toolId) ? prev.filter(t => t !== toolId) : [...prev, toolId]);
   };
 
+  const [toolError, setToolError] = useState<string | null>(null);
+
   const executeAgentTool = async (agentId: number, tool: string) => {
+    const compat = isToolCompatible(tool);
+    if (!compat.compatible) {
+      setToolError(compat.message || "This tool cannot be used on this page.");
+      setExecutingTool(null);
+      return;
+    }
+    setToolError(null);
+    const ctx = getPageContext();
+    let autoContext = "";
+    if (ctx.page === "account" && ctx.entityId) {
+      autoContext = `Account: ${ctx.entityName || ctx.entityId}`;
+    } else if (ctx.page === "deal" && ctx.entityId) {
+      autoContext = `Deal ID: ${ctx.entityId}`;
+    } else if (ctx.page === "dashboard") {
+      autoContext = "Executive dashboard overview";
+    } else if (ctx.page === "forecast") {
+      autoContext = `Forecast view: ${ctx.label}`;
+    } else if (ctx.page === "pipeline") {
+      autoContext = "Account management / pipeline view";
+    }
     setExecutingTool({ agentId, tool });
-    setToolContext("");
+    setToolContext(autoContext);
     setToolResult("");
     setToolStreaming(false);
   };
@@ -301,11 +367,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (!executingTool || toolStreaming) return;
     setToolStreaming(true);
     setToolResult("");
+    const ctx = getPageContext();
     try {
       const res = await authFetch(`/api/user-agents/${executingTool.agentId}/execute-tool`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tool: executingTool.tool, context: toolContext }),
+        body: JSON.stringify({
+          tool: executingTool.tool,
+          context: toolContext,
+          pageContext: { page: ctx.page, label: ctx.label, entityId: ctx.entityId, entityName: ctx.entityName },
+        }),
       });
       if (!res.ok) throw new Error("Failed");
       const reader = res.body?.getReader();
@@ -692,10 +763,31 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         Create New Agent
                       </button>
                     </div>
-                    <button onClick={() => { setAiSearchOpen(false); setExecutingTool(null); }} className="p-1.5 rounded-md text-muted-foreground hover:bg-accent" data-testid="btn-ai-agent-close">
+                    <button onClick={() => { setAiSearchOpen(false); setExecutingTool(null); setToolError(null); }} className="p-1.5 rounded-md text-muted-foreground hover:bg-accent" data-testid="btn-ai-agent-close">
                       <X className="size-3.5" />
                     </button>
                   </div>
+
+                  <div className="px-3 py-1.5 border-t border-border/30 bg-muted/10 flex items-center gap-2">
+                    <span className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold">Context:</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" data-testid="page-context-badge">
+                      {getPageContext().label}
+                      {getPageContext().entityName && ` - ${getPageContext().entityName}`}
+                    </span>
+                  </div>
+
+                  {toolError && (
+                    <div className="mx-3 mt-2 p-2.5 rounded-lg text-xs bg-amber-50 text-amber-800 dark:bg-amber-900/20 dark:text-amber-300 flex items-start gap-2" data-testid="tool-error">
+                      <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-medium mb-0.5">Cannot run this tool here</p>
+                        <p className="text-[11px]">{toolError}</p>
+                      </div>
+                      <button onClick={() => setToolError(null)} className="ml-auto shrink-0 p-0.5 hover:bg-amber-100 dark:hover:bg-amber-800/30 rounded">
+                        <X className="size-3" />
+                      </button>
+                    </div>
+                  )}
 
                   {executingTool && (
                     <div className="p-3 border-t border-border/50">
