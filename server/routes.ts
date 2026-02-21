@@ -5121,6 +5121,7 @@ Return your response as JSON with this structure:
           accountClassification: mapped.accountClassification || null,
           accountCountry: mapped.accountCountry || null,
           accountOwnerId: mapped.accountOwnerId || null,
+          accountOwnerEmail: mapped.accountOwnerEmail || null,
           accountSubVertical: mapped.accountSubVertical || null,
           accountTopAccount: mapped.accountTopAccount === true || mapped.accountTopAccount === "true" || null,
           accountTopAccountGtm: mapped.accountTopAccountGtm === true || mapped.accountTopAccountGtm === "true" || null,
