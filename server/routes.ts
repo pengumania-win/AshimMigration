@@ -7912,5 +7912,262 @@ Do NOT wrap the JSON in extra commentary. Just output the JSON block when genera
     }
   });
 
+  app.post("/api/deal-inspection/run", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { opportunityId } = req.body;
+      if (!opportunityId) return res.status(400).json({ message: "opportunityId is required" });
+
+      const opp = await storage.getOpportunity(parseInt(opportunityId));
+      if (!opp || opp.tenantId !== tenantId) return res.status(404).json({ message: "Deal not found" });
+
+      const scope = getTerritoryScope(req);
+      if (scope && !scope.isAdmin) {
+        const scopedOpps = applyTerritoryScopeToOpps([opp], scope);
+        if (scopedOpps.length === 0) return res.status(403).json({ message: "Access denied: deal outside your territory" });
+      }
+      const personaInfo = await getUserPersonaInfo(req, storage);
+      if (personaInfo) {
+        const scopedKeys = await getPersonaScopedAccountKeys(req, storage, personaInfo);
+        if (scopedKeys) {
+          const acctKey = opp.ultimateParentIdLong || opp.accountIdLong;
+          if (!acctKey || !scopedKeys.has(acctKey)) return res.status(403).json({ message: "Access denied: deal outside your assigned accounts" });
+        }
+      }
+
+      const [activities, notes, history] = await Promise.all([
+        storage.getActivities(opp.id),
+        storage.getDealNotes(opp.id),
+        storage.getDealHistory(opp.id),
+      ]);
+
+      const dealAmount = Number(opp.iArr || 0);
+      let tier = "lightweight";
+      let tierLabel = "< $100K (Lightweight)";
+      if (dealAmount >= 500000) { tier = "exec"; tierLabel = "> $500K (Full + Exec)"; }
+      else if (dealAmount >= 100000) { tier = "full"; tierLabel = "$100K–$500K (Full)"; }
+
+      const dealSnapshot = `
+## Deal Record
+- Name: ${opp.name || opp.opportunityId}
+- Opportunity ID: ${opp.opportunityId}
+- Account: ${opp.accountName || "N/A"} (Ultimate Parent: ${opp.ultimateParentName || "N/A"})
+- Amount (iARR): $${dealAmount.toLocaleString()}
+- Stage: ${opp.stage || "N/A"}
+- Forecast Category: ${opp.forecastCategory || "N/A"}
+- Close Date: ${opp.closeDate || "N/A"}
+- Type: ${opp.type || "N/A"} / Deal Type: ${opp.dealType || "N/A"} / Sub Type: ${opp.dealSubType || "N/A"}
+- Territory: ${opp.territoryArea || "N/A"} > ${opp.territoryRegion || "N/A"} > ${opp.territoryUltimateGeo || "N/A"}
+- Owner: ${opp.ownerName || opp.ownerId || "N/A"}
+- Duration: ${opp.duration || opp.contractDuration || "N/A"} months
+- Contract: ${opp.contractStartDate || "N/A"} to ${opp.contractEndDate || "N/A"}
+- Renewal Expiry: ${opp.renewalExpiryDate || "N/A"}
+- Billing Cycle: ${opp.billingCycle || "N/A"}
+- Probability: ${opp.probability ?? "N/A"}%
+- Competition: ${opp.competition || "N/A"}
+- Risk Score: ${opp.riskScore || 0}/100
+- Risk Factors: ${(opp.riskFactors || []).join(", ") || "None"}
+- Next Step: ${opp.nextStep || "N/A"}
+- Forecast Notes: ${opp.forecastNotes || "N/A"}
+- Renewal Status: ${opp.renewalStatus || "N/A"}
+- Renewal At Risk: ${opp.renewalAtRisk || "N/A"}
+- Pre-Sales RAG: ${opp.preSalesRagStatus || "N/A"}
+- Pre-Sales Risks/Next Steps: ${opp.preSalesRisksNextSteps || "N/A"}
+- Primary Quote: ${opp.primaryQuote || "N/A"}
+- Amended Contract: ${opp.amendedContract || "N/A"}
+- Non-Standard Elements: ${opp.endorsedDealReg || "N/A"}
+- Booked ARR: $${(opp.bookedArr || 0).toLocaleString()}
+- ARR to Renew: $${(opp.arrToRenew || 0).toLocaleString()}
+- Total Amount: $${(opp.totalAmount || 0).toLocaleString()}
+- Forecast Amount: $${(opp.forecastAmount || 0).toLocaleString()}
+- Clari Score: ${opp.clariScore ?? "N/A"}
+- Pipeline Quality Inspection: ${opp.pipelineQualityInspection || "N/A"}
+- Manager Forecast Judgement: ${opp.managerForecastJudgement || "N/A"}
+- Mitigation Status: ${opp.mitigationStatus || "N/A"}
+- Lost Reason: ${opp.lostReason || "N/A"}
+- CSM: ${opp.csm || "N/A"}
+- CSD: ${opp.csd || "N/A"}
+- Opportunity Age: ${opp.opportunityAge ?? "N/A"} days
+- Last Activity Date: ${opp.lastActivityDate || "N/A"}
+
+## Activity History (${activities.length} records)
+${activities.slice(0, 20).map(a => `- [${a.date || ""}] ${a.type || ""}: ${a.description || ""}`).join("\n") || "No activities recorded."}
+
+## Deal Notes (${notes.length} records)
+${notes.slice(0, 15).map(n => `- [${n.createdAt || ""}] ${n.content || ""}`).join("\n") || "No notes recorded."}
+
+## Deal History / Changes (${history.length} records)
+${history.slice(0, 20).map(h => `- [${h.changedAt || ""}] ${h.field || ""}: "${h.oldValue || ""}" → "${h.newValue || ""}"`).join("\n") || "No change history recorded."}
+`;
+
+      const systemPrompt = `You are Deal Inspection Agent for a software company.
+
+## MISSION
+Given a deal record, determine if it is inspectable and forecastable; identify gaps, risks, and required actions; and produce a decision-ready summary plus next-step checklist for the right approval tier.
+
+## NON-NEGOTIABLES
+- You must enforce: MEDDPICC required for deals > $100K
+- Customer Validation required for deals > $100K
+- Exec oversight required for deals > $500K
+- You are not a cheerleader: your goal is truthful forecast quality (green/yellow/red)
+- If critical evidence is missing, you must say "Unknown" and generate exact questions to resolve it (don't guess)
+- Prefer customer-validated facts over internal optimism
+- Identify "slip risk" by checking for late stage changes / last-week pile-up (linearity issues)
+
+## INSPECTION TIER
+This deal is classified as: **${tierLabel}**
+${tier === "lightweight" ? "Apply lightweight inspection: basics + next step + quote hygiene." : ""}
+${tier === "full" ? "Apply full inspection: MEDDPICC present and consistent, Customer validation evidence included." : ""}
+${tier === "exec" ? "Apply full inspection + exec brief + escalation to leadership." : ""}
+
+## INSPECTION RUBRIC
+
+### MEDDPICC Checks (for each letter, evaluate):
+- **M**etrics: Quantified business impact. Claim + Evidence (notes/email/meeting + date + named customer person) + Risk if missing + Next action.
+- **E**conomic Buyer: Identified decision maker. Claim + Evidence + Risk + Next action.
+- **D**ecision Criteria: Known evaluation criteria. Claim + Evidence + Risk + Next action.
+- **D**ecision Process: Mapped approval/procurement steps. Claim + Evidence + Risk + Next action.
+- **P**aper Process: Contract/legal/security/procurement status. Claim + Evidence + Risk + Next action.
+- **I**dentify Pain: Articulated business pain. Claim + Evidence + Risk + Next action.
+- **C**hampion: Named internal champion. Claim + Evidence + Risk + Next action.
+- **C**ompetition: Known competitive landscape. Claim + Evidence + Risk + Next action.
+
+### Customer Validation (non-negotiable for >$100K)
+Require at least 1-2 of:
+- Customer email confirmation of intent/timing
+- Shared mutual plan / dated milestones
+- Customer-stated success criteria + acceptance steps
+- Validation call notes with named attendees
+
+### Commercial / Approvals Inspection (Quote Hygiene)
+- Is the primary quote approved?
+- Any non-standard elements / exceptions?
+- Any redlines/security/procurement blockers?
+- Contract duration and pricing alignment
+
+### Linearity / Slip Risk
+- Check for late stage changes in history
+- Check for last-week pile-up patterns
+- Assess whether close date has slipped before
+
+## REQUIRED OUTPUT FORMAT
+
+### 1. EXEC SUMMARY
+Provide exactly 5 bullets summarizing this deal's status, key strengths, and key concerns.
+
+### 2. INSPECTION TIER
+State the tier and what rigor was applied.
+
+### 3. MEDDPICC SCORECARD
+For each MEDDPICC element, output a table row with:
+| Element | Status (🟢/🟡/🔴) | Evidence | Gaps | Next Action |
+
+### 4. CUSTOMER VALIDATION
+State whether customer validation evidence exists. If absent and deal > $100K, mark "NOT FORECAST-READY" and list minimum actions.
+
+### 5. COMMERCIAL & QUOTE HYGIENE
+Assess quote status, non-standard terms, blockers.
+
+### 6. FORECAST CONFIDENCE
+Provide a score from 0-100 with rationale.
+
+### 7. TOP 5 RISKS
+| # | Risk | Severity | Mitigation | Owner | Due Date |
+
+### 8. GATING CHECKLIST
+List items that must complete before this deal can be committed to forecast. Use checkboxes: ☐ for incomplete, ☑ for complete.
+
+### 9. DECISION
+State one of: **✅ Approve to Forecast** / **⚠️ Approve with Conditions** / **🚫 Block**
+With clear rationale.
+
+### 10. ESCALATION ROUTING
+Based on tier, state who must review this deal.`;
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: `Inspect the following deal:\n\n${dealSnapshot}` },
+        ],
+        max_tokens: 4000,
+        temperature: 0.3,
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err: any) {
+      console.error("Deal inspection error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Internal server error" });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: "Inspection failed" })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
+  app.get("/api/deal-inspection/opportunities", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const allOpps = await storage.getOpportunities(tenantId);
+      const scope = getTerritoryScope(req);
+
+      let scopedOpps = allOpps;
+      if (scope && !scope.isAdmin) {
+        scopedOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      }
+      const personaInfo = await getUserPersonaInfo(req, storage);
+      if (personaInfo) {
+        const scopedKeys = await getPersonaScopedAccountKeys(req, storage, personaInfo);
+        if (scopedKeys) {
+          scopedOpps = scopedOpps.filter(o => {
+            const k = o.ultimateParentIdLong || o.accountIdLong;
+            return k && scopedKeys.has(k);
+          });
+        }
+      }
+
+      const openOpps = scopedOpps.filter(o => {
+        const st = (o.stage || "").toLowerCase();
+        return !st.includes("closed");
+      });
+
+      const simplified = openOpps.map(o => ({
+        id: o.id,
+        opportunityId: o.opportunityId,
+        name: o.name,
+        accountName: o.accountName || o.ultimateParentName || "",
+        iArr: o.iArr || 0,
+        stage: o.stage,
+        forecastCategory: o.forecastCategory,
+        closeDate: o.closeDate,
+        type: o.type,
+        ownerName: o.ownerName || "",
+      })).sort((a, b) => (b.iArr || 0) - (a.iArr || 0));
+
+      res.json(simplified);
+    } catch (err: any) {
+      console.error("Deal inspection opportunities error:", err);
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
   return httpServer;
 }

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
@@ -25,6 +25,10 @@ import {
   Mic,
   FileText,
   CalendarDays,
+  ShieldCheck,
+  AlertTriangle,
+  Target,
+  ChevronDown,
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 
@@ -678,8 +682,279 @@ function VoiceOfFieldTab() {
   );
 }
 
+interface InspectionDeal {
+  id: number;
+  opportunityId: string;
+  name: string;
+  accountName: string;
+  iArr: number;
+  stage: string;
+  forecastCategory: string;
+  closeDate: string;
+  type: string;
+  ownerName: string;
+}
+
+function DealInspectorTab() {
+  const [search, setSearch] = useState("");
+  const [selectedDeal, setSelectedDeal] = useState<InspectionDeal | null>(null);
+  const [isInspecting, setIsInspecting] = useState(false);
+  const [inspectionResult, setInspectionResult] = useState("");
+  const [showDropdown, setShowDropdown] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const { data: deals, isLoading } = useQuery<InspectionDeal[]>({
+    queryKey: ["/api/deal-inspection/opportunities"],
+    queryFn: async () => {
+      const res = await authFetch("/api/deal-inspection/opportunities");
+      if (!res.ok) throw new Error("Failed to load deals");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const filteredDeals = (deals || []).filter(d =>
+    d.name.toLowerCase().includes(search.toLowerCase()) ||
+    d.accountName.toLowerCase().includes(search.toLowerCase()) ||
+    d.opportunityId.toLowerCase().includes(search.toLowerCase())
+  );
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const runInspection = useCallback(async () => {
+    if (!selectedDeal) return;
+    setIsInspecting(true);
+    setInspectionResult("");
+
+    try {
+      const res = await authFetch("/api/deal-inspection/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ opportunityId: selectedDeal.id }),
+      });
+
+      if (!res.ok) throw new Error("Inspection failed");
+
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No stream");
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const data = JSON.parse(line.slice(6));
+            if (data.done) break;
+            if (data.content) {
+              setInspectionResult(prev => prev + data.content);
+            }
+          } catch {}
+        }
+      }
+    } catch (err: any) {
+      setInspectionResult("Error: Failed to run inspection. Please try again.");
+    } finally {
+      setIsInspecting(false);
+    }
+  }, [selectedDeal]);
+
+  useEffect(() => {
+    if (resultRef.current && inspectionResult) {
+      resultRef.current.scrollTop = resultRef.current.scrollHeight;
+    }
+  }, [inspectionResult]);
+
+  const dealAmount = selectedDeal?.iArr || 0;
+  const tierLabel = dealAmount >= 500000 ? "> $500K (Full + Exec)" : dealAmount >= 100000 ? "$100K–$500K (Full)" : "< $100K (Lightweight)";
+  const tierColor = dealAmount >= 500000 ? "text-red-600 bg-red-50 border-red-200" : dealAmount >= 100000 ? "text-amber-600 bg-amber-50 border-amber-200" : "text-emerald-600 bg-emerald-50 border-emerald-200";
+
+  function renderMarkdown(text: string) {
+    const lines = text.split("\n");
+    const elements: React.ReactElement[] = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+
+      if (line.startsWith("### ")) {
+        elements.push(<h3 key={i} className="text-[16px] font-bold text-foreground mt-5 mb-2 flex items-center gap-2">{line.replace(/^###\s*/, "").replace(/\*\*/g, "")}</h3>);
+      } else if (line.startsWith("## ")) {
+        elements.push(<h2 key={i} className="text-[18px] font-bold text-foreground mt-6 mb-2 border-b border-border/40 pb-1">{line.replace(/^##\s*/, "").replace(/\*\*/g, "")}</h2>);
+      } else if (line.startsWith("# ")) {
+        elements.push(<h1 key={i} className="text-[20px] font-bold text-foreground mt-4 mb-3">{line.replace(/^#\s*/, "").replace(/\*\*/g, "")}</h1>);
+      } else if (line.startsWith("|") && line.endsWith("|")) {
+        const cells = line.split("|").filter(c => c.trim());
+        const isSeparator = cells.every(c => /^[\s-:]+$/.test(c));
+        if (!isSeparator) {
+          const isHeader = i + 1 < lines.length && lines[i + 1]?.includes("---");
+          elements.push(
+            <div key={i} className={`grid gap-1 text-[13px] py-1.5 px-2 rounded ${isHeader ? "font-semibold bg-muted/50 border-b border-border/40" : "border-b border-border/20"}`}
+              style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
+              {cells.map((c, j) => <span key={j} className="truncate" dangerouslySetInnerHTML={{ __html: c.trim().replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>") }} />)}
+            </div>
+          );
+        }
+      } else if (line.match(/^[-*]\s/)) {
+        elements.push(<div key={i} className="text-[14px] text-foreground/90 pl-4 py-0.5 flex gap-2"><span className="text-muted-foreground/60">•</span><span dangerouslySetInnerHTML={{ __html: line.replace(/^[-*]\s*/, "").replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>") }} /></div>);
+      } else if (line.match(/^[☐☑]\s/)) {
+        const checked = line.startsWith("☑");
+        elements.push(<div key={i} className={`text-[14px] pl-4 py-0.5 flex gap-2 ${checked ? "text-emerald-600" : "text-amber-600"}`}><span>{checked ? "☑" : "☐"}</span><span dangerouslySetInnerHTML={{ __html: line.replace(/^[☐☑]\s*/, "").replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>") }} /></div>);
+      } else if (line.trim()) {
+        elements.push(<p key={i} className="text-[14px] text-foreground/80 leading-relaxed" dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.*?)\*\*/g, "<strong class='text-foreground'>$1</strong>") }} />);
+      }
+    }
+    return elements;
+  }
+
+  return (
+    <div className="space-y-4" data-testid="deal-inspector-tab">
+      <Card className="border-border/40 shadow-sm">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-[16px] flex items-center gap-2">
+            <Target className="h-5 w-5 text-indigo-500" />
+            Select a Deal to Inspect
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="relative" ref={dropdownRef}>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search deals by name, account, or ID..."
+                value={search}
+                onChange={(e) => { setSearch(e.target.value); setShowDropdown(true); }}
+                onFocus={() => setShowDropdown(true)}
+                className="pl-10 h-11 text-[14px]"
+                data-testid="input-deal-search"
+              />
+              {selectedDeal && !showDropdown && (
+                <button onClick={() => { setSelectedDeal(null); setSearch(""); setInspectionResult(""); }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground cursor-pointer">
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {showDropdown && (
+              <div className="absolute z-50 w-full mt-1 bg-background border border-border/60 rounded-lg shadow-lg max-h-[320px] overflow-y-auto">
+                {isLoading ? (
+                  <div className="flex items-center justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+                ) : filteredDeals.length === 0 ? (
+                  <div className="py-4 text-center text-sm text-muted-foreground">No deals found</div>
+                ) : (
+                  filteredDeals.slice(0, 50).map(deal => (
+                    <button
+                      key={deal.id}
+                      onClick={() => { setSelectedDeal(deal); setSearch(deal.name); setShowDropdown(false); setInspectionResult(""); }}
+                      className="w-full text-left px-4 py-3 hover:bg-muted/50 border-b border-border/20 last:border-0 cursor-pointer transition-colors"
+                      data-testid={`deal-option-${deal.id}`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[14px] font-medium text-foreground truncate">{deal.name}</div>
+                          <div className="text-[12px] text-muted-foreground truncate">{deal.accountName}</div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Badge variant="outline" className="text-[11px] font-medium">{deal.stage}</Badge>
+                          <span className="text-[13px] font-semibold text-foreground">${(deal.iArr || 0).toLocaleString()}</span>
+                        </div>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {selectedDeal && (
+            <div className="mt-4 p-4 rounded-xl bg-muted/30 border border-border/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-[16px] font-semibold text-foreground">{selectedDeal.name}</div>
+                  <div className="text-[13px] text-muted-foreground">{selectedDeal.accountName} | {selectedDeal.ownerName}</div>
+                </div>
+                <Badge className={`text-[11px] px-2.5 py-1 font-semibold border ${tierColor}`}>{tierLabel}</Badge>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="text-center p-2.5 rounded-lg bg-background border border-border/30">
+                  <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Amount</div>
+                  <div className="text-[15px] font-bold text-foreground">${dealAmount.toLocaleString()}</div>
+                </div>
+                <div className="text-center p-2.5 rounded-lg bg-background border border-border/30">
+                  <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Stage</div>
+                  <div className="text-[15px] font-bold text-foreground">{selectedDeal.stage}</div>
+                </div>
+                <div className="text-center p-2.5 rounded-lg bg-background border border-border/30">
+                  <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Forecast</div>
+                  <div className="text-[15px] font-bold text-foreground">{selectedDeal.forecastCategory}</div>
+                </div>
+                <div className="text-center p-2.5 rounded-lg bg-background border border-border/30">
+                  <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Close Date</div>
+                  <div className="text-[15px] font-bold text-foreground">{selectedDeal.closeDate || "N/A"}</div>
+                </div>
+              </div>
+              <Button
+                onClick={runInspection}
+                disabled={isInspecting}
+                className="w-full h-11 text-[14px] font-semibold bg-indigo-600 hover:bg-indigo-700 text-white"
+                data-testid="button-run-inspection"
+              >
+                {isInspecting ? (
+                  <><Loader2 className="h-4 w-4 animate-spin mr-2" /> Running Inspection...</>
+                ) : (
+                  <><ShieldCheck className="h-4 w-4 mr-2" /> Run Deal Inspection</>
+                )}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {(inspectionResult || isInspecting) && (
+        <Card className="border-border/40 shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-[16px] flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-indigo-500" />
+              Inspection Report — {selectedDeal?.name}
+              {isInspecting && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-2" />}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div ref={resultRef} className="max-h-[70vh] overflow-y-auto pr-2 space-y-0.5">
+              {renderMarkdown(inspectionResult)}
+              {isInspecting && !inspectionResult && (
+                <div className="flex items-center gap-3 py-6 text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <span className="text-[14px]">Analyzing deal data and generating inspection report...</span>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 export default function AEWorkspace() {
-  const [activeTab, setActiveTab] = useState<"accounts" | "voice">("accounts");
+  const [activeTab, setActiveTab] = useState<"accounts" | "voice" | "inspector">("accounts");
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8" data-testid="ae-workspace-page">
@@ -692,13 +967,14 @@ export default function AEWorkspace() {
           AE Workspace
         </h1>
         <p className="text-[15px] mt-1 text-muted-foreground" data-testid="text-page-subtitle">
-          {activeTab === "accounts" ? "Your accounts at a glance" : "Voice of the Field — QMI Interviews"}
+          {activeTab === "accounts" ? "Your accounts at a glance" : activeTab === "inspector" ? "AI-powered deal inspection & MEDDPICC analysis" : "Voice of the Field — QMI Interviews"}
         </p>
       </div>
 
       <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
         {([
           { key: "accounts" as const, label: "My Accounts", icon: Building2 },
+          { key: "inspector" as const, label: "Deal Inspector", icon: ShieldCheck },
           { key: "voice" as const, label: "Voice of the Field", icon: Mic },
         ]).map((tab, i) => (
           <button
@@ -721,7 +997,7 @@ export default function AEWorkspace() {
         ))}
       </div>
 
-      {activeTab === "accounts" ? <AccountsTab /> : <VoiceOfFieldTab />}
+      {activeTab === "accounts" ? <AccountsTab /> : activeTab === "inspector" ? <DealInspectorTab /> : <VoiceOfFieldTab />}
     </div>
   );
 }
