@@ -6067,21 +6067,22 @@ You have access to the following context about the current page the user is view
 You can navigate the user to any page in the application by including a navigation command in your response. Use the exact format: [[NAV:/path]]
 
 Available pages:
-- [[NAV:/app/dashboard]] - Executive Dashboard (KPIs, forecast trends, at-risk deals)
+- [[NAV:/app/dashboard]] - Dashboard / Dashboard Builder (executive overview, KPIs, forecast trends, at-risk deals, draggable widgets)
 - [[NAV:/app/forecast]] - Forecast (territory rollup, real-time forecasting)
 - [[NAV:/app/forecast/bridge]] - Forecast Bridge (period comparison, waterfall charts)
 - [[NAV:/app/forecast/builder]] - Forecast Builder (intelligent forecast workspace)
-- [[NAV:/app/ruby]] - Account Management (pipeline inspection, account tiers)
+- [[NAV:/app/ruby]] - Account Management / Pipeline Inspection (account tiers, pipeline view)
 - [[NAV:/app/alerts]] - Alerts & Signals (real-time alert management)
-- [[NAV:/app/mgr-workspace]] - Manager Workspace (action queue, campaigns, sales plays)
-- [[NAV:/app/ae-workspace]] - AE Workspace (account executive landing page)
+- [[NAV:/app/mgr-workspace]] - Manager Workspace / Sell More (action queue, campaigns, sales plays, challenges)
+- [[NAV:/app/ae-workspace]] - AE Workspace (account executive landing page, my accounts)
 - [[NAV:/app/my-actions]] - My Actions (personal action items)
-- [[NAV:/app/admin]] - Admin Center (user management, settings, data uploads)
+- [[NAV:/app/admin]] - Admin Center (user management, settings, data uploads, quotas)
+- [[NAV:/app/account?key=ACCOUNT_KEY]] - Account Dashboard (specific account details, SWAT teams, sales plans)
+- [[NAV:/app/deal/DEAL_ID]] - Deal Detail (specific deal activities, notes, history)
 
-When your instructions tell you to navigate somewhere, or when the user asks you to go to a page, include the [[NAV:/path]] command in your response. The navigation will happen automatically. You can combine navigation with a brief message explaining what you're doing. For example: "Taking you to the Forecast page now. [[NAV:/app/forecast]]"
+IMPORTANT: When your instructions mention navigating to ANY page, you MUST immediately include a [[NAV:/path]] command using the closest matching page from the list above. Always navigate first, then explain. Even if the page name doesn't match exactly, choose the best match. For example, "dashboard builder" = [[NAV:/app/dashboard]], "pipeline" = [[NAV:/app/ruby]], "forecast workspace" = [[NAV:/app/forecast/builder]].
 
-If asked to navigate to a specific account, use: [[NAV:/app/account?key=ACCOUNT_KEY]]
-If asked to navigate to a specific deal, use: [[NAV:/app/deal/DEAL_ID]]
+You can combine navigation with a brief message. For example: "Taking you to the Dashboard now. [[NAV:/app/dashboard]]"
 
 Be helpful, concise, and specific. Reference real data when available. Format responses with clear sections using markdown.`;
 
