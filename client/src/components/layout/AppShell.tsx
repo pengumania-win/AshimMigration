@@ -35,6 +35,7 @@ import {
   Send,
   X,
   Trash2,
+  MessageCircle,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -107,7 +108,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [aiResult, setAiResult] = useState<{ success: boolean; message: string; agent?: any } | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
   const [expandedTemplates, setExpandedTemplates] = useState<Set<number>>(new Set());
+  const [aiMode, setAiMode] = useState<"direct" | "chat">("direct");
+  const [chatMessages, setChatMessages] = useState<{ role: string; content: string }[]>([]);
+  const [chatStreaming, setChatStreaming] = useState(false);
+  const [chatCurrentResponse, setChatCurrentResponse] = useState("");
   const aiInputRef = useRef<HTMLInputElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
 
   const { data: userAgents = [], refetch: refetchUserAgents } = useQuery<any[]>({
     queryKey: ["/api/user-agents"],
@@ -138,6 +144,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return userAgents.filter((a: any) => a.parentTemplateId === templateId);
   };
 
+  useEffect(() => {
+    if (chatScrollRef.current) {
+      chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+    }
+  }, [chatMessages, chatCurrentResponse]);
+
   const sendImproveAgent = async () => {
     if (!aiQuery.trim() || aiGenerating || !selectedTemplateId) return;
     setAiGenerating(true);
@@ -154,6 +166,81 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       setExpandedTemplates(prev => new Set(prev).add(selectedTemplateId));
     } catch (err) {
       setAiResult({ success: false, message: "Failed to generate improved agent. Please try again." });
+    }
+    setAiGenerating(false);
+  };
+
+  const sendChatMessage = async () => {
+    if (!aiQuery.trim() || chatStreaming || !selectedTemplateId) return;
+    const userMessage = aiQuery;
+    setAiQuery("");
+    setChatMessages(prev => [...prev, { role: "user", content: userMessage }]);
+    setChatStreaming(true);
+    setChatCurrentResponse("");
+    try {
+      const res = await authFetch("/api/ai/suggest-customization", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userMessage,
+          parentTemplateId: selectedTemplateId,
+          conversationHistory: chatMessages,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      if (!reader) throw new Error("No reader");
+      let accumulated = "";
+      let lineBuf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        lineBuf += text;
+        const parts = lineBuf.split("\n");
+        lineBuf = parts.pop() || "";
+        for (const line of parts) {
+          if (line.startsWith("data: ")) {
+            try {
+              const json = JSON.parse(line.slice(6));
+              if (json.content) {
+                accumulated += json.content;
+                setChatCurrentResponse(accumulated);
+              }
+              if (json.done) break;
+            } catch {}
+          }
+        }
+      }
+      setChatMessages(prev => [...prev, { role: "assistant", content: accumulated }]);
+      setChatCurrentResponse("");
+    } catch (err) {
+      setChatMessages(prev => [...prev, { role: "assistant", content: "Sorry, something went wrong. Please try again." }]);
+      setChatCurrentResponse("");
+    }
+    setChatStreaming(false);
+  };
+
+  const applyFromChat = async () => {
+    if (!selectedTemplateId || aiGenerating) return;
+    const lastAssistantMsg = [...chatMessages].reverse().find(m => m.role === "assistant");
+    if (!lastAssistantMsg) return;
+    const allUserMsgs = chatMessages.filter(m => m.role === "user").map(m => m.content).join(". ");
+    setAiGenerating(true);
+    setAiResult(null);
+    try {
+      const res = await apiRequest("POST", "/api/ai/improve-agent", {
+        instructions: `Based on this conversation about customization:\n\nUser requests: ${allUserMsgs}\n\nAI recommendations: ${lastAssistantMsg.content}`,
+        parentTemplateId: selectedTemplateId,
+      });
+      const newAgent = await res.json();
+      setAiResult({ success: true, message: `Created "${newAgent.name}" from your conversation.`, agent: newAgent });
+      refetchUserAgents();
+      setExpandedTemplates(prev => new Set(prev).add(selectedTemplateId));
+      setChatMessages([]);
+    } catch (err) {
+      setAiResult({ success: false, message: "Failed to create agent. Please try again." });
     }
     setAiGenerating(false);
   };
@@ -494,7 +581,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <div className="flex items-center justify-between mb-2">
                       <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
                         <Sparkles className="size-3.5 text-indigo-500" />
-                        Create Improved Agent
+                        Personalize Agent
                       </h4>
                       <button
                         onClick={() => setAiSearchOpen(false)}
@@ -507,7 +594,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
                     <select
                       value={selectedTemplateId ?? ""}
-                      onChange={e => setSelectedTemplateId(e.target.value ? parseInt(e.target.value) : null)}
+                      onChange={e => { setSelectedTemplateId(e.target.value ? parseInt(e.target.value) : null); setChatMessages([]); setChatCurrentResponse(""); setAiResult(null); }}
                       className="w-full h-8 text-xs rounded-md bg-muted/50 border border-border/50 px-2 mb-2 focus:outline-none focus:ring-1 focus:ring-indigo-400"
                       data-testid="select-parent-template"
                     >
@@ -517,33 +604,91 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       ))}
                     </select>
 
+                    <div className="flex items-center gap-1 mb-2">
+                      <button
+                        onClick={() => setAiMode("direct")}
+                        className={`flex items-center gap-1.5 h-7 px-3 rounded-md text-[11px] font-medium transition-all ${aiMode === "direct" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
+                        data-testid="btn-mode-direct"
+                      >
+                        <Send className="size-3" />
+                        Direct Input
+                      </button>
+                      <button
+                        onClick={() => setAiMode("chat")}
+                        className={`flex items-center gap-1.5 h-7 px-3 rounded-md text-[11px] font-medium transition-all ${aiMode === "chat" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
+                        data-testid="btn-mode-chat"
+                      >
+                        <MessageCircle className="size-3" />
+                        AI Assist
+                      </button>
+                    </div>
+
+                    {aiMode === "chat" && chatMessages.length > 0 && (
+                      <div ref={chatScrollRef} className="max-h-[200px] overflow-y-auto mb-2 space-y-2 border border-border/30 rounded-lg p-2 bg-muted/20" data-testid="chat-messages">
+                        {chatMessages.map((msg, i) => (
+                          <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                            <div className={`max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed ${msg.role === "user" ? "bg-indigo-600 text-white" : "bg-muted text-foreground"}`}>
+                              <span className="whitespace-pre-wrap">{msg.content}</span>
+                            </div>
+                          </div>
+                        ))}
+                        {chatStreaming && chatCurrentResponse && (
+                          <div className="flex justify-start">
+                            <div className="max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed bg-muted text-foreground">
+                              <span className="whitespace-pre-wrap">{chatCurrentResponse}</span>
+                              <span className="inline-block w-1.5 h-3.5 bg-indigo-500 animate-pulse ml-0.5 -mb-0.5 rounded-sm" />
+                            </div>
+                          </div>
+                        )}
+                        {chatStreaming && !chatCurrentResponse && (
+                          <div className="flex justify-start">
+                            <div className="px-3 py-2 rounded-lg bg-muted">
+                              <Loader2 className="size-3 animate-spin text-indigo-500" />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="flex items-center gap-2">
                       <div className="flex-1 relative">
                         <input
                           ref={aiInputRef}
                           value={aiQuery}
                           onChange={e => setAiQuery(e.target.value)}
-                          onKeyDown={e => { if (e.key === "Enter") sendImproveAgent(); }}
-                          placeholder={selectedTemplateId ? "Describe how to customize this agent..." : "Select a template first..."}
-                          disabled={!selectedTemplateId}
+                          onKeyDown={e => { if (e.key === "Enter") { aiMode === "direct" ? sendImproveAgent() : sendChatMessage(); } }}
+                          placeholder={!selectedTemplateId ? "Select a template first..." : aiMode === "direct" ? "Personalize this agent..." : "Ask how to customize this agent..."}
+                          disabled={!selectedTemplateId || (aiMode === "direct" && aiGenerating) || (aiMode === "chat" && chatStreaming)}
                           className="w-full h-9 pl-3 pr-10 rounded-lg bg-muted/50 border border-border/50 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 disabled:opacity-50"
                           data-testid="input-ai-agent-query"
                         />
                         <button
-                          onClick={sendImproveAgent}
-                          disabled={aiGenerating || !aiQuery.trim() || !selectedTemplateId}
+                          onClick={() => aiMode === "direct" ? sendImproveAgent() : sendChatMessage()}
+                          disabled={(aiMode === "direct" ? aiGenerating : chatStreaming) || !aiQuery.trim() || !selectedTemplateId}
                           className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 disabled:opacity-30 disabled:cursor-not-allowed"
                           data-testid="btn-ai-agent-send"
                         >
-                          {aiGenerating ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                          {(aiMode === "direct" ? aiGenerating : chatStreaming) ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
                         </button>
                       </div>
                     </div>
 
-                    {aiGenerating && (
+                    {aiMode === "chat" && chatMessages.length > 0 && !chatStreaming && (
+                      <button
+                        onClick={applyFromChat}
+                        disabled={aiGenerating || !chatMessages.some(m => m.role === "assistant")}
+                        className="mt-2 w-full h-8 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors"
+                        data-testid="btn-apply-chat-suggestion"
+                      >
+                        {aiGenerating ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+                        Apply & Create Personalized Agent
+                      </button>
+                    )}
+
+                    {aiGenerating && aiMode === "direct" && (
                       <div className="mt-2 flex items-center gap-2 text-xs text-indigo-600">
                         <Loader2 className="size-3 animate-spin" />
-                        Generating improved agent prompts...
+                        Generating personalized agent...
                       </div>
                     )}
 
@@ -555,7 +700,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     )}
                   </div>
 
-                  <div className="max-h-[400px] overflow-y-auto">
+                  <div className="max-h-[300px] overflow-y-auto">
                     <div className="p-3">
                       <h4 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">Agent Library</h4>
                       {adminTemplates.filter((t: any) => t.isActive).length === 0 && (
@@ -588,7 +733,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                             {isExpanded && (
                               <div className="ml-6 mt-0.5 space-y-0.5 border-l-2 border-indigo-200 dark:border-indigo-800 pl-3 pb-1">
                                 {nested.length === 0 && (
-                                  <p className="text-[10px] text-muted-foreground py-1.5 italic">No customized agents yet. Use the input above to create one.</p>
+                                  <p className="text-[10px] text-muted-foreground py-1.5 italic">No personalized agents yet.</p>
                                 )}
                                 {nested.map((agent: any) => (
                                   <div key={agent.id} className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 group" data-testid={`nested-agent-${agent.id}`}>

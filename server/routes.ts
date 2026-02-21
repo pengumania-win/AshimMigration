@@ -5946,6 +5946,74 @@ Generate an improved agent that builds on the parent template but incorporates t
     }
   });
 
+  app.post("/api/ai/suggest-customization", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { message, parentTemplateId, conversationHistory } = req.body;
+      if (!message) return res.status(400).json({ message: "message is required" });
+      if (!parentTemplateId) return res.status(400).json({ message: "parentTemplateId is required" });
+
+      const parentTemplate = await storage.getAgentActionTemplate(parentTemplateId, tenantId);
+      if (!parentTemplate) return res.status(404).json({ message: "Parent template not found" });
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      const systemMessage = `You are an AI assistant helping a user personalize an agent template for their revenue operations needs. The parent template is:
+
+Name: ${parentTemplate.name}
+Category: ${parentTemplate.category}
+Description: ${parentTemplate.description}
+Prompt Instructions: ${parentTemplate.promptInstructions}
+
+Help the user brainstorm how to customize this agent. Suggest specific personalizations based on their needs (e.g., focus on certain account types, industries, deal sizes, risk factors, etc.). Be concise and actionable. When the user seems satisfied with a direction, summarize the final customization instructions clearly so they can apply it.
+
+Keep responses short (2-4 paragraphs max). Use bullet points for suggestions.`;
+
+      const messages: any[] = [
+        { role: "system", content: systemMessage },
+      ];
+
+      if (conversationHistory && Array.isArray(conversationHistory)) {
+        for (const msg of conversationHistory) {
+          messages.push({ role: msg.role, content: msg.content });
+        }
+      }
+      messages.push({ role: "user", content: message });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages,
+        max_tokens: 1500,
+        temperature: 0.7,
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err) {
+      console.error("Suggest customization error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Failed to get suggestions" });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: "Failed to process request" })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
   // Sell More Module
   app.get("/api/sell-more/items", requireAuth, async (req: Request, res: Response) => {
     try {
