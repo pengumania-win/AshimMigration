@@ -71,6 +71,7 @@ import {
   Layers,
   Download,
   Scale,
+  Mail,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -1706,6 +1707,42 @@ export default function AccountDashboard() {
           </Card>
         ))}
       </div>
+
+      {(() => {
+        const onboardingTemplate = activeAgentTemplates.find((t: any) => t.category === "onboarding");
+        if (!onboardingTemplate) return null;
+        return (
+          <Card data-testid="onboarding-email-card">
+            <CardContent className="py-4 px-5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-lg bg-emerald-500/10 flex items-center justify-center">
+                    <Mail className="h-5 w-5 text-emerald-600" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">Onboarding Welcome Email</p>
+                    <p className="text-xs text-muted-foreground">Generate a personalized welcome email for this account</p>
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  className="gap-2"
+                  disabled={agentExecuteMutation.isPending}
+                  onClick={() => agentExecuteMutation.mutate(onboardingTemplate.id)}
+                  data-testid="btn-send-onboarding-email"
+                >
+                  {agentExecuteMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                  {agentExecuteMutation.isPending ? "Generating..." : "Generate Email"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
 
       <Card className="border-primary/20" data-testid="assignment-chat-card">
         <CardHeader className="pb-2">
