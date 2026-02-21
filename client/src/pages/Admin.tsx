@@ -89,7 +89,7 @@ import {
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { apiRequest, authFetch } from "@/lib/queryClient";
+import { apiRequest, authFetch, getAuthToken } from "@/lib/queryClient";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 
@@ -1989,6 +1989,8 @@ function DataUploadTab({ uploads, queryClient }: { uploads: any[]; queryClient: 
         const xhr = new XMLHttpRequest();
         xhr.open("POST", "/api/admin/upload", true);
         xhr.setRequestHeader("Content-Type", "application/json");
+        const token = getAuthToken();
+        if (token) xhr.setRequestHeader("X-Auth-Token", token);
         xhr.withCredentials = true;
         xhr.timeout = 300000;
 
