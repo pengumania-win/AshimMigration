@@ -3126,6 +3126,147 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     }
   });
 
+  app.get("/api/ae/my-opportunities", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
+      const personaInfo = await getUserPersonaInfo(req);
+      const userEmail = personaInfo?.userEmail || "";
+      const user = await storage.getUser(req.session.userId!);
+      const fullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "";
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      const myOpps = allOpps.filter(o => {
+        const ownerEmail = (o.opportunityOwnerEmail || "").toLowerCase();
+        const ownerName = (o.opportunityOwnerFullName || o.ownerName || "").toLowerCase();
+        return (ownerEmail && ownerEmail === userEmail.toLowerCase()) ||
+               (fullName && ownerName === fullName.toLowerCase());
+      });
+      const result = myOpps.map(o => ({
+        opportunityId: o.opportunityId,
+        name: o.name,
+        accountName: o.accountName,
+        accountIdLong: o.accountIdLong,
+        ultimateParentIdLong: o.ultimateParentIdLong,
+        ultimateParentName: o.ultimateParentName,
+        stage: o.stage,
+        forecastCategory: o.forecastCategory,
+        type: o.type,
+        dealType: o.dealType,
+        iArr: getOppIarr(o),
+        closeDate: o.closeDate,
+        territoryUltimateGeo: o.territoryUltimateGeo,
+        territoryArea: o.territoryArea,
+        territoryRegion: o.territoryRegion,
+      }));
+      res.json(result);
+    } catch (err: any) {
+      console.error("[ae/my-opportunities]", err);
+      res.status(500).json({ message: "Failed to load opportunities" });
+    }
+  });
+
+  app.get("/api/ae/my-accounts", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
+      const personaInfo = await getUserPersonaInfo(req);
+      const userEmail = personaInfo?.userEmail || "";
+      const user = await storage.getUser(req.session.userId!);
+      const fullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : "";
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      const myOpps = allOpps.filter(o => {
+        const ownerEmail = (o.opportunityOwnerEmail || "").toLowerCase();
+        const ownerName = (o.opportunityOwnerFullName || o.ownerName || "").toLowerCase();
+        const acctOwnerEmail = (o.accountOwnerEmail || "").toLowerCase();
+        return (ownerEmail && ownerEmail === userEmail.toLowerCase()) ||
+               (acctOwnerEmail && acctOwnerEmail === userEmail.toLowerCase()) ||
+               (fullName && ownerName === fullName.toLowerCase());
+      });
+      const accountMap = new Map<string, { accountKey: string; accountName: string; totalArr: number; pipeline: number; closedWon: number; committed: number; probable: number; upside: number; oppCount: number; opps: string[] }>();
+      for (const o of myOpps) {
+        const key = o.ultimateParentIdLong || o.accountIdLong || "UNKNOWN";
+        const name = o.ultimateParentName || o.accountName || "Unknown";
+        const amt = getOppIarr(o);
+        if (!accountMap.has(key)) {
+          accountMap.set(key, { accountKey: key, accountName: name, totalArr: 0, pipeline: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, oppCount: 0, opps: [] });
+        }
+        const acct = accountMap.get(key)!;
+        acct.oppCount++;
+        acct.opps.push(o.opportunityId);
+        if (isClosedWon(o.stage)) {
+          acct.closedWon += amt;
+          acct.totalArr += amt;
+        } else if (isOpen(o.stage)) {
+          acct.pipeline += amt;
+          const fc = (o.forecastCategory || "").toLowerCase();
+          if (fc === "commit" || fc === "committed") acct.committed += amt;
+          else if (fc === "probable" || fc === "most likely") acct.probable += amt;
+          else if (fc === "upside" || fc === "best case") acct.upside += amt;
+        }
+      }
+      res.json(Array.from(accountMap.values()));
+    } catch (err: any) {
+      console.error("[ae/my-accounts]", err);
+      res.status(500).json({ message: "Failed to load accounts" });
+    }
+  });
+
+  app.post("/api/ae/create-deal", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
+      const user = await storage.getUser(req.session.userId!);
+      const userEmail = user?.email?.toLowerCase() || "";
+      const fullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim().toLowerCase() : "";
+      const { name, accountName, accountIdLong, ultimateParentIdLong, ultimateParentName, iArr, closeDate, stage, forecastCategory, type, dealType, linkedOpportunityIds, territoryUltimateGeo, territoryArea, territoryRegion } = req.body;
+      if (!name || typeof name !== "string" || !name.trim()) return res.status(400).json({ message: "Deal name is required" });
+      if (linkedOpportunityIds && Array.isArray(linkedOpportunityIds) && linkedOpportunityIds.length > 0) {
+        let allOpps = await storage.getOpportunities(tenantId);
+        allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+        const ownedOppIds = new Set(allOpps.filter(o => {
+          const oe = (o.opportunityOwnerEmail || "").toLowerCase();
+          const on = (o.opportunityOwnerFullName || o.ownerName || "").toLowerCase();
+          return (oe && oe === userEmail) || (fullName && on === fullName);
+        }).map(o => o.opportunityId));
+        const unauthorized = linkedOpportunityIds.filter((id: string) => !ownedOppIds.has(id));
+        if (unauthorized.length > 0) {
+          return res.status(403).json({ message: "Some linked opportunities are not owned by you" });
+        }
+      }
+      const oppId = `OPP-AE-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const newOpp = {
+        tenantId,
+        opportunityId: oppId,
+        name: name.trim(),
+        accountIdLong: accountIdLong || ultimateParentIdLong || "ACCT-NEW",
+        accountName: accountName || ultimateParentName || "New Account",
+        ultimateParentIdLong: ultimateParentIdLong || accountIdLong || null,
+        ultimateParentName: ultimateParentName || accountName || null,
+        stage: stage || "Pipeline",
+        forecastCategory: forecastCategory || "Pipeline",
+        type: type || "New Business",
+        dealType: dealType || null,
+        iArr: parseFloat(iArr) || 0,
+        closeDate: closeDate || new Date().toISOString().split("T")[0],
+        territoryUltimateGeo: territoryUltimateGeo || null,
+        territoryArea: territoryArea || null,
+        territoryRegion: territoryRegion || null,
+        ownerName: user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : null,
+        opportunityOwnerFullName: user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : null,
+        opportunityOwnerEmail: user?.email || null,
+        riskScore: 0,
+        forecastNotes: linkedOpportunityIds?.length ? `Grouped from: ${linkedOpportunityIds.join(", ")}` : null,
+      };
+      await storage.createOpportunity(newOpp as any);
+      res.json({ success: true, opportunityId: oppId, ...newOpp });
+    } catch (err: any) {
+      console.error("[ae/create-deal]", err);
+      res.status(500).json({ message: "Failed to create deal" });
+    }
+  });
+
   app.get("/api/ruby/accounts", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;

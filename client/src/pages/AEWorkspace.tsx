@@ -237,6 +237,398 @@ function AccountsTab() {
   );
 }
 
+interface MyOpp {
+  opportunityId: string;
+  name: string;
+  accountName: string;
+  accountIdLong: string;
+  ultimateParentIdLong: string;
+  ultimateParentName: string;
+  stage: string;
+  forecastCategory: string;
+  type: string;
+  dealType: string;
+  iArr: number;
+  closeDate: string;
+  territoryUltimateGeo: string;
+  territoryArea: string;
+  territoryRegion: string;
+}
+
+interface MyAccount {
+  accountKey: string;
+  accountName: string;
+  totalArr: number;
+  pipeline: number;
+  closedWon: number;
+  committed: number;
+  probable: number;
+  upside: number;
+  oppCount: number;
+  opps: string[];
+}
+
+function MyOwnedAccountsTab() {
+  const [, navigate] = useLocation();
+  const [search, setSearch] = useState("");
+
+  const { data: accounts = [], isLoading } = useQuery<MyAccount[]>({
+    queryKey: ["/api/ae/my-accounts"],
+    queryFn: async () => {
+      const res = await authFetch("/api/ae/my-accounts");
+      if (!res.ok) throw new Error("Failed to load accounts");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const filtered = accounts.filter(a => a.accountName.toLowerCase().includes(search.toLowerCase()));
+  const totalArr = accounts.reduce((s, a) => s + a.totalArr, 0);
+  const totalPipeline = accounts.reduce((s, a) => s + a.pipeline, 0);
+  const totalClosedWon = accounts.reduce((s, a) => s + a.closedWon, 0);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64" data-testid="ae-owned-accounts-loading">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
+      </div>
+    );
+  }
+
+  if (accounts.length === 0) {
+    return (
+      <Card className="apple-card">
+        <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+          <Building2 className="h-12 w-12 text-muted-foreground/30 mb-4" />
+          <h3 className="text-[16px] font-semibold text-foreground mb-2">No Owned Accounts Found</h3>
+          <p className="text-[14px] text-muted-foreground max-w-md">
+            Your account ownership data hasn't been loaded yet. Ask your admin to re-upload opportunity data with the "Opportunity Owner" column populated.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-5 md:grid-cols-4" data-testid="owned-kpi-cards">
+        <Card className="apple-card" data-testid="kpi-owned-accounts">
+          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">My Accounts</CardTitle></CardHeader>
+          <CardContent><div className="text-[32px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{accounts.length}</div></CardContent>
+        </Card>
+        <Card className="apple-card" data-testid="kpi-owned-arr">
+          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Closed Won</CardTitle></CardHeader>
+          <CardContent><div className="text-[32px] font-bold tracking-tight text-emerald-600" style={{ letterSpacing: "-0.02em" }}>{formatCompact(totalClosedWon)}</div></CardContent>
+        </Card>
+        <Card className="apple-card" data-testid="kpi-owned-pipeline">
+          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Pipeline</CardTitle></CardHeader>
+          <CardContent><div className="text-[32px] font-bold tracking-tight text-blue-600" style={{ letterSpacing: "-0.02em" }}>{formatCompact(totalPipeline)}</div></CardContent>
+        </Card>
+        <Card className="apple-card" data-testid="kpi-owned-total-arr">
+          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Total ARR</CardTitle></CardHeader>
+          <CardContent><div className="text-[32px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{formatCompact(totalArr)}</div></CardContent>
+        </Card>
+      </div>
+
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+        <Input placeholder="Search my accounts..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10 h-10 rounded-xl border-border/60 bg-background shadow-sm text-[14px]" data-testid="input-search-owned-accounts" />
+      </div>
+
+      <Card className="apple-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full" data-testid="owned-accounts-table">
+            <thead>
+              <tr className="border-b border-border/40">
+                <th className="text-left px-6 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account Name</th>
+                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Opps</th>
+                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Closed Won</th>
+                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Committed</th>
+                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Probable</th>
+                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Upside</th>
+                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Pipeline</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr><td colSpan={7} className="text-center py-16 text-muted-foreground text-[14px]"><Building2 className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No accounts match</td></tr>
+              ) : (
+                filtered.sort((a, b) => b.pipeline - a.pipeline).map(acct => (
+                  <tr key={acct.accountKey} className="border-b border-border/20 hover:bg-muted/40 cursor-pointer transition-colors group" onClick={() => navigate(`/app/account?key=${acct.accountKey}`)} data-testid={`row-owned-account-${acct.accountKey}`}>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-indigo-50"><Building2 className="h-4 w-4 text-indigo-500" /></div>
+                        <span className="text-[14px] font-medium text-foreground group-hover:text-blue-600 transition-colors">{acct.accountName}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-4 text-right text-[14px] tabular-nums text-muted-foreground">{acct.oppCount}</td>
+                    <td className="px-4 py-4 text-right text-[14px] tabular-nums font-medium text-emerald-600">{formatCompact(acct.closedWon)}</td>
+                    <td className="px-4 py-4 text-right text-[14px] tabular-nums">{formatCompact(acct.committed)}</td>
+                    <td className="px-4 py-4 text-right text-[14px] tabular-nums">{formatCompact(acct.probable)}</td>
+                    <td className="px-4 py-4 text-right text-[14px] tabular-nums">{formatCompact(acct.upside)}</td>
+                    <td className="px-4 py-4 text-right text-[14px] tabular-nums font-medium text-blue-600">{formatCompact(acct.pipeline)}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function MyOpportunitiesTab() {
+  const [search, setSearch] = useState("");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showCreateDeal, setShowCreateDeal] = useState(false);
+  const [dealForm, setDealForm] = useState({ name: "", iArr: "", closeDate: "", stage: "Pipeline", forecastCategory: "Pipeline", type: "New Business" });
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const { data: opps = [], isLoading } = useQuery<MyOpp[]>({
+    queryKey: ["/api/ae/my-opportunities"],
+    queryFn: async () => {
+      const res = await authFetch("/api/ae/my-opportunities");
+      if (!res.ok) throw new Error("Failed to load opportunities");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const createDealMutation = useMutation({
+    mutationFn: async (payload: any) => {
+      const res = await apiRequest("POST", "/api/ae/create-deal", payload);
+      if (!res.ok) throw new Error("Failed to create deal");
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Deal Created", description: "New deal has been created successfully." });
+      queryClient.invalidateQueries({ queryKey: ["/api/ae/my-opportunities"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/ae/my-accounts"] });
+      setShowCreateDeal(false);
+      setSelectedIds(new Set());
+      setDealForm({ name: "", iArr: "", closeDate: "", stage: "Pipeline", forecastCategory: "Pipeline", type: "New Business" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create deal", variant: "destructive" });
+    },
+  });
+
+  const filtered = opps.filter(o =>
+    o.name.toLowerCase().includes(search.toLowerCase()) ||
+    (o.accountName || "").toLowerCase().includes(search.toLowerCase())
+  );
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (selectedIds.size === filtered.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map(o => o.opportunityId)));
+    }
+  };
+
+  const selectedOpps = opps.filter(o => selectedIds.has(o.opportunityId));
+  const selectedAccounts = Array.from(new Set(selectedOpps.map(o => o.ultimateParentName || o.accountName)));
+  const selectedTotal = selectedOpps.reduce((s, o) => s + o.iArr, 0);
+
+  const handleCreateDeal = () => {
+    const firstSelected = selectedOpps[0];
+    createDealMutation.mutate({
+      name: dealForm.name,
+      accountName: selectedAccounts.join(" + "),
+      accountIdLong: firstSelected?.accountIdLong,
+      ultimateParentIdLong: firstSelected?.ultimateParentIdLong,
+      ultimateParentName: selectedAccounts.join(" + "),
+      iArr: dealForm.iArr || selectedTotal,
+      closeDate: dealForm.closeDate,
+      stage: dealForm.stage,
+      forecastCategory: dealForm.forecastCategory,
+      type: dealForm.type,
+      linkedOpportunityIds: Array.from(selectedIds),
+      territoryUltimateGeo: firstSelected?.territoryUltimateGeo,
+      territoryArea: firstSelected?.territoryArea,
+      territoryRegion: firstSelected?.territoryRegion,
+    });
+  };
+
+  const stageBadge = (stage: string) => {
+    if (stage === "Closed Won Booked" || stage === "Closed Won Pending") return "bg-emerald-100 text-emerald-700 border-emerald-200";
+    if (stage.toLowerCase().includes("closed") || stage.toLowerCase().includes("lost")) return "bg-red-100 text-red-700 border-red-200";
+    return "bg-blue-100 text-blue-700 border-blue-200";
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64" data-testid="ae-opps-loading">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
+      </div>
+    );
+  }
+
+  if (opps.length === 0) {
+    return (
+      <Card className="apple-card">
+        <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+          <FileText className="h-12 w-12 text-muted-foreground/30 mb-4" />
+          <h3 className="text-[16px] font-semibold text-foreground mb-2">No Opportunities Found</h3>
+          <p className="text-[14px] text-muted-foreground max-w-md">
+            Your opportunity ownership data hasn't been loaded yet. Ask your admin to re-upload opportunity data with the "Opportunity Owner" column populated.
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-5 md:grid-cols-3" data-testid="opps-kpi-cards">
+        <Card className="apple-card">
+          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">My Opportunities</CardTitle></CardHeader>
+          <CardContent><div className="text-[32px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{opps.length}</div></CardContent>
+        </Card>
+        <Card className="apple-card">
+          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Total Value</CardTitle></CardHeader>
+          <CardContent><div className="text-[32px] font-bold tracking-tight text-blue-600" style={{ letterSpacing: "-0.02em" }}>{formatCompact(opps.reduce((s, o) => s + o.iArr, 0))}</div></CardContent>
+        </Card>
+        <Card className="apple-card">
+          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Unique Accounts</CardTitle></CardHeader>
+          <CardContent><div className="text-[32px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{new Set(opps.map(o => o.ultimateParentIdLong || o.accountIdLong)).size}</div></CardContent>
+        </Card>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input placeholder="Search opportunities or accounts..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10 h-10 rounded-xl border-border/60 bg-background shadow-sm text-[14px]" data-testid="input-search-opps" />
+        </div>
+        {selectedIds.size > 0 && (
+          <Button onClick={() => setShowCreateDeal(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white h-10 px-5 rounded-xl gap-2" data-testid="button-create-deal">
+            <Plus className="h-4 w-4" /> Create Deal ({selectedIds.size} selected)
+          </Button>
+        )}
+      </div>
+
+      {showCreateDeal && (
+        <Card className="apple-card border-indigo-200 bg-indigo-50/30">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-[16px] font-bold flex items-center gap-2"><Target className="h-5 w-5 text-indigo-600" /> Create New Deal</CardTitle>
+            <p className="text-[13px] text-muted-foreground mt-1">Grouping {selectedIds.size} opportunities across {selectedAccounts.length} account(s): {selectedAccounts.slice(0, 3).join(", ")}{selectedAccounts.length > 3 ? ` +${selectedAccounts.length - 3} more` : ""}</p>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div>
+                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Deal Name *</label>
+                <Input value={dealForm.name} onChange={(e) => setDealForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Enterprise Bundle - Acme Corp" className="h-10 text-[14px]" data-testid="input-deal-name" />
+              </div>
+              <div>
+                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Amount (iARR)</label>
+                <Input type="number" value={dealForm.iArr} onChange={(e) => setDealForm(p => ({ ...p, iArr: e.target.value }))} placeholder={`${formatCompact(selectedTotal)} (auto from selected)`} className="h-10 text-[14px]" data-testid="input-deal-amount" />
+              </div>
+              <div>
+                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Close Date</label>
+                <Input type="date" value={dealForm.closeDate} onChange={(e) => setDealForm(p => ({ ...p, closeDate: e.target.value }))} className="h-10 text-[14px]" data-testid="input-deal-close-date" />
+              </div>
+              <div>
+                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Stage</label>
+                <select value={dealForm.stage} onChange={(e) => setDealForm(p => ({ ...p, stage: e.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-[14px]" data-testid="select-deal-stage">
+                  <option value="Pipeline">Pipeline</option>
+                  <option value="Discovery">Discovery</option>
+                  <option value="Qualification">Qualification</option>
+                  <option value="Proposal">Proposal</option>
+                  <option value="Negotiation">Negotiation</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Forecast Category</label>
+                <select value={dealForm.forecastCategory} onChange={(e) => setDealForm(p => ({ ...p, forecastCategory: e.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-[14px]" data-testid="select-deal-forecast">
+                  <option value="Pipeline">Pipeline</option>
+                  <option value="Upside">Upside</option>
+                  <option value="Probable">Probable</option>
+                  <option value="Commit">Commit</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Type</label>
+                <select value={dealForm.type} onChange={(e) => setDealForm(p => ({ ...p, type: e.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-[14px]" data-testid="select-deal-type">
+                  <option value="New Business">New Business</option>
+                  <option value="Expansion">Expansion</option>
+                  <option value="Renewal">Renewal</option>
+                  <option value="Upsell">Upsell</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex gap-3 pt-2">
+              <Button onClick={handleCreateDeal} disabled={!dealForm.name.trim() || createDealMutation.isPending} className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 rounded-xl gap-2" data-testid="button-submit-deal">
+                {createDealMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                Create Deal
+              </Button>
+              <Button variant="outline" onClick={() => setShowCreateDeal(false)} className="rounded-xl" data-testid="button-cancel-deal">Cancel</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="apple-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full" data-testid="opps-table">
+            <thead>
+              <tr className="border-b border-border/40">
+                <th className="text-left px-3 py-3 w-10">
+                  <input type="checkbox" checked={selectedIds.size === filtered.length && filtered.length > 0} onChange={toggleAll} className="rounded border-border" data-testid="checkbox-select-all" />
+                </th>
+                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Opportunity</th>
+                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account</th>
+                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">iARR</th>
+                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Stage</th>
+                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Forecast</th>
+                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Close Date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr><td colSpan={7} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No opportunities match</td></tr>
+              ) : (
+                filtered.sort((a, b) => b.iArr - a.iArr).map(opp => (
+                  <tr key={opp.opportunityId} className={`border-b border-border/20 hover:bg-muted/40 transition-colors ${selectedIds.has(opp.opportunityId) ? "bg-indigo-50/50" : ""}`} data-testid={`row-opp-${opp.opportunityId}`}>
+                    <td className="px-3 py-3">
+                      <input type="checkbox" checked={selectedIds.has(opp.opportunityId)} onChange={() => toggleSelect(opp.opportunityId)} className="rounded border-border" data-testid={`checkbox-opp-${opp.opportunityId}`} />
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="text-[14px] font-medium text-foreground">{opp.name}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="text-[13px] text-muted-foreground">{opp.accountName || opp.ultimateParentName}</span>
+                    </td>
+                    <td className="px-4 py-3 text-right text-[14px] tabular-nums font-medium">{formatCompact(opp.iArr)}</td>
+                    <td className="px-4 py-3">
+                      <Badge variant="outline" className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(opp.stage)}`}>{opp.stage}</Badge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="text-[13px] text-muted-foreground">{opp.forecastCategory}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="text-[13px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "—"}</span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 function VoiceOfFieldTab() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -1444,7 +1836,16 @@ function DealCoachingTab() {
 }
 
 export default function AEWorkspace() {
-  const [activeTab, setActiveTab] = useState<"accounts" | "voice" | "inspector" | "coaching">("accounts");
+  const [activeTab, setActiveTab] = useState<"accounts" | "my-opps" | "my-owned" | "voice" | "inspector" | "coaching">("my-owned");
+
+  const subtitles: Record<string, string> = {
+    "my-owned": "Accounts you own — your book of business",
+    "my-opps": "Your opportunities — select and group to create deals",
+    accounts: "Your territory accounts at a glance",
+    inspector: "AI-powered sales ops inspection & MEDDPICC analysis",
+    coaching: "Structured deal review & coaching conversations",
+    voice: "Voice of the Field — QMI Interviews",
+  };
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8" data-testid="ae-workspace-page">
@@ -1457,13 +1858,15 @@ export default function AEWorkspace() {
           AE Workspace
         </h1>
         <p className="text-[15px] mt-1 text-muted-foreground" data-testid="text-page-subtitle">
-          {activeTab === "accounts" ? "Your accounts at a glance" : activeTab === "inspector" ? "AI-powered sales ops inspection & MEDDPICC analysis" : activeTab === "coaching" ? "Structured deal review & coaching conversations" : "Voice of the Field — QMI Interviews"}
+          {subtitles[activeTab]}
         </p>
       </div>
 
-      <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
+      <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30 flex-wrap">
         {([
-          { key: "accounts" as const, label: "My Accounts", icon: Building2 },
+          { key: "my-owned" as const, label: "My Accounts", icon: User },
+          { key: "my-opps" as const, label: "My Opportunities", icon: FileText },
+          { key: "accounts" as const, label: "Territory Accounts", icon: Building2 },
           { key: "inspector" as const, label: "Sales Ops Inspector", icon: ShieldCheck },
           { key: "coaching" as const, label: "Deal Coaching", icon: GraduationCap },
           { key: "voice" as const, label: "Voice of the Field", icon: Mic },
@@ -1471,7 +1874,7 @@ export default function AEWorkspace() {
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
-            className={`relative flex items-center gap-2 px-6 py-2.5 text-[15px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
+            className={`relative flex items-center gap-2 px-5 py-2.5 text-[14px] font-semibold tracking-tight transition-all duration-200 cursor-pointer ${
               activeTab === tab.key
                 ? "bg-background text-foreground shadow-sm"
                 : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
@@ -1488,7 +1891,7 @@ export default function AEWorkspace() {
         ))}
       </div>
 
-      {activeTab === "accounts" ? <AccountsTab /> : activeTab === "inspector" ? <DealInspectorTab /> : activeTab === "coaching" ? <DealCoachingTab /> : <VoiceOfFieldTab />}
+      {activeTab === "my-owned" ? <MyOwnedAccountsTab /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "accounts" ? <AccountsTab /> : activeTab === "inspector" ? <DealInspectorTab /> : activeTab === "coaching" ? <DealCoachingTab /> : <VoiceOfFieldTab />}
     </div>
   );
 }
