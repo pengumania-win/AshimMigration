@@ -442,6 +442,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const NAV_ROUTE_NAMES: Record<string, string> = {
     "/app/dashboard": "Dashboard",
+    "/app/dashboard?tab=builder": "Dashboard Builder",
     "/app/forecast": "Forecast",
     "/app/forecast/bridge": "Forecast Bridge",
     "/app/forecast/builder": "Forecast Builder",
@@ -462,6 +463,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const getNavLabel = (path: string): string => {
+    if (NAV_ROUTE_NAMES[path]) return NAV_ROUTE_NAMES[path];
     const basePath = path.split("?")[0].replace(/\/\d+$/, "");
     return NAV_ROUTE_NAMES[basePath] || basePath;
   };

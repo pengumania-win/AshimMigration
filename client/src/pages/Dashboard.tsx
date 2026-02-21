@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { useLocation } from "wouter";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { 
@@ -164,7 +165,27 @@ function saveDashVisibleFilters(filters: string[]) {
 
 export default function Dashboard() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<"current" | "next" | "ntm" | "builder">("current");
+  const [location] = useLocation();
+  const initialTab = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab");
+    if (tab === "builder" || tab === "current" || tab === "next" || tab === "ntm") return tab;
+    return "current";
+  }, []);
+  const [activeTab, setActiveTab] = useState<"current" | "next" | "ntm" | "builder">(initialTab);
+  const lastSearchRef = useRef(window.location.search);
+
+  useEffect(() => {
+    const currentSearch = window.location.search;
+    if (currentSearch !== lastSearchRef.current) {
+      lastSearchRef.current = currentSearch;
+      const params = new URLSearchParams(currentSearch);
+      const tab = params.get("tab");
+      if (tab === "builder" || tab === "current" || tab === "next" || tab === "ntm") {
+        setActiveTab(tab);
+      }
+    }
+  });
 
   const [filters, setFilters] = useState<Record<string, string[]>>({});
   const [visibleFilters, setVisibleFilters] = useState<string[]>(loadDashVisibleFilters);

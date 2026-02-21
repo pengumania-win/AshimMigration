@@ -6067,7 +6067,8 @@ You have access to the following context about the current page the user is view
 You can navigate the user to any page in the application by including a navigation command in your response. Use the exact format: [[NAV:/path]]
 
 Available pages:
-- [[NAV:/app/dashboard]] - Dashboard / Dashboard Builder (executive overview, KPIs, forecast trends, at-risk deals, draggable widgets)
+- [[NAV:/app/dashboard]] - Dashboard (executive overview, KPIs, forecast trends, at-risk deals, draggable widgets)
+- [[NAV:/app/dashboard?tab=builder]] - Dashboard Builder (ad-hoc dashboard builder, custom widgets, data visualization)
 - [[NAV:/app/forecast]] - Forecast (territory rollup, real-time forecasting)
 - [[NAV:/app/forecast/bridge]] - Forecast Bridge (period comparison, waterfall charts)
 - [[NAV:/app/forecast/builder]] - Forecast Builder (intelligent forecast workspace)
@@ -6080,7 +6081,7 @@ Available pages:
 - [[NAV:/app/account?key=ACCOUNT_KEY]] - Account Dashboard (specific account details, SWAT teams, sales plans)
 - [[NAV:/app/deal/DEAL_ID]] - Deal Detail (specific deal activities, notes, history)
 
-IMPORTANT: When your instructions mention navigating to ANY page, you MUST immediately include a [[NAV:/path]] command using the closest matching page from the list above. Always navigate first, then explain. Even if the page name doesn't match exactly, choose the best match. For example, "dashboard builder" = [[NAV:/app/dashboard]], "pipeline" = [[NAV:/app/ruby]], "forecast workspace" = [[NAV:/app/forecast/builder]].
+IMPORTANT: When your instructions mention navigating to ANY page, you MUST immediately include a [[NAV:/path]] command using the closest matching page from the list above. Always navigate first, then explain. Even if the page name doesn't match exactly, choose the best match. For example, "dashboard builder" = [[NAV:/app/dashboard?tab=builder]], "pipeline" = [[NAV:/app/ruby]], "forecast workspace" = [[NAV:/app/forecast/builder]].
 
 You can combine navigation with a brief message. For example: "Taking you to the Dashboard now. [[NAV:/app/dashboard]]"
 
