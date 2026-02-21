@@ -5820,8 +5820,10 @@ Return your response as JSON with this structure:
     try {
       const tenantId = req.session.tenantId!;
       const userId = req.session.userId!;
-      const { name, description, customPrompt, parentTemplateId } = req.body;
+      const { name, description, customPrompt, parentTemplateId, tools } = req.body;
       if (!name) return res.status(400).json({ message: "name is required" });
+      const allowedTools = ["email_draft", "create_action", "meeting_prep", "deal_analysis"];
+      const validTools = Array.isArray(tools) ? tools.filter((t: string) => allowedTools.includes(t)) : [];
       const agent = await storage.createUserAgent({
         tenantId,
         userId,
@@ -5829,6 +5831,7 @@ Return your response as JSON with this structure:
         name,
         description: description || "",
         customPrompt: customPrompt || "",
+        tools: validTools,
       });
       res.json(agent);
     } catch (err) {
@@ -5868,6 +5871,101 @@ Return your response as JSON with this structure:
     } catch (err) {
       console.error("Delete user agent error:", err);
       res.status(500).json({ message: "Failed to delete user agent" });
+    }
+  });
+
+  app.post("/api/user-agents/:id/execute-tool", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const agentId = parseInt(req.params.id);
+      const { tool, context } = req.body;
+      if (!tool) return res.status(400).json({ message: "tool is required" });
+
+      const agent = await storage.getUserAgent(agentId, tenantId, userId);
+      if (!agent) return res.status(404).json({ message: "Agent not found" });
+      if (!agent.tools || !agent.tools.includes(tool)) {
+        return res.status(400).json({ message: `Agent does not have the "${tool}" tool enabled` });
+      }
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      let systemPrompt = "";
+      let outputFormat = "";
+
+      if (tool === "email_draft") {
+        systemPrompt = `You are an AI assistant that drafts professional sales emails. The user's agent has these instructions: ${agent.customPrompt || "General sales agent"}.
+
+Based on the context provided, draft a professional email with:
+- Subject line
+- Email body
+
+Keep the tone professional but warm. Be concise and action-oriented.`;
+        outputFormat = "Return JSON with fields: subject, body";
+      } else if (tool === "create_action") {
+        systemPrompt = `You are an AI assistant that creates actionable task items for sales teams. The user's agent has these instructions: ${agent.customPrompt || "General sales agent"}.
+
+Based on the context provided, create a specific, actionable task with:
+- Task title (short, action-oriented)
+- Description (what specifically needs to be done)
+- Priority (high/medium/low)
+- Suggested due date timeframe (e.g., "within 3 days", "this week")`;
+        outputFormat = "Return JSON with fields: title, description, priority, dueTimeframe";
+      } else if (tool === "meeting_prep") {
+        systemPrompt = `You are an AI assistant that prepares meeting briefings for sales teams. The user's agent has these instructions: ${agent.customPrompt || "General sales agent"}.
+
+Based on the context provided, create a meeting prep brief with:
+- Key talking points (3-5 bullets)
+- Potential objections and responses
+- Recommended next steps`;
+        outputFormat = "Return JSON with fields: talkingPoints (array), objections (array of {objection, response}), nextSteps (array)";
+      } else if (tool === "deal_analysis") {
+        systemPrompt = `You are an AI assistant that analyzes deals for sales teams. The user's agent has these instructions: ${agent.customPrompt || "General sales agent"}.
+
+Based on the context provided, provide deal analysis with:
+- Risk assessment (high/medium/low with explanation)
+- Win probability estimate
+- Key factors affecting the deal
+- Recommended actions`;
+        outputFormat = "Return JSON with fields: riskLevel, riskExplanation, winProbability, keyFactors (array), recommendedActions (array)";
+      } else {
+        return res.status(400).json({ message: `Unknown tool: ${tool}` });
+      }
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: `${systemPrompt}\n\n${outputFormat}` },
+          { role: "user", content: context || "General context - provide a helpful example" },
+        ],
+        max_tokens: 2000,
+        temperature: 0.7,
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err) {
+      console.error("Execute agent tool error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Failed to execute tool" });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: "Failed to execute tool" })}\n\n`);
+        res.end();
+      }
     }
   });
 

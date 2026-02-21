@@ -112,8 +112,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [chatMessages, setChatMessages] = useState<{ role: string; content: string }[]>([]);
   const [chatStreaming, setChatStreaming] = useState(false);
   const [chatCurrentResponse, setChatCurrentResponse] = useState("");
+  const [agentPanelTab, setAgentPanelTab] = useState<"personalize" | "create">("personalize");
+  const [newAgentName, setNewAgentName] = useState("");
+  const [newAgentDesc, setNewAgentDesc] = useState("");
+  const [newAgentPrompt, setNewAgentPrompt] = useState("");
+  const [newAgentTools, setNewAgentTools] = useState<string[]>([]);
+  const [executingTool, setExecutingTool] = useState<{ agentId: number; tool: string } | null>(null);
+  const [toolContext, setToolContext] = useState("");
+  const [toolResult, setToolResult] = useState("");
+  const [toolStreaming, setToolStreaming] = useState(false);
   const aiInputRef = useRef<HTMLInputElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  const AVAILABLE_TOOLS = [
+    { id: "email_draft", label: "Email Draft", icon: "Mail", description: "Draft professional sales emails" },
+    { id: "create_action", label: "Create Action", icon: "ClipboardCheck", description: "Generate actionable task items" },
+    { id: "meeting_prep", label: "Meeting Prep", icon: "Briefcase", description: "Prepare meeting briefings" },
+    { id: "deal_analysis", label: "Deal Analysis", icon: "BarChart", description: "Analyze deal risk and win probability" },
+  ];
 
   const { data: userAgents = [], refetch: refetchUserAgents } = useQuery<any[]>({
     queryKey: ["/api/user-agents"],
@@ -243,6 +259,88 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       setAiResult({ success: false, message: "Failed to create agent. Please try again." });
     }
     setAiGenerating(false);
+  };
+
+  const createStandaloneAgent = async () => {
+    if (!newAgentName.trim() || aiGenerating) return;
+    setAiGenerating(true);
+    setAiResult(null);
+    try {
+      const res = await apiRequest("POST", "/api/user-agents", {
+        name: newAgentName,
+        description: newAgentDesc,
+        customPrompt: newAgentPrompt,
+        tools: newAgentTools,
+        parentTemplateId: null,
+      });
+      const agent = await res.json();
+      setAiResult({ success: true, message: `Created agent "${agent.name}" with ${newAgentTools.length} tool(s).` });
+      setNewAgentName("");
+      setNewAgentDesc("");
+      setNewAgentPrompt("");
+      setNewAgentTools([]);
+      refetchUserAgents();
+    } catch (err) {
+      setAiResult({ success: false, message: "Failed to create agent. Please try again." });
+    }
+    setAiGenerating(false);
+  };
+
+  const toggleTool = (toolId: string) => {
+    setNewAgentTools(prev => prev.includes(toolId) ? prev.filter(t => t !== toolId) : [...prev, toolId]);
+  };
+
+  const executeAgentTool = async (agentId: number, tool: string) => {
+    setExecutingTool({ agentId, tool });
+    setToolContext("");
+    setToolResult("");
+    setToolStreaming(false);
+  };
+
+  const runTool = async () => {
+    if (!executingTool || toolStreaming) return;
+    setToolStreaming(true);
+    setToolResult("");
+    try {
+      const res = await authFetch(`/api/user-agents/${executingTool.agentId}/execute-tool`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tool: executingTool.tool, context: toolContext }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      if (!reader) throw new Error("No reader");
+      let accumulated = "";
+      let lineBuf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        lineBuf += text;
+        const parts = lineBuf.split("\n");
+        lineBuf = parts.pop() || "";
+        for (const line of parts) {
+          if (line.startsWith("data: ")) {
+            try {
+              const json = JSON.parse(line.slice(6));
+              if (json.content) {
+                accumulated += json.content;
+                setToolResult(accumulated);
+              }
+            } catch {}
+          }
+        }
+      }
+      setToolResult(accumulated);
+    } catch {
+      setToolResult("Error: Failed to execute tool. Please try again.");
+    }
+    setToolStreaming(false);
+  };
+
+  const getStandaloneAgents = () => {
+    return userAgents.filter((a: any) => !a.parentTemplateId);
   };
 
   const VOICE_TOPICS = [
@@ -576,190 +674,286 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </button>
 
               {aiSearchOpen && (
-                <div className="absolute right-0 top-10 w-[520px] bg-background border border-border rounded-xl shadow-xl z-50 overflow-hidden" data-testid="ai-agent-panel">
-                  <div className="p-3 border-b border-border/50">
-                    <div className="flex items-center justify-between mb-2">
-                      <h4 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                        <Sparkles className="size-3.5 text-indigo-500" />
-                        Personalize Agent
-                      </h4>
+                <div className="absolute right-0 top-10 w-[540px] bg-background border border-border rounded-xl shadow-xl z-50 overflow-hidden" data-testid="ai-agent-panel">
+                  <div className="flex items-center justify-between px-3 pt-3 pb-0">
+                    <div className="flex items-center gap-1">
                       <button
-                        onClick={() => setAiSearchOpen(false)}
-                        className="p-1.5 rounded-md text-muted-foreground hover:bg-accent"
-                        data-testid="btn-ai-agent-close"
+                        onClick={() => { setAgentPanelTab("personalize"); setAiResult(null); setExecutingTool(null); }}
+                        className={`h-8 px-3 rounded-t-md text-xs font-medium border-b-2 transition-all ${agentPanelTab === "personalize" ? "border-indigo-500 text-indigo-700 dark:text-indigo-300 bg-muted/30" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                        data-testid="tab-personalize"
                       >
-                        <X className="size-3.5" />
+                        Personalize
+                      </button>
+                      <button
+                        onClick={() => { setAgentPanelTab("create"); setAiResult(null); setExecutingTool(null); }}
+                        className={`h-8 px-3 rounded-t-md text-xs font-medium border-b-2 transition-all ${agentPanelTab === "create" ? "border-indigo-500 text-indigo-700 dark:text-indigo-300 bg-muted/30" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+                        data-testid="tab-create"
+                      >
+                        Create New Agent
                       </button>
                     </div>
+                    <button onClick={() => { setAiSearchOpen(false); setExecutingTool(null); }} className="p-1.5 rounded-md text-muted-foreground hover:bg-accent" data-testid="btn-ai-agent-close">
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
 
-                    <select
-                      value={selectedTemplateId ?? ""}
-                      onChange={e => { setSelectedTemplateId(e.target.value ? parseInt(e.target.value) : null); setChatMessages([]); setChatCurrentResponse(""); setAiResult(null); }}
-                      className="w-full h-8 text-xs rounded-md bg-muted/50 border border-border/50 px-2 mb-2 focus:outline-none focus:ring-1 focus:ring-indigo-400"
-                      data-testid="select-parent-template"
-                    >
-                      <option value="">Select a parent agent template...</option>
-                      {adminTemplates.filter((t: any) => t.isActive).map((t: any) => (
-                        <option key={t.id} value={t.id}>{t.name} ({t.category})</option>
-                      ))}
-                    </select>
-
-                    <div className="flex items-center gap-1 mb-2">
-                      <button
-                        onClick={() => setAiMode("direct")}
-                        className={`flex items-center gap-1.5 h-7 px-3 rounded-md text-[11px] font-medium transition-all ${aiMode === "direct" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
-                        data-testid="btn-mode-direct"
-                      >
-                        <Send className="size-3" />
-                        Direct Input
-                      </button>
-                      <button
-                        onClick={() => setAiMode("chat")}
-                        className={`flex items-center gap-1.5 h-7 px-3 rounded-md text-[11px] font-medium transition-all ${aiMode === "chat" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
-                        data-testid="btn-mode-chat"
-                      >
-                        <MessageCircle className="size-3" />
-                        AI Assist
-                      </button>
-                    </div>
-
-                    {aiMode === "chat" && chatMessages.length > 0 && (
-                      <div ref={chatScrollRef} className="max-h-[200px] overflow-y-auto mb-2 space-y-2 border border-border/30 rounded-lg p-2 bg-muted/20" data-testid="chat-messages">
-                        {chatMessages.map((msg, i) => (
-                          <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                            <div className={`max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed ${msg.role === "user" ? "bg-indigo-600 text-white" : "bg-muted text-foreground"}`}>
-                              <span className="whitespace-pre-wrap">{msg.content}</span>
-                            </div>
-                          </div>
-                        ))}
-                        {chatStreaming && chatCurrentResponse && (
-                          <div className="flex justify-start">
-                            <div className="max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed bg-muted text-foreground">
-                              <span className="whitespace-pre-wrap">{chatCurrentResponse}</span>
-                              <span className="inline-block w-1.5 h-3.5 bg-indigo-500 animate-pulse ml-0.5 -mb-0.5 rounded-sm" />
-                            </div>
-                          </div>
-                        )}
-                        {chatStreaming && !chatCurrentResponse && (
-                          <div className="flex justify-start">
-                            <div className="px-3 py-2 rounded-lg bg-muted">
-                              <Loader2 className="size-3 animate-spin text-indigo-500" />
-                            </div>
-                          </div>
-                        )}
+                  {executingTool && (
+                    <div className="p-3 border-t border-border/50">
+                      <div className="flex items-center justify-between mb-2">
+                        <h4 className="text-xs font-semibold flex items-center gap-1.5">
+                          <Sparkles className="size-3 text-indigo-500" />
+                          Run: {AVAILABLE_TOOLS.find(t => t.id === executingTool.tool)?.label}
+                        </h4>
+                        <button onClick={() => setExecutingTool(null)} className="text-[10px] text-muted-foreground hover:text-foreground">Back</button>
                       </div>
-                    )}
+                      <textarea
+                        value={toolContext}
+                        onChange={e => setToolContext(e.target.value)}
+                        placeholder="Provide context (e.g., account name, deal details, meeting agenda)..."
+                        rows={3}
+                        className="w-full text-xs rounded-lg bg-muted/50 border border-border/50 p-2.5 mb-2 focus:outline-none focus:ring-1 focus:ring-indigo-400 resize-none"
+                        data-testid="input-tool-context"
+                      />
+                      <button
+                        onClick={runTool}
+                        disabled={toolStreaming}
+                        className="w-full h-8 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-1.5"
+                        data-testid="btn-run-tool"
+                      >
+                        {toolStreaming ? <Loader2 className="size-3 animate-spin" /> : <Send className="size-3" />}
+                        {toolStreaming ? "Generating..." : "Run Tool"}
+                      </button>
+                      {toolResult && (
+                        <div className="mt-2 max-h-[250px] overflow-y-auto p-3 rounded-lg bg-muted/30 border border-border/30">
+                          <pre className="text-xs whitespace-pre-wrap text-foreground leading-relaxed" data-testid="tool-result">{toolResult}</pre>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 relative">
-                        <input
-                          ref={aiInputRef}
-                          value={aiQuery}
-                          onChange={e => setAiQuery(e.target.value)}
-                          onKeyDown={e => { if (e.key === "Enter") { aiMode === "direct" ? sendImproveAgent() : sendChatMessage(); } }}
-                          placeholder={!selectedTemplateId ? "Select a template first..." : aiMode === "direct" ? "Personalize this agent..." : "Ask how to customize this agent..."}
-                          disabled={!selectedTemplateId || (aiMode === "direct" && aiGenerating) || (aiMode === "chat" && chatStreaming)}
-                          className="w-full h-9 pl-3 pr-10 rounded-lg bg-muted/50 border border-border/50 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 disabled:opacity-50"
-                          data-testid="input-ai-agent-query"
-                        />
-                        <button
-                          onClick={() => aiMode === "direct" ? sendImproveAgent() : sendChatMessage()}
-                          disabled={(aiMode === "direct" ? aiGenerating : chatStreaming) || !aiQuery.trim() || !selectedTemplateId}
-                          className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 disabled:opacity-30 disabled:cursor-not-allowed"
-                          data-testid="btn-ai-agent-send"
-                        >
-                          {(aiMode === "direct" ? aiGenerating : chatStreaming) ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                  {!executingTool && agentPanelTab === "personalize" && (
+                    <div className="p-3 border-t border-border/50">
+                      <select
+                        value={selectedTemplateId ?? ""}
+                        onChange={e => { setSelectedTemplateId(e.target.value ? parseInt(e.target.value) : null); setChatMessages([]); setChatCurrentResponse(""); setAiResult(null); }}
+                        className="w-full h-8 text-xs rounded-md bg-muted/50 border border-border/50 px-2 mb-2 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                        data-testid="select-parent-template"
+                      >
+                        <option value="">Select a parent agent template...</option>
+                        {adminTemplates.filter((t: any) => t.isActive).map((t: any) => (
+                          <option key={t.id} value={t.id}>{t.name} ({t.category})</option>
+                        ))}
+                      </select>
+
+                      <div className="flex items-center gap-1 mb-2">
+                        <button onClick={() => setAiMode("direct")} className={`flex items-center gap-1.5 h-7 px-3 rounded-md text-[11px] font-medium transition-all ${aiMode === "direct" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`} data-testid="btn-mode-direct">
+                          <Send className="size-3" />Direct Input
+                        </button>
+                        <button onClick={() => setAiMode("chat")} className={`flex items-center gap-1.5 h-7 px-3 rounded-md text-[11px] font-medium transition-all ${aiMode === "chat" ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`} data-testid="btn-mode-chat">
+                          <MessageCircle className="size-3" />AI Assist
                         </button>
                       </div>
-                    </div>
 
-                    {aiMode === "chat" && chatMessages.length > 0 && !chatStreaming && (
-                      <button
-                        onClick={applyFromChat}
-                        disabled={aiGenerating || !chatMessages.some(m => m.role === "assistant")}
-                        className="mt-2 w-full h-8 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors"
-                        data-testid="btn-apply-chat-suggestion"
-                      >
-                        {aiGenerating ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
-                        Apply & Create Personalized Agent
-                      </button>
-                    )}
-
-                    {aiGenerating && aiMode === "direct" && (
-                      <div className="mt-2 flex items-center gap-2 text-xs text-indigo-600">
-                        <Loader2 className="size-3 animate-spin" />
-                        Generating personalized agent...
-                      </div>
-                    )}
-
-                    {aiResult && (
-                      <div className={`mt-2 p-2.5 rounded-lg text-xs ${aiResult.success ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400" : "bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400"}`} data-testid="ai-agent-result">
-                        {aiResult.success ? <Check className="size-3 inline mr-1" /> : <AlertTriangle className="size-3 inline mr-1" />}
-                        {aiResult.message}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="max-h-[300px] overflow-y-auto">
-                    <div className="p-3">
-                      <h4 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">Agent Library</h4>
-                      {adminTemplates.filter((t: any) => t.isActive).length === 0 && (
-                        <p className="text-xs text-muted-foreground py-2">No agent templates configured. Ask your admin to create templates in the Admin Center.</p>
+                      {aiMode === "chat" && chatMessages.length > 0 && (
+                        <div ref={chatScrollRef} className="max-h-[180px] overflow-y-auto mb-2 space-y-2 border border-border/30 rounded-lg p-2 bg-muted/20" data-testid="chat-messages">
+                          {chatMessages.map((msg, i) => (
+                            <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                              <div className={`max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed ${msg.role === "user" ? "bg-indigo-600 text-white" : "bg-muted text-foreground"}`}>
+                                <span className="whitespace-pre-wrap">{msg.content}</span>
+                              </div>
+                            </div>
+                          ))}
+                          {chatStreaming && chatCurrentResponse && (
+                            <div className="flex justify-start">
+                              <div className="max-w-[85%] px-3 py-2 rounded-lg text-xs leading-relaxed bg-muted text-foreground">
+                                <span className="whitespace-pre-wrap">{chatCurrentResponse}</span>
+                                <span className="inline-block w-1.5 h-3.5 bg-indigo-500 animate-pulse ml-0.5 -mb-0.5 rounded-sm" />
+                              </div>
+                            </div>
+                          )}
+                          {chatStreaming && !chatCurrentResponse && (
+                            <div className="flex justify-start"><div className="px-3 py-2 rounded-lg bg-muted"><Loader2 className="size-3 animate-spin text-indigo-500" /></div></div>
+                          )}
+                        </div>
                       )}
-                      {adminTemplates.filter((t: any) => t.isActive).map((template: any) => {
-                        const nested = getNestedAgents(template.id);
-                        const isExpanded = expandedTemplates.has(template.id);
-                        return (
-                          <div key={template.id} className="mb-1" data-testid={`template-row-${template.id}`}>
-                            <button
-                              onClick={() => toggleTemplateExpand(template.id)}
-                              className={`w-full flex items-center gap-2 py-2 px-2.5 rounded-lg text-left transition-colors ${selectedTemplateId === template.id ? "bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800" : "hover:bg-muted/50"}`}
-                              data-testid={`btn-expand-template-${template.id}`}
-                            >
-                              <ChevronDown className={`size-3.5 text-muted-foreground shrink-0 transition-transform ${isExpanded ? "" : "-rotate-90"}`} />
-                              <Sparkles className="size-3.5 text-indigo-500 shrink-0" />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <p className="text-xs font-semibold truncate">{template.name}</p>
-                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{template.category}</span>
-                                  {nested.length > 0 && (
-                                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">{nested.length}</span>
-                                  )}
-                                </div>
-                                <p className="text-[10px] text-muted-foreground truncate mt-0.5">{template.description}</p>
+
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 relative">
+                          <input ref={aiInputRef} value={aiQuery} onChange={e => setAiQuery(e.target.value)}
+                            onKeyDown={e => { if (e.key === "Enter") { aiMode === "direct" ? sendImproveAgent() : sendChatMessage(); } }}
+                            placeholder={!selectedTemplateId ? "Select a template first..." : aiMode === "direct" ? "Personalize this agent..." : "Ask how to customize this agent..."}
+                            disabled={!selectedTemplateId || (aiMode === "direct" && aiGenerating) || (aiMode === "chat" && chatStreaming)}
+                            className="w-full h-9 pl-3 pr-10 rounded-lg bg-muted/50 border border-border/50 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 disabled:opacity-50"
+                            data-testid="input-ai-agent-query" />
+                          <button onClick={() => aiMode === "direct" ? sendImproveAgent() : sendChatMessage()}
+                            disabled={(aiMode === "direct" ? aiGenerating : chatStreaming) || !aiQuery.trim() || !selectedTemplateId}
+                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 disabled:opacity-30 disabled:cursor-not-allowed"
+                            data-testid="btn-ai-agent-send">
+                            {(aiMode === "direct" ? aiGenerating : chatStreaming) ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {aiMode === "chat" && chatMessages.length > 0 && !chatStreaming && (
+                        <button onClick={applyFromChat} disabled={aiGenerating || !chatMessages.some(m => m.role === "assistant")}
+                          className="mt-2 w-full h-8 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors"
+                          data-testid="btn-apply-chat-suggestion">
+                          {aiGenerating ? <Loader2 className="size-3 animate-spin" /> : <Check className="size-3" />}
+                          Apply & Create Personalized Agent
+                        </button>
+                      )}
+
+                      {aiGenerating && aiMode === "direct" && (
+                        <div className="mt-2 flex items-center gap-2 text-xs text-indigo-600"><Loader2 className="size-3 animate-spin" />Generating personalized agent...</div>
+                      )}
+
+                      {aiResult && (
+                        <div className={`mt-2 p-2.5 rounded-lg text-xs ${aiResult.success ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400" : "bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400"}`} data-testid="ai-agent-result">
+                          {aiResult.success ? <Check className="size-3 inline mr-1" /> : <AlertTriangle className="size-3 inline mr-1" />}
+                          {aiResult.message}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {!executingTool && agentPanelTab === "create" && (
+                    <div className="p-3 border-t border-border/50 space-y-2">
+                      <input value={newAgentName} onChange={e => setNewAgentName(e.target.value)}
+                        placeholder="Agent name..."
+                        className="w-full h-8 text-xs rounded-md bg-muted/50 border border-border/50 px-2.5 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                        data-testid="input-new-agent-name" />
+                      <input value={newAgentDesc} onChange={e => setNewAgentDesc(e.target.value)}
+                        placeholder="Short description..."
+                        className="w-full h-8 text-xs rounded-md bg-muted/50 border border-border/50 px-2.5 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                        data-testid="input-new-agent-desc" />
+                      <textarea value={newAgentPrompt} onChange={e => setNewAgentPrompt(e.target.value)}
+                        placeholder="Agent instructions / prompt (what should this agent do?)..."
+                        rows={3}
+                        className="w-full text-xs rounded-md bg-muted/50 border border-border/50 p-2.5 focus:outline-none focus:ring-1 focus:ring-indigo-400 resize-none"
+                        data-testid="input-new-agent-prompt" />
+
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Attach Tools</p>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {AVAILABLE_TOOLS.map(tool => (
+                            <button key={tool.id} onClick={() => toggleTool(tool.id)}
+                              className={`flex items-center gap-2 p-2 rounded-lg border text-left transition-all ${newAgentTools.includes(tool.id) ? "border-indigo-300 bg-indigo-50 dark:border-indigo-700 dark:bg-indigo-900/20" : "border-border/50 hover:border-border hover:bg-muted/30"}`}
+                              data-testid={`tool-toggle-${tool.id}`}>
+                              <div className={`size-5 rounded flex items-center justify-center text-[10px] ${newAgentTools.includes(tool.id) ? "bg-indigo-600 text-white" : "bg-muted text-muted-foreground"}`}>
+                                {newAgentTools.includes(tool.id) ? <Check className="size-3" /> : <span>{tool.label.charAt(0)}</span>}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-[11px] font-medium">{tool.label}</p>
+                                <p className="text-[9px] text-muted-foreground truncate">{tool.description}</p>
                               </div>
                             </button>
+                          ))}
+                        </div>
+                      </div>
 
-                            {isExpanded && (
-                              <div className="ml-6 mt-0.5 space-y-0.5 border-l-2 border-indigo-200 dark:border-indigo-800 pl-3 pb-1">
-                                {nested.length === 0 && (
-                                  <p className="text-[10px] text-muted-foreground py-1.5 italic">No personalized agents yet.</p>
-                                )}
-                                {nested.map((agent: any) => (
-                                  <div key={agent.id} className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 group" data-testid={`nested-agent-${agent.id}`}>
-                                    <div className="flex items-center gap-2 min-w-0">
-                                      <Bot className="size-3 text-indigo-400 shrink-0" />
-                                      <div className="min-w-0">
-                                        <p className="text-[11px] font-medium truncate">{agent.name}</p>
-                                        {agent.description && <p className="text-[9px] text-muted-foreground truncate">{agent.description}</p>}
-                                      </div>
-                                    </div>
-                                    <button
-                                      onClick={(e) => { e.stopPropagation(); deleteAgentMutation.mutate(agent.id); }}
-                                      className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 opacity-0 group-hover:opacity-100 transition-opacity"
-                                      data-testid={`btn-delete-agent-${agent.id}`}
-                                    >
-                                      <Trash2 className="size-3 text-red-400" />
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
+                      <button onClick={createStandaloneAgent} disabled={!newAgentName.trim() || aiGenerating}
+                        className="w-full h-9 rounded-lg text-xs font-medium bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 flex items-center justify-center gap-1.5 transition-colors"
+                        data-testid="btn-create-standalone-agent">
+                        {aiGenerating ? <Loader2 className="size-3 animate-spin" /> : <Bot className="size-3.5" />}
+                        Create Agent {newAgentTools.length > 0 && `(${newAgentTools.length} tool${newAgentTools.length > 1 ? "s" : ""})`}
+                      </button>
+
+                      {aiResult && (
+                        <div className={`p-2.5 rounded-lg text-xs ${aiResult.success ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400" : "bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400"}`} data-testid="ai-agent-result-create">
+                          {aiResult.success ? <Check className="size-3 inline mr-1" /> : <AlertTriangle className="size-3 inline mr-1" />}
+                          {aiResult.message}
+                        </div>
+                      )}
                     </div>
-                  </div>
+                  )}
+
+                  {!executingTool && (
+                    <div className="max-h-[280px] overflow-y-auto border-t border-border/30">
+                      <div className="p-3">
+                        <h4 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">Agent Library</h4>
+
+                        {getStandaloneAgents().length > 0 && (
+                          <div className="mb-3">
+                            <p className="text-[10px] font-medium text-muted-foreground mb-1">My Custom Agents</p>
+                            {getStandaloneAgents().map((agent: any) => (
+                              <div key={agent.id} className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 group mb-0.5" data-testid={`standalone-agent-${agent.id}`}>
+                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                  <Bot className="size-3.5 text-emerald-500 shrink-0" />
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-[11px] font-medium truncate">{agent.name}</p>
+                                    {agent.description && <p className="text-[9px] text-muted-foreground truncate">{agent.description}</p>}
+                                    {agent.tools && agent.tools.length > 0 && (
+                                      <div className="flex items-center gap-1 mt-0.5 flex-wrap">
+                                        {agent.tools.map((t: string) => (
+                                          <button key={t} onClick={() => executeAgentTool(agent.id, t)}
+                                            className="px-1.5 py-0.5 rounded text-[8px] font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 hover:bg-indigo-200 dark:hover:bg-indigo-800/40 transition-colors cursor-pointer"
+                                            data-testid={`btn-run-${t}-${agent.id}`}>
+                                            {AVAILABLE_TOOLS.find(at => at.id === t)?.label || t}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                                <button onClick={(e) => { e.stopPropagation(); deleteAgentMutation.mutate(agent.id); }}
+                                  className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                                  data-testid={`btn-delete-agent-${agent.id}`}>
+                                  <Trash2 className="size-3 text-red-400" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {adminTemplates.filter((t: any) => t.isActive).length > 0 && (
+                          <p className="text-[10px] font-medium text-muted-foreground mb-1">Templates</p>
+                        )}
+                        {adminTemplates.filter((t: any) => t.isActive).map((template: any) => {
+                          const nested = getNestedAgents(template.id);
+                          const isExpanded = expandedTemplates.has(template.id);
+                          return (
+                            <div key={template.id} className="mb-1" data-testid={`template-row-${template.id}`}>
+                              <button onClick={() => toggleTemplateExpand(template.id)}
+                                className={`w-full flex items-center gap-2 py-2 px-2.5 rounded-lg text-left transition-colors ${selectedTemplateId === template.id ? "bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800" : "hover:bg-muted/50"}`}
+                                data-testid={`btn-expand-template-${template.id}`}>
+                                <ChevronDown className={`size-3.5 text-muted-foreground shrink-0 transition-transform ${isExpanded ? "" : "-rotate-90"}`} />
+                                <Sparkles className="size-3.5 text-indigo-500 shrink-0" />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <p className="text-xs font-semibold truncate">{template.name}</p>
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{template.category}</span>
+                                    {nested.length > 0 && <span className="px-1.5 py-0.5 rounded-full text-[9px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">{nested.length}</span>}
+                                  </div>
+                                  <p className="text-[10px] text-muted-foreground truncate mt-0.5">{template.description}</p>
+                                </div>
+                              </button>
+                              {isExpanded && (
+                                <div className="ml-6 mt-0.5 space-y-0.5 border-l-2 border-indigo-200 dark:border-indigo-800 pl-3 pb-1">
+                                  {nested.length === 0 && <p className="text-[10px] text-muted-foreground py-1.5 italic">No personalized agents yet.</p>}
+                                  {nested.map((agent: any) => (
+                                    <div key={agent.id} className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 group" data-testid={`nested-agent-${agent.id}`}>
+                                      <div className="flex items-center gap-2 min-w-0">
+                                        <Bot className="size-3 text-indigo-400 shrink-0" />
+                                        <div className="min-w-0">
+                                          <p className="text-[11px] font-medium truncate">{agent.name}</p>
+                                          {agent.description && <p className="text-[9px] text-muted-foreground truncate">{agent.description}</p>}
+                                        </div>
+                                      </div>
+                                      <button onClick={(e) => { e.stopPropagation(); deleteAgentMutation.mutate(agent.id); }}
+                                        className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 opacity-0 group-hover:opacity-100 transition-opacity"
+                                        data-testid={`btn-delete-agent-${agent.id}`}>
+                                        <Trash2 className="size-3 text-red-400" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

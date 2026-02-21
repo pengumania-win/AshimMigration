@@ -788,6 +788,7 @@ export const userAgents = pgTable("user_agents", {
   name: text("name").notNull(),
   description: text("description").notNull().default(""),
   customPrompt: text("custom_prompt").notNull().default(""),
+  tools: text("tools").array().notNull().default(sql`'{}'::text[]`),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),

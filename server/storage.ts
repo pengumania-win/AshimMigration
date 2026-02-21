@@ -1429,6 +1429,7 @@ export class DatabaseStorage implements IStorage {
       name: userAgents.name,
       description: userAgents.description,
       customPrompt: userAgents.customPrompt,
+      tools: userAgents.tools,
       isActive: userAgents.isActive,
       createdAt: userAgents.createdAt,
       updatedAt: userAgents.updatedAt,
