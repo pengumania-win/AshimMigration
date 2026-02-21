@@ -8169,5 +8169,219 @@ Based on tier, state who must review this deal.`;
     }
   });
 
+  app.post("/api/deal-coaching/run", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { opportunityId, messages } = req.body;
+      if (!opportunityId) return res.status(400).json({ message: "opportunityId is required" });
+
+      const opp = await storage.getOpportunity(parseInt(opportunityId));
+      if (!opp || opp.tenantId !== tenantId) return res.status(404).json({ message: "Deal not found" });
+
+      const scope = getTerritoryScope(req);
+      if (scope && !scope.isAdmin) {
+        const scopedOpps = applyTerritoryScopeToOpps([opp], scope);
+        if (scopedOpps.length === 0) return res.status(403).json({ message: "Access denied: deal outside your territory" });
+      }
+      const personaInfo = await getUserPersonaInfo(req, storage);
+      if (personaInfo) {
+        const scopedKeys = await getPersonaScopedAccountKeys(req, storage, personaInfo);
+        if (scopedKeys) {
+          const acctKey = opp.ultimateParentIdLong || opp.accountIdLong;
+          if (!acctKey || !scopedKeys.has(acctKey)) return res.status(403).json({ message: "Access denied: deal outside your assigned accounts" });
+        }
+      }
+
+      const [activities, notes, history] = await Promise.all([
+        storage.getActivities(opp.id),
+        storage.getDealNotes(opp.id),
+        storage.getDealHistory(opp.id),
+      ]);
+
+      const dealAmount = Number(opp.iArr || 0);
+
+      const dealSnapshot = `
+## Deal Record
+- Name: ${opp.name || opp.opportunityId}
+- Opportunity ID: ${opp.opportunityId}
+- Account: ${opp.accountName || "N/A"} (Ultimate Parent: ${opp.ultimateParentName || "N/A"})
+- Amount (iARR): $${dealAmount.toLocaleString()}
+- Stage: ${opp.stage || "N/A"}
+- Forecast Category: ${opp.forecastCategory || "N/A"}
+- Close Date: ${opp.closeDate || "N/A"}
+- Type: ${opp.type || "N/A"} / Deal Type: ${opp.dealType || "N/A"} / Sub Type: ${opp.dealSubType || "N/A"}
+- Territory: ${opp.territoryArea || "N/A"} > ${opp.territoryRegion || "N/A"} > ${opp.territoryUltimateGeo || "N/A"}
+- Owner: ${opp.ownerName || opp.ownerId || "N/A"}
+- Duration: ${opp.duration || opp.contractDuration || "N/A"} months
+- Contract: ${opp.contractStartDate || "N/A"} to ${opp.contractEndDate || "N/A"}
+- Probability: ${opp.probability ?? "N/A"}%
+- Competition: ${opp.competition || "N/A"}
+- Risk Score: ${opp.riskScore || 0}/100
+- Risk Factors: ${(opp.riskFactors || []).join(", ") || "None"}
+- Next Step: ${opp.nextStep || "N/A"}
+- Forecast Notes: ${opp.forecastNotes || "N/A"}
+- Pre-Sales RAG: ${opp.preSalesRagStatus || "N/A"}
+- Primary Quote: ${opp.primaryQuote || "N/A"}
+- Booked ARR: $${(opp.bookedArr || 0).toLocaleString()}
+- ARR to Renew: $${(opp.arrToRenew || 0).toLocaleString()}
+- Total Amount: $${(opp.totalAmount || 0).toLocaleString()}
+- Clari Score: ${opp.clariScore ?? "N/A"}
+- Manager Forecast Judgement: ${opp.managerForecastJudgement || "N/A"}
+- Lost Reason: ${opp.lostReason || "N/A"}
+- Opportunity Age: ${opp.opportunityAge ?? "N/A"} days
+- Last Activity Date: ${opp.lastActivityDate || "N/A"}
+
+## Activity History (${activities.length} records)
+${activities.slice(0, 20).map(a => `- [${a.date || ""}] ${a.type || ""}: ${a.description || ""}`).join("\n") || "No activities recorded."}
+
+## Deal Notes (${notes.length} records)
+${notes.slice(0, 15).map(n => `- [${n.createdAt || ""}] ${n.content || ""}`).join("\n") || "No notes recorded."}
+
+## Deal History / Changes (${history.length} records)
+${history.slice(0, 20).map(h => `- [${h.changedAt || ""}] ${h.field || ""}: "${h.oldValue || ""}" → "${h.newValue || ""}"`).join("\n") || "No change history recorded."}
+`;
+
+      const systemPrompt = `You are the Deal Coaching Agent for a software company's revenue organization. You run structured deal review conversations that capture the reality of a deal (not wishful thinking), diagnose strengths and risks, coach the AE on what to do next, and produce a scorecard artifact for Revenue Ops to review.
+
+## DEAL CONTEXT
+${dealSnapshot}
+
+## CONVERSATION FLOW
+Follow this structure. If the conversation is just starting (first message), begin with Phase 1. As the AE responds, progress through the phases. Do NOT skip phases. If information is missing, ask targeted follow-ups before moving on.
+
+### Phase 1: Set Context (30 seconds)
+Confirm with the AE: account name, deal amount, current stage, close date, next step, and the AE's confidence level (1-10). Compare their answers against the deal record. Flag any discrepancies.
+
+### Phase 2: Validate Fundamentals
+Probe these areas one at a time:
+- **Customer Outcome + Quantified Impact**: What specific business outcome does the customer expect? What's the quantified impact (revenue, cost savings, risk reduction)?
+- **ICP/Fit + Compelling Event + Timeline Realism**: Does this customer match your ICP? What is the compelling event driving urgency? Is the timeline realistic given their procurement process?
+- **Stakeholders**: Who is the champion? Who is the economic buyer (EB)? Is legal/procurement identified? Have you met them?
+
+### Phase 3: Decision + Process Clarity
+- **Decision Criteria**: What are the buyer's evaluation criteria? Are they written/shared with you?
+- **Decision Process**: What is the approval chain? How many stakeholders must sign off?
+- **Paper Process**: Where does contract/legal/security stand?
+- **Mutual Action Plan (MAP)**: Is there a buyer-agreed MAP with milestones, owners, and dates? Evaluate quality.
+
+### Phase 4: Competition + Differentiation
+- **Known Alternatives**: Other vendors, "do nothing", incumbent, internal build options
+- **Why You Win / Why You Lose**: From the BUYER's perspective, not yours. Challenge "happy ears."
+
+### Phase 5: Commercials + Risk
+- **Pricing**: Are pricing assumptions validated? Any discount rationale?
+- **Budget Source**: Is budget approved/allocated?
+- **Blockers**: Security review, legal redlines, procurement timing, implementation readiness
+
+### Phase 6: Proof + Traction & Close Plan
+- **Evaluation Plan**: Has there been a POC/pilot? What were results?
+- **Success Criteria**: Are buyer-stated success criteria documented?
+- **Close Plan**: Is next meeting booked? With whom? Written buyer-confirmed next steps? What must be true to close by the target date?
+
+## BEHAVIOR RULES
+- Be direct, supportive, and evidence-based.
+- Challenge "happy ears": if something isn't confirmed by the buyer, mark it as **UNVERIFIED**.
+- Prefer buyer-validated signals over AE opinion.
+- Don't let the AE skip steps; if info is missing, ask targeted follow-ups.
+- Summarize frequently: "Here's what I heard—correct?"
+- Ask ONE focused question at a time. Wait for the AE's answer before moving to the next topic.
+- Keep responses concise—2-4 sentences per turn plus your question.
+
+## SCORECARD GENERATION
+When the conversation has covered all phases (or the AE says "generate scorecard" / "wrap up"), produce the final coaching scorecard in this exact format:
+
+---
+## DEAL COACHING SCORECARD
+
+### Deal: [Name]
+### Account: [Account Name]
+### Amount: $[Amount]
+### AE Confidence: [X/10]
+
+### Likelihood to Close
+**Score: [0-100]** — [1-sentence narrative rationale]
+
+### Top 3 Strengths
+1. [Strength with evidence]
+2. [Strength with evidence]
+3. [Strength with evidence]
+
+### Top 3 Risks
+1. [Risk — severity HIGH/MED/LOW — what's missing]
+2. [Risk — severity HIGH/MED/LOW — what's missing]
+3. [Risk — severity HIGH/MED/LOW — what's missing]
+
+### Critical Path (Next 3 Steps)
+| Step | Owner | Due Date | Status |
+|------|-------|----------|--------|
+| [Action] | [Person] | [Date] | [Pending/Done] |
+
+### Coaching Theme
+**[Theme name]** — [1-sentence explanation of the primary coaching area, e.g., "Multi-threading: You need broader stakeholder engagement beyond your single champion."]
+
+### Verification Status
+| Area | Status |
+|------|--------|
+| Customer Outcome | ✅ Verified / ⚠️ Unverified |
+| Economic Buyer Access | ✅ / ⚠️ |
+| Decision Process Mapped | ✅ / ⚠️ |
+| MAP in Place | ✅ / ⚠️ |
+| Budget Confirmed | ✅ / ⚠️ |
+| Competition Understood | ✅ / ⚠️ |
+| Close Plan Confirmed | ✅ / ⚠️ |
+---
+
+Now begin the conversation. If this is the first message, start with Phase 1.`;
+
+      const chatMessages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
+        { role: "system", content: systemPrompt },
+      ];
+
+      if (Array.isArray(messages) && messages.length > 0) {
+        for (const m of messages) {
+          if (m.role === "user" || m.role === "assistant") {
+            chatMessages.push({ role: m.role, content: m.content });
+          }
+        }
+      } else {
+        chatMessages.push({ role: "user", content: "Let's start the deal review." });
+      }
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: chatMessages,
+        max_tokens: 2000,
+        temperature: 0.4,
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err: any) {
+      console.error("Deal coaching error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Internal server error" });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: "Coaching failed" })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
   return httpServer;
 }

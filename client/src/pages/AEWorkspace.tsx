@@ -29,8 +29,22 @@ import {
   AlertTriangle,
   Target,
   ChevronDown,
+  GraduationCap,
+  User,
+  Bot,
+  RotateCcw,
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
+
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function safeBold(text: string, boldClass?: string): string {
+  const escaped = escapeHtml(text);
+  if (boldClass) return escaped.replace(/\*\*(.*?)\*\*/g, `<strong class='${boldClass}'>$1</strong>`);
+  return escaped.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+}
 
 interface Account {
   ultimateParentIdLong: string;
@@ -807,17 +821,17 @@ function DealInspectorTab() {
           elements.push(
             <div key={i} className={`grid gap-1 text-[13px] py-1.5 px-2 rounded ${isHeader ? "font-semibold bg-muted/50 border-b border-border/40" : "border-b border-border/20"}`}
               style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
-              {cells.map((c, j) => <span key={j} className="truncate" dangerouslySetInnerHTML={{ __html: c.trim().replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>") }} />)}
+              {cells.map((c, j) => <span key={j} className="truncate" dangerouslySetInnerHTML={{ __html: safeBold(c.trim()) }} />)}
             </div>
           );
         }
       } else if (line.match(/^[-*]\s/)) {
-        elements.push(<div key={i} className="text-[14px] text-foreground/90 pl-4 py-0.5 flex gap-2"><span className="text-muted-foreground/60">•</span><span dangerouslySetInnerHTML={{ __html: line.replace(/^[-*]\s*/, "").replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>") }} /></div>);
+        elements.push(<div key={i} className="text-[14px] text-foreground/90 pl-4 py-0.5 flex gap-2"><span className="text-muted-foreground/60">•</span><span dangerouslySetInnerHTML={{ __html: safeBold(line.replace(/^[-*]\s*/, "")) }} /></div>);
       } else if (line.match(/^[☐☑]\s/)) {
         const checked = line.startsWith("☑");
-        elements.push(<div key={i} className={`text-[14px] pl-4 py-0.5 flex gap-2 ${checked ? "text-emerald-600" : "text-amber-600"}`}><span>{checked ? "☑" : "☐"}</span><span dangerouslySetInnerHTML={{ __html: line.replace(/^[☐☑]\s*/, "").replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>") }} /></div>);
+        elements.push(<div key={i} className={`text-[14px] pl-4 py-0.5 flex gap-2 ${checked ? "text-emerald-600" : "text-amber-600"}`}><span>{checked ? "☑" : "☐"}</span><span dangerouslySetInnerHTML={{ __html: safeBold(line.replace(/^[☐☑]\s*/, "")) }} /></div>);
       } else if (line.trim()) {
-        elements.push(<p key={i} className="text-[14px] text-foreground/80 leading-relaxed" dangerouslySetInnerHTML={{ __html: line.replace(/\*\*(.*?)\*\*/g, "<strong class='text-foreground'>$1</strong>") }} />);
+        elements.push(<p key={i} className="text-[14px] text-foreground/80 leading-relaxed" dangerouslySetInnerHTML={{ __html: safeBold(line, "text-foreground") }} />);
       }
     }
     return elements;
@@ -829,7 +843,7 @@ function DealInspectorTab() {
         <CardHeader className="pb-3">
           <CardTitle className="text-[16px] flex items-center gap-2">
             <Target className="h-5 w-5 text-indigo-500" />
-            Select a Deal to Inspect
+            Select a Deal for Sales Ops Inspection
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -919,7 +933,7 @@ function DealInspectorTab() {
                 {isInspecting ? (
                   <><Loader2 className="h-4 w-4 animate-spin mr-2" /> Running Inspection...</>
                 ) : (
-                  <><ShieldCheck className="h-4 w-4 mr-2" /> Run Deal Inspection</>
+                  <><ShieldCheck className="h-4 w-4 mr-2" /> Run Sales Ops Inspection</>
                 )}
               </Button>
             </div>
@@ -932,7 +946,7 @@ function DealInspectorTab() {
           <CardHeader className="pb-2">
             <CardTitle className="text-[16px] flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-indigo-500" />
-              Inspection Report — {selectedDeal?.name}
+              Sales Ops Report — {selectedDeal?.name}
               {isInspecting && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground ml-2" />}
             </CardTitle>
           </CardHeader>
@@ -953,8 +967,393 @@ function DealInspectorTab() {
   );
 }
 
+interface CoachingMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+function DealCoachingTab() {
+  const [search, setSearch] = useState("");
+  const [selectedDeal, setSelectedDeal] = useState<InspectionDeal | null>(null);
+  const [messages, setMessages] = useState<CoachingMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [sessionStarted, setSessionStarted] = useState(false);
+  const chatRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const { data: deals, isLoading } = useQuery<InspectionDeal[]>({
+    queryKey: ["/api/deal-inspection/opportunities"],
+    queryFn: async () => {
+      const res = await authFetch("/api/deal-inspection/opportunities");
+      if (!res.ok) throw new Error("Failed to load deals");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const filteredDeals = (deals || []).filter(d =>
+    d.name.toLowerCase().includes(search.toLowerCase()) ||
+    d.accountName.toLowerCase().includes(search.toLowerCase()) ||
+    d.opportunityId.toLowerCase().includes(search.toLowerCase())
+  );
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (chatRef.current) {
+      chatRef.current.scrollTop = chatRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const streamResponse = useCallback(async (chatHistory: CoachingMessage[]) => {
+    if (!selectedDeal) return;
+    setIsStreaming(true);
+
+    try {
+      const res = await authFetch("/api/deal-coaching/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          opportunityId: selectedDeal.id,
+          messages: chatHistory,
+        }),
+      });
+
+      if (!res.ok) throw new Error("Coaching failed");
+
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No stream");
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let accumulated = "";
+
+      setMessages(prev => [...prev, { role: "assistant", content: "" }]);
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const data = JSON.parse(line.slice(6));
+            if (data.done) break;
+            if (data.content) {
+              accumulated += data.content;
+              setMessages(prev => {
+                const updated = [...prev];
+                updated[updated.length - 1] = { role: "assistant", content: accumulated };
+                return updated;
+              });
+            }
+          } catch {}
+        }
+      }
+    } catch (err: any) {
+      setMessages(prev => [...prev, { role: "assistant", content: "I encountered an error. Please try again." }]);
+    } finally {
+      setIsStreaming(false);
+    }
+  }, [selectedDeal]);
+
+  const startSession = useCallback(async () => {
+    if (!selectedDeal) return;
+    setSessionStarted(true);
+    setMessages([]);
+    await streamResponse([]);
+  }, [selectedDeal, streamResponse]);
+
+  const sendMessage = useCallback(async () => {
+    const text = input.trim();
+    if (!text || isStreaming) return;
+    setInput("");
+
+    const newMessages: CoachingMessage[] = [...messages, { role: "user", content: text }];
+    setMessages(newMessages);
+    await streamResponse(newMessages);
+  }, [input, isStreaming, messages, streamResponse]);
+
+  const resetSession = useCallback(() => {
+    setMessages([]);
+    setSessionStarted(false);
+    setInput("");
+  }, []);
+
+  function renderChatMarkdown(text: string) {
+    const lines = text.split("\n");
+    const elements: React.ReactElement[] = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+
+      if (line.startsWith("### ")) {
+        elements.push(<h3 key={i} className="text-[15px] font-bold text-foreground mt-4 mb-1.5">{line.replace(/^###\s*/, "").replace(/\*\*/g, "")}</h3>);
+      } else if (line.startsWith("## ")) {
+        elements.push(<h2 key={i} className="text-[17px] font-bold text-foreground mt-5 mb-2 border-b border-border/40 pb-1">{line.replace(/^##\s*/, "").replace(/\*\*/g, "")}</h2>);
+      } else if (line.startsWith("# ")) {
+        elements.push(<h1 key={i} className="text-[19px] font-bold text-foreground mt-4 mb-2">{line.replace(/^#\s*/, "").replace(/\*\*/g, "")}</h1>);
+      } else if (line.startsWith("|") && line.endsWith("|")) {
+        const cells = line.split("|").filter(c => c.trim());
+        const isSeparator = cells.every(c => /^[\s-:]+$/.test(c));
+        if (!isSeparator) {
+          const isHeader = i + 1 < lines.length && lines[i + 1]?.includes("---");
+          elements.push(
+            <div key={i} className={`grid gap-1 text-[12px] py-1.5 px-2 rounded ${isHeader ? "font-semibold bg-muted/50 border-b border-border/40" : "border-b border-border/20"}`}
+              style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
+              {cells.map((c, j) => <span key={j} className="truncate" dangerouslySetInnerHTML={{ __html: safeBold(c.trim()) }} />)}
+            </div>
+          );
+        }
+      } else if (line.match(/^[-*]\s/)) {
+        elements.push(<div key={i} className="text-[13px] text-foreground/90 pl-3 py-0.5 flex gap-2"><span className="text-muted-foreground/60">•</span><span dangerouslySetInnerHTML={{ __html: safeBold(line.replace(/^[-*]\s*/, "")) }} /></div>);
+      } else if (line.match(/^\d+\.\s/)) {
+        elements.push(<div key={i} className="text-[13px] text-foreground/90 pl-3 py-0.5" dangerouslySetInnerHTML={{ __html: safeBold(line) }} />);
+      } else if (line.trim() === "---") {
+        elements.push(<hr key={i} className="my-3 border-border/40" />);
+      } else if (line.trim()) {
+        elements.push(<p key={i} className="text-[13px] text-foreground/80 leading-relaxed" dangerouslySetInnerHTML={{ __html: safeBold(line, "text-foreground") }} />);
+      }
+    }
+    return elements;
+  }
+
+  const dealAmount = selectedDeal?.iArr || 0;
+
+  return (
+    <div className="space-y-4" data-testid="deal-coaching-tab">
+      {!sessionStarted ? (
+        <Card className="border-border/40 shadow-sm">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-[16px] flex items-center gap-2">
+              <GraduationCap className="h-5 w-5 text-violet-500" />
+              Deal Coaching Agent
+            </CardTitle>
+            <p className="text-[13px] text-muted-foreground mt-1">
+              Run a structured deal review conversation that captures reality, diagnoses strengths/risks, and coaches you on next steps.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <div className="relative" ref={dropdownRef}>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Search deals by name, account, or ID..."
+                  value={search}
+                  onChange={(e) => { setSearch(e.target.value); setShowDropdown(true); }}
+                  onFocus={() => setShowDropdown(true)}
+                  className="pl-10 h-11 text-[14px]"
+                  data-testid="input-coaching-deal-search"
+                />
+                {selectedDeal && !showDropdown && (
+                  <button onClick={() => { setSelectedDeal(null); setSearch(""); }}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground cursor-pointer">
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              {showDropdown && (
+                <div className="absolute z-50 w-full mt-1 bg-background border border-border/60 rounded-lg shadow-lg max-h-[320px] overflow-y-auto">
+                  {isLoading ? (
+                    <div className="flex items-center justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+                  ) : filteredDeals.length === 0 ? (
+                    <div className="py-4 text-center text-sm text-muted-foreground">No deals found</div>
+                  ) : (
+                    filteredDeals.slice(0, 50).map(deal => (
+                      <button
+                        key={deal.id}
+                        onClick={() => { setSelectedDeal(deal); setSearch(deal.name); setShowDropdown(false); }}
+                        className="w-full text-left px-4 py-3 hover:bg-muted/50 border-b border-border/20 last:border-0 cursor-pointer transition-colors"
+                        data-testid={`coaching-deal-option-${deal.id}`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[14px] font-medium text-foreground truncate">{deal.name}</div>
+                            <div className="text-[12px] text-muted-foreground truncate">{deal.accountName}</div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Badge variant="outline" className="text-[11px] font-medium">{deal.stage}</Badge>
+                            <span className="text-[13px] font-semibold text-foreground">${(deal.iArr || 0).toLocaleString()}</span>
+                          </div>
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
+            {selectedDeal && (
+              <div className="mt-4 p-4 rounded-xl bg-muted/30 border border-border/40 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="text-[16px] font-semibold text-foreground">{selectedDeal.name}</div>
+                    <div className="text-[13px] text-muted-foreground">{selectedDeal.accountName} | {selectedDeal.ownerName}</div>
+                  </div>
+                  <Badge variant="outline" className="text-[11px] px-2.5 py-1 font-semibold">
+                    ${dealAmount.toLocaleString()}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="text-center p-2.5 rounded-lg bg-background border border-border/30">
+                    <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Stage</div>
+                    <div className="text-[14px] font-bold text-foreground">{selectedDeal.stage}</div>
+                  </div>
+                  <div className="text-center p-2.5 rounded-lg bg-background border border-border/30">
+                    <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Forecast</div>
+                    <div className="text-[14px] font-bold text-foreground">{selectedDeal.forecastCategory}</div>
+                  </div>
+                  <div className="text-center p-2.5 rounded-lg bg-background border border-border/30">
+                    <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Close Date</div>
+                    <div className="text-[14px] font-bold text-foreground">{selectedDeal.closeDate || "N/A"}</div>
+                  </div>
+                  <div className="text-center p-2.5 rounded-lg bg-background border border-border/30">
+                    <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Type</div>
+                    <div className="text-[14px] font-bold text-foreground">{selectedDeal.type || "N/A"}</div>
+                  </div>
+                </div>
+                <Button
+                  onClick={startSession}
+                  disabled={isStreaming}
+                  className="w-full h-11 text-[14px] font-semibold bg-violet-600 hover:bg-violet-700 text-white"
+                  data-testid="button-start-coaching"
+                >
+                  <GraduationCap className="h-4 w-4 mr-2" />
+                  Start Deal Coaching Session
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="border-border/40 shadow-sm">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-[16px] flex items-center gap-2">
+                <GraduationCap className="h-5 w-5 text-violet-500" />
+                Deal Coaching — {selectedDeal?.name}
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-[11px]">${dealAmount.toLocaleString()}</Badge>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetSession}
+                  className="text-xs text-muted-foreground hover:text-foreground"
+                  data-testid="button-reset-coaching"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                  New Session
+                </Button>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div ref={chatRef} className="max-h-[60vh] overflow-y-auto px-6 py-4 space-y-4" data-testid="coaching-chat-area">
+              {messages.map((msg, idx) => (
+                <div key={idx} className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                  {msg.role === "assistant" && (
+                    <div className="flex-shrink-0 w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center mt-0.5">
+                      <Bot className="h-4 w-4 text-violet-600" />
+                    </div>
+                  )}
+                  <div className={`max-w-[80%] rounded-xl px-4 py-3 ${
+                    msg.role === "user"
+                      ? "bg-indigo-600 text-white"
+                      : "bg-muted/50 border border-border/40"
+                  }`}>
+                    {msg.role === "user" ? (
+                      <p className="text-[13px] leading-relaxed">{msg.content}</p>
+                    ) : (
+                      <div className="space-y-0.5">{renderChatMarkdown(msg.content)}</div>
+                    )}
+                  </div>
+                  {msg.role === "user" && (
+                    <div className="flex-shrink-0 w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center mt-0.5">
+                      <User className="h-4 w-4 text-indigo-600" />
+                    </div>
+                  )}
+                </div>
+              ))}
+              {isStreaming && messages.length > 0 && messages[messages.length - 1].content === "" && (
+                <div className="flex gap-3">
+                  <div className="flex-shrink-0 w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center">
+                    <Bot className="h-4 w-4 text-violet-600" />
+                  </div>
+                  <div className="bg-muted/50 border border-border/40 rounded-xl px-4 py-3">
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span className="text-[13px]">Thinking...</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-border/40 px-4 py-3">
+              <div className="flex gap-2">
+                <Input
+                  ref={inputRef}
+                  placeholder={isStreaming ? "Waiting for response..." : "Type your response..."}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+                  disabled={isStreaming}
+                  className="flex-1 h-10 text-[14px]"
+                  data-testid="input-coaching-message"
+                />
+                <Button
+                  onClick={sendMessage}
+                  disabled={isStreaming || !input.trim()}
+                  size="sm"
+                  className="h-10 px-4 bg-violet-600 hover:bg-violet-700 text-white"
+                  data-testid="button-send-coaching"
+                >
+                  <Send className="h-4 w-4" />
+                </Button>
+              </div>
+              <div className="flex gap-2 mt-2">
+                <button
+                  onClick={() => { setInput("Generate scorecard"); }}
+                  className="text-[11px] px-2.5 py-1 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  data-testid="button-quick-scorecard"
+                >
+                  Generate Scorecard
+                </button>
+                <button
+                  onClick={() => { setInput("Wrap up and summarize"); }}
+                  className="text-[11px] px-2.5 py-1 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+                  data-testid="button-quick-wrapup"
+                >
+                  Wrap Up
+                </button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
 export default function AEWorkspace() {
-  const [activeTab, setActiveTab] = useState<"accounts" | "voice" | "inspector">("accounts");
+  const [activeTab, setActiveTab] = useState<"accounts" | "voice" | "inspector" | "coaching">("accounts");
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8" data-testid="ae-workspace-page">
@@ -967,14 +1366,15 @@ export default function AEWorkspace() {
           AE Workspace
         </h1>
         <p className="text-[15px] mt-1 text-muted-foreground" data-testid="text-page-subtitle">
-          {activeTab === "accounts" ? "Your accounts at a glance" : activeTab === "inspector" ? "AI-powered deal inspection & MEDDPICC analysis" : "Voice of the Field — QMI Interviews"}
+          {activeTab === "accounts" ? "Your accounts at a glance" : activeTab === "inspector" ? "AI-powered sales ops inspection & MEDDPICC analysis" : activeTab === "coaching" ? "Structured deal review & coaching conversations" : "Voice of the Field — QMI Interviews"}
         </p>
       </div>
 
       <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
         {([
           { key: "accounts" as const, label: "My Accounts", icon: Building2 },
-          { key: "inspector" as const, label: "Deal Inspector", icon: ShieldCheck },
+          { key: "inspector" as const, label: "Sales Ops Inspector", icon: ShieldCheck },
+          { key: "coaching" as const, label: "Deal Coaching", icon: GraduationCap },
           { key: "voice" as const, label: "Voice of the Field", icon: Mic },
         ]).map((tab, i) => (
           <button
@@ -997,7 +1397,7 @@ export default function AEWorkspace() {
         ))}
       </div>
 
-      {activeTab === "accounts" ? <AccountsTab /> : activeTab === "inspector" ? <DealInspectorTab /> : <VoiceOfFieldTab />}
+      {activeTab === "accounts" ? <AccountsTab /> : activeTab === "inspector" ? <DealInspectorTab /> : activeTab === "coaching" ? <DealCoachingTab /> : <VoiceOfFieldTab />}
     </div>
   );
 }
