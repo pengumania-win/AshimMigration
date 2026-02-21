@@ -1037,7 +1037,7 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
         for (const [leafId, leafOpps] of territoryOppMap.entries()) {
           const ownerGroups = new Map<string, any[]>();
           for (const o of leafOpps) {
-            const owner = o.ownerName || "Unassigned";
+            const owner = o.opportunityOwnerFullName || o.ownerName || "Unassigned";
             if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
             ownerGroups.get(owner)!.push(o);
           }
@@ -1121,7 +1121,7 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
 
             const ownerGroups = new Map<string, any[]>();
             for (const o of regionOpps) {
-              const owner = o.ownerName || "Unassigned";
+              const owner = o.opportunityOwnerFullName || o.ownerName || "Unassigned";
               if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
               ownerGroups.get(owner)!.push(o);
             }
@@ -1136,7 +1136,7 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
 
             const ownerGroups = new Map<string, any[]>();
             for (const o of regionOpps) {
-              const owner = o.ownerName || "Unassigned";
+              const owner = o.opportunityOwnerFullName || o.ownerName || "Unassigned";
               if (!ownerGroups.has(owner)) ownerGroups.set(owner, []);
               ownerGroups.get(owner)!.push(o);
             }
@@ -1173,6 +1173,7 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
 
       opps = applyOppFilters(opps, req.query as Record<string, any>);
 
+      const allEmployees = await storage.getEmployees(tenantId);
       const geoMap = new Map<string, Map<string, Map<string, Map<string, any[]>>>>();
 
       for (const o of opps) {
@@ -1231,20 +1232,48 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
             const regionParent = showArea ? areaId : null;
             let regionTotals = { closedWonBooked: 0, cwp: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, discovery: 0 };
 
+            const acctOwnerMap = new Map<string, { ownerName: string; accounts: Map<string, any[]> }>();
             for (const [accountKey, accountOpps] of regionAccounts.entries()) {
-              const amounts = calcAmounts(accountOpps);
-              regionTotals.closedWonBooked += amounts.closedWonBooked;
-              regionTotals.cwp += amounts.cwp;
-              regionTotals.closedWon += amounts.closedWon;
-              regionTotals.committed += amounts.committed;
-              regionTotals.probable += amounts.probable;
-              regionTotals.upside += amounts.upside;
-              regionTotals.discovery += amounts.discovery;
+              const acctOwnerEmail = accountOpps[0]?.accountOwnerEmail || "";
+              const acctOwnerKey = acctOwnerEmail || "Unassigned";
+              if (!acctOwnerMap.has(acctOwnerKey)) {
+                const empMatch = allEmployees.find(e => e.emailPrimaryWork && e.emailPrimaryWork.toLowerCase() === acctOwnerEmail.toLowerCase());
+                const resolvedName = empMatch?.fullName || acctOwnerEmail || "Unassigned";
+                acctOwnerMap.set(acctOwnerKey, { ownerName: resolvedName, accounts: new Map() });
+              }
+              acctOwnerMap.get(acctOwnerKey)!.accounts.set(accountKey, accountOpps);
+            }
 
-              result.push(makeNode(`acctview-account-${accountKey}`, accountOpps[0]._accountName, regionId, amounts, {
-                accountIdLong: accountKey,
-                oppCount: accountOpps.length,
-              }));
+            for (const [acctOwnerKey, { ownerName: aoName, accounts: ownerAccounts }] of acctOwnerMap.entries()) {
+              const ownerId = `acctview-owner-${geo}-${area}-${region}-${acctOwnerKey}`;
+              let ownerTotals = { closedWonBooked: 0, cwp: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, discovery: 0 };
+
+              for (const [accountKey, accountOpps] of ownerAccounts.entries()) {
+                const amounts = calcAmounts(accountOpps);
+                ownerTotals.closedWonBooked += amounts.closedWonBooked;
+                ownerTotals.cwp += amounts.cwp;
+                ownerTotals.closedWon += amounts.closedWon;
+                ownerTotals.committed += amounts.committed;
+                ownerTotals.probable += amounts.probable;
+                ownerTotals.upside += amounts.upside;
+                ownerTotals.discovery += amounts.discovery;
+
+                result.push(makeNode(`acctview-account-${accountKey}`, accountOpps[0]._accountName, ownerId, amounts, {
+                  accountIdLong: accountKey,
+                  oppCount: accountOpps.length,
+                }));
+              }
+
+              const otp = ownerTotals.committed + ownerTotals.probable + ownerTotals.upside + ownerTotals.discovery;
+              result.push(makeNode(ownerId, aoName, regionId, { ...ownerTotals, totalPipeline: otp, mathForecast: ownerTotals.closedWon + ownerTotals.committed + ownerTotals.probable }, { isAccountOwner: true }));
+
+              regionTotals.closedWonBooked += ownerTotals.closedWonBooked;
+              regionTotals.cwp += ownerTotals.cwp;
+              regionTotals.closedWon += ownerTotals.closedWon;
+              regionTotals.committed += ownerTotals.committed;
+              regionTotals.probable += ownerTotals.probable;
+              regionTotals.upside += ownerTotals.upside;
+              regionTotals.discovery += ownerTotals.discovery;
             }
 
             const rtp = regionTotals.committed + regionTotals.probable + regionTotals.upside + regionTotals.discovery;
@@ -1524,7 +1553,21 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
       const getAmount = (o: any) => getAmountWithBillingSegments(o, bsIarrMap);
 
       let filtered: any[];
-      if (territoryId.startsWith("geo-") || territoryId.startsWith("area-") || territoryId.startsWith("region-")) {
+      if (territoryId.startsWith("owner-")) {
+        const parts = territoryId.replace(/^owner-/, "").split("|");
+        const ownerName = parts.pop()!;
+        filtered = opps.filter(o => {
+          const resolvedOwner = o.opportunityOwnerFullName || o.ownerName || "Unassigned";
+          if (resolvedOwner !== ownerName) return false;
+          const geo = o.territoryUltimateGeo || "Unassigned";
+          const area = o.territoryArea || "Unassigned";
+          const region = o.territoryRegion || "Unassigned";
+          if (parts.length === 1) return geo === parts[0];
+          if (parts.length === 2) return geo === parts[0] && area === parts[1];
+          if (parts.length === 3) return geo === parts[0] && area === parts[1] && region === parts[2];
+          return false;
+        });
+      } else if (territoryId.startsWith("geo-") || territoryId.startsWith("area-") || territoryId.startsWith("region-")) {
         const parts = territoryId.replace(/^(geo|area|region)-/, "").split("|");
         filtered = opps.filter(o => {
           const geo = o.territoryUltimateGeo || "Unassigned";

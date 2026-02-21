@@ -546,7 +546,11 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
               </Button>
             )}
             <div className="flex items-center gap-2">
-              {isLeaf && viewMode === "account" && item.accountIdLong ? (
+              {(item.territoryId || "").startsWith("owner-") || (item.territoryId || "").startsWith("acctview-owner-") ? (
+                <div className="size-6 rounded-full bg-indigo-100 flex items-center justify-center text-[10px] font-bold text-indigo-700">
+                  {item.name.split(' ').map((n: string) => n[0]).join('').slice(0, 2)}
+                </div>
+              ) : isLeaf && viewMode === "account" && item.accountIdLong ? (
                 <Building2 className="h-4 w-4 text-primary/70" />
               ) : isLeaf ? (
                 <div className="size-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">
@@ -558,7 +562,7 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
                 <Users className="h-4 w-4 text-muted-foreground" />
               )}
               <span className={level === 0 ? "text-base" : "text-sm"}>{item.name}</span>
-              {item.ownerName && (
+              {item.ownerName && !(item.territoryId || "").startsWith("owner-") && !(item.territoryId || "").startsWith("acctview-owner-") && (
                 <span className="text-xs text-muted-foreground font-normal ml-1">({item.ownerName})</span>
               )}
               {hasChildren && viewMode !== "account" && (
