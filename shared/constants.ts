@@ -43,7 +43,15 @@ export function safeBool(val: any): boolean | null {
 }
 
 export function getOppIarr(o: any): number {
-  return o.segmentReportingQuarterIarrConverted ?? 0;
+  const sqic = o.segmentReportingQuarterIarrConverted;
+  if (sqic != null && sqic !== 0) return sqic;
+  const iarr = o.iArr;
+  if (iarr != null && iarr !== 0) return iarr;
+  const billed = o.billedArr;
+  if (billed != null && billed !== 0) return billed;
+  const total = o.totalAmount;
+  if (total != null && total !== 0) return total;
+  return 0;
 }
 
 export function excelSerialToDate(serial: number | string): Date | null {
