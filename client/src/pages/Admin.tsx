@@ -85,6 +85,7 @@ import {
   ChevronDown,
   ChevronUp,
   UserPlus,
+  Pencil,
 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -2926,6 +2927,50 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
     onError: (e: any) => toast({ title: "Failed to toggle action", description: e.message, variant: "destructive" }),
   });
 
+  const [editingChildAgent, setEditingChildAgent] = useState<any>(null);
+  const [childName, setChildName] = useState("");
+  const [childDescription, setChildDescription] = useState("");
+  const [childPrompt, setChildPrompt] = useState("");
+
+  const adminUpdateChildMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const res = await apiRequest("PATCH", `/api/admin/user-agents/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/user-agents"] });
+      toast({ title: "Child agent updated" });
+      setEditingChildAgent(null);
+    },
+    onError: (e: any) => toast({ title: "Failed to update child agent", description: e.message, variant: "destructive" }),
+  });
+
+  const adminToggleChildMutation = useMutation({
+    mutationFn: async ({ id, isActive }: { id: number; isActive: boolean }) => {
+      const res = await apiRequest("PATCH", `/api/admin/user-agents/${id}`, { isActive });
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/user-agents"] });
+    },
+    onError: (e: any) => toast({ title: "Failed to toggle child agent", description: e.message, variant: "destructive" }),
+  });
+
+  const startEditChild = (agent: any) => {
+    setEditingChildAgent(agent);
+    setChildName(agent.name);
+    setChildDescription(agent.description || "");
+    setChildPrompt(agent.customPrompt || "");
+  };
+
+  const saveChildEdit = () => {
+    if (!editingChildAgent) return;
+    adminUpdateChildMutation.mutate({
+      id: editingChildAgent.id,
+      data: { name: childName, description: childDescription, customPrompt: childPrompt },
+    });
+  };
+
   const resetForm = () => {
     setShowForm(false);
     setEditingId(null);
@@ -3151,38 +3196,85 @@ function AgentActionsTab({ queryClient }: { queryClient: any }) {
 
                         {isExpanded && nestedAgents.length > 0 && (
                           <div className="mt-3 border-l-2 border-indigo-200 dark:border-indigo-800 pl-4 space-y-2">
-                            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">User-Improved Agents</p>
+                            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Personalized Agents</p>
                             {nestedAgents.map((agent: any) => (
-                              <div key={agent.id} className="bg-muted/30 border border-border/50 rounded-lg p-3" data-testid={`nested-agent-admin-${agent.id}`}>
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2 mb-0.5">
-                                      <Bot className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
-                                      <span className="text-sm font-medium">{agent.name}</span>
+                              <div key={agent.id} className={`bg-muted/30 border border-border/50 rounded-lg p-3 ${!agent.isActive ? "opacity-60" : ""}`} data-testid={`nested-agent-admin-${agent.id}`}>
+                                {editingChildAgent?.id === agent.id ? (
+                                  <div className="space-y-2">
+                                    <Input
+                                      value={childName}
+                                      onChange={(e) => setChildName(e.target.value)}
+                                      placeholder="Agent name"
+                                      className="h-8 text-sm"
+                                      data-testid={`input-child-name-${agent.id}`}
+                                    />
+                                    <Input
+                                      value={childDescription}
+                                      onChange={(e) => setChildDescription(e.target.value)}
+                                      placeholder="Description"
+                                      className="h-8 text-sm"
+                                      data-testid={`input-child-desc-${agent.id}`}
+                                    />
+                                    <Textarea
+                                      value={childPrompt}
+                                      onChange={(e) => setChildPrompt(e.target.value)}
+                                      placeholder="Custom prompt"
+                                      rows={4}
+                                      className="text-xs font-mono"
+                                      data-testid={`input-child-prompt-${agent.id}`}
+                                    />
+                                    <div className="flex gap-2">
+                                      <Button size="sm" className="h-7 text-xs gap-1" onClick={saveChildEdit} disabled={adminUpdateChildMutation.isPending} data-testid={`btn-save-child-${agent.id}`}>
+                                        {adminUpdateChildMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />}
+                                        Save
+                                      </Button>
+                                      <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => setEditingChildAgent(null)} data-testid={`btn-cancel-child-${agent.id}`}>
+                                        Cancel
+                                      </Button>
                                     </div>
-                                    {agent.description && (
-                                      <p className="text-xs text-muted-foreground mb-1.5 ml-5">{agent.description}</p>
-                                    )}
-                                    <div className="flex items-center gap-2 ml-5 text-[10px] text-muted-foreground">
-                                      <User className="h-3 w-3" />
-                                      <span className="font-medium">
-                                        {agent.userFirstName && agent.userLastName
-                                          ? `${agent.userFirstName} ${agent.userLastName}`
-                                          : agent.userEmail || `User #${agent.userId}`}
-                                      </span>
-                                      {agent.createdAt && (
-                                        <span>
-                                          {new Date(agent.createdAt).toLocaleDateString()}
+                                  </div>
+                                ) : (
+                                  <div className="flex items-start justify-between gap-3">
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2 mb-0.5">
+                                        <Bot className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+                                        <span className="text-sm font-medium">{agent.name}</span>
+                                        {!agent.isActive && <Badge variant="outline" className="text-[10px]">Inactive</Badge>}
+                                      </div>
+                                      {agent.description && (
+                                        <p className="text-xs text-muted-foreground mb-1.5 ml-5">{agent.description}</p>
+                                      )}
+                                      <div className="flex items-center gap-2 ml-5 text-[10px] text-muted-foreground">
+                                        <User className="h-3 w-3" />
+                                        <span className="font-medium">
+                                          {agent.userFirstName && agent.userLastName
+                                            ? `${agent.userFirstName} ${agent.userLastName}`
+                                            : agent.userEmail || `User #${agent.userId}`}
                                         </span>
+                                        {agent.createdAt && (
+                                          <span>
+                                            {new Date(agent.createdAt).toLocaleDateString()}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {agent.customPrompt && (
+                                        <div className="mt-2 ml-5 bg-background/50 rounded p-2 max-h-20 overflow-y-auto">
+                                          <pre className="text-[10px] whitespace-pre-wrap font-mono text-muted-foreground">{agent.customPrompt.substring(0, 250)}{agent.customPrompt.length > 250 ? "..." : ""}</pre>
+                                        </div>
                                       )}
                                     </div>
-                                    {agent.customPrompt && (
-                                      <div className="mt-2 ml-5 bg-background/50 rounded p-2 max-h-20 overflow-y-auto">
-                                        <pre className="text-[10px] whitespace-pre-wrap font-mono text-muted-foreground">{agent.customPrompt.substring(0, 250)}{agent.customPrompt.length > 250 ? "..." : ""}</pre>
-                                      </div>
-                                    )}
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <Switch
+                                        checked={agent.isActive}
+                                        onCheckedChange={(checked: boolean) => adminToggleChildMutation.mutate({ id: agent.id, isActive: checked })}
+                                        data-testid={`switch-child-active-${agent.id}`}
+                                      />
+                                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => startEditChild(agent)} data-testid={`btn-edit-child-${agent.id}`}>
+                                        <Pencil className="h-3 w-3" />
+                                      </Button>
+                                    </div>
                                   </div>
-                                </div>
+                                )}
                               </div>
                             ))}
                           </div>

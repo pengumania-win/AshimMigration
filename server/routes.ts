@@ -5713,6 +5713,85 @@ Return your response as JSON with this structure:
     }
   });
 
+  app.post("/api/agent-actions/execute-child", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const userId = (req as any).user.id;
+      const userName = `${(req as any).user.firstName} ${(req as any).user.lastName}`;
+      const { childAgentId, targetType, targetKey, targetName, context } = req.body;
+      if (!childAgentId || !targetType || !targetKey || !targetName) {
+        return res.status(400).json({ message: "childAgentId, targetType, targetKey, targetName are required" });
+      }
+      const childAgent = await storage.getUserAgentByTenant(childAgentId, tenantId);
+      if (!childAgent) return res.status(404).json({ message: "Child agent not found" });
+      if (!childAgent.parentTemplateId) return res.status(400).json({ message: "Agent has no parent template" });
+
+      const parentTemplate = await storage.getAgentActionTemplate(childAgent.parentTemplateId, tenantId);
+      if (!parentTemplate) return res.status(404).json({ message: "Parent template not found" });
+
+      let prompt = childAgent.customPrompt || parentTemplate.promptInstructions;
+      const ctx = context || {};
+      for (const [key, value] of Object.entries(ctx)) {
+        prompt = prompt.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), String(value || 'N/A'));
+      }
+      prompt = prompt.replace(/\{\{[^}]+\}\}/g, 'N/A');
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: "You are a professional business assistant that generates high-quality content for enterprise sales and customer success teams." },
+          { role: "user", content: prompt },
+        ],
+        max_tokens: 2000,
+        temperature: 0.7,
+      });
+
+      const outputText = completion.choices[0]?.message?.content || "No output generated.";
+
+      const run = await storage.createAgentActionRun({
+        tenantId,
+        templateId: childAgent.parentTemplateId,
+        templateName: `${parentTemplate.name} → ${childAgent.name}`,
+        targetType,
+        targetKey,
+        targetName,
+        contextJson: ctx,
+        outputText,
+        status: "completed",
+        createdById: userId,
+        createdByName: userName,
+      });
+
+      if (targetType === "account" && parentTemplate.category === "onboarding") {
+        try {
+          await storage.upsertAccountFunctionalAssignment({
+            tenantId,
+            accountKey: targetKey,
+            accountName: targetName,
+            functionType: "cs",
+            action: "Follow Up",
+            assignedPersonName: userName,
+            assignedPersonEmail: null,
+            notes: outputText,
+            quarter: null,
+            updatedBy: userId,
+          });
+        } catch (saveErr) {
+          console.error("Failed to auto-save child agent output to CSM card:", saveErr);
+        }
+      }
+
+      res.json({ ...run, savedToFunction: targetType === "account" && parentTemplate.category === "onboarding" ? "cs" : null });
+    } catch (err) {
+      console.error("Execute child agent action error:", err);
+      res.status(500).json({ message: "Failed to execute child agent action" });
+    }
+  });
+
   app.post("/api/agent-actions/execute-territory", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;
@@ -5813,6 +5892,25 @@ Return your response as JSON with this structure:
     } catch (err) {
       console.error("Get all user agents error:", err);
       res.status(500).json({ message: "Failed to fetch user agents" });
+    }
+  });
+
+  app.patch("/api/admin/user-agents/:id", requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const tenantId = (req as any).user.tenantId;
+      const id = parseInt(req.params.id);
+      const { name, description, customPrompt, isActive } = req.body;
+      const updated = await storage.updateUserAgentByTenant(id, tenantId, {
+        ...(name !== undefined && { name }),
+        ...(description !== undefined && { description }),
+        ...(customPrompt !== undefined && { customPrompt }),
+        ...(isActive !== undefined && { isActive }),
+      });
+      if (!updated) return res.status(404).json({ message: "Agent not found" });
+      res.json(updated);
+    } catch (err) {
+      console.error("Admin update user agent error:", err);
+      res.status(500).json({ message: "Failed to update user agent" });
     }
   });
 

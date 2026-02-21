@@ -1406,9 +1406,23 @@ export default function AccountDashboard() {
     });
   }, [agentTemplates, myPersona]);
 
+  const { data: userAgentsList = [] } = useQuery<any[]>({
+    queryKey: ["/api/user-agents"],
+  });
+
   const [selectedRun, setSelectedRun] = useState<any>(null);
   const [copiedRunId, setCopiedRunId] = useState<number | null>(null);
   const [oppsExpanded, setOppsExpanded] = useState(false);
+  const [selectedOnboardingChild, setSelectedOnboardingChild] = useState<string>("parent");
+
+  const accountContext = useMemo(() => ({
+    accountName: data?.accountName || "",
+    territory: data?.territory || "",
+    geo: data?.geo || "",
+    area: data?.area || "",
+    arr: data?.totalArr ? `$${data.totalArr.toLocaleString()}` : "N/A",
+    owners: data?.assignments?.map((a: any) => `${a.assignedPersonName || ""} (${a.functionType})`).filter(Boolean).join(", ") || "",
+  }), [data]);
 
   const agentExecuteMutation = useMutation({
     mutationFn: async (templateId: number) => {
@@ -1417,14 +1431,7 @@ export default function AccountDashboard() {
         targetType: "account",
         targetKey: accountKey,
         targetName: data?.accountName || "",
-        context: {
-          accountName: data?.accountName || "",
-          territory: data?.territory || "",
-          geo: data?.geo || "",
-          area: data?.area || "",
-          arr: data?.totalArr ? `$${data.totalArr.toLocaleString()}` : "N/A",
-          owners: data?.assignments?.map((a: any) => `${a.assignedPersonName || ""} (${a.functionType})`).filter(Boolean).join(", ") || "",
-        },
+        context: accountContext,
       });
       return res.json();
     },
@@ -1438,6 +1445,29 @@ export default function AccountDashboard() {
       } else {
         toast({ title: "Agent action completed", description: "Output logged to actions." });
       }
+    },
+    onError: (error: any) => {
+      toast({ title: "Agent action failed", description: error.message || "Something went wrong", variant: "destructive" });
+    },
+  });
+
+  const childAgentExecuteMutation = useMutation({
+    mutationFn: async (childAgentId: number) => {
+      const res = await apiRequest("POST", "/api/agent-actions/execute-child", {
+        childAgentId,
+        targetType: "account",
+        targetKey: accountKey,
+        targetName: data?.accountName || "",
+        context: accountContext,
+      });
+      return res.json();
+    },
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/account-assignments/account", accountKey] });
+      queryClient.invalidateQueries({ queryKey: ["/api/account-dashboard", accountKey] });
+      setSelectedRun(result);
+      toast({ title: "Agent action completed", description: "Email draft generated from personalized agent." });
+      handleAssignmentSaved();
     },
     onError: (error: any) => {
       toast({ title: "Agent action failed", description: error.message || "Something went wrong", variant: "destructive" });
@@ -1711,6 +1741,15 @@ export default function AccountDashboard() {
       {(() => {
         const onboardingTemplate = activeAgentTemplates.find((t: any) => t.category === "onboarding");
         if (!onboardingTemplate) return null;
+        const childAgents = userAgentsList.filter((a: any) => a.parentTemplateId === onboardingTemplate.id && a.isActive);
+        const isExecuting = agentExecuteMutation.isPending || childAgentExecuteMutation.isPending;
+        const handleRun = () => {
+          if (selectedOnboardingChild === "parent") {
+            agentExecuteMutation.mutate(onboardingTemplate.id);
+          } else {
+            childAgentExecuteMutation.mutate(Number(selectedOnboardingChild));
+          }
+        };
         return (
           <Card data-testid="onboarding-email-card">
             <CardContent className="py-4 px-5">
@@ -1724,20 +1763,37 @@ export default function AccountDashboard() {
                     <p className="text-xs text-muted-foreground">Generate a personalized welcome email for this account</p>
                   </div>
                 </div>
-                <Button
-                  size="sm"
-                  className="gap-2"
-                  disabled={agentExecuteMutation.isPending}
-                  onClick={() => agentExecuteMutation.mutate(onboardingTemplate.id)}
-                  data-testid="btn-send-onboarding-email"
-                >
-                  {agentExecuteMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
+                <div className="flex items-center gap-2">
+                  {childAgents.length > 0 && (
+                    <Select value={selectedOnboardingChild} onValueChange={setSelectedOnboardingChild}>
+                      <SelectTrigger className="w-[180px] h-8 text-xs" data-testid="select-onboarding-variant">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="parent">{onboardingTemplate.name} (Default)</SelectItem>
+                        {childAgents.map((child: any) => (
+                          <SelectItem key={child.id} value={String(child.id)}>
+                            {child.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   )}
-                  {agentExecuteMutation.isPending ? "Generating..." : "Generate Email"}
-                </Button>
+                  <Button
+                    size="sm"
+                    className="gap-2"
+                    disabled={isExecuting}
+                    onClick={handleRun}
+                    data-testid="btn-send-onboarding-email"
+                  >
+                    {isExecuting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                    {isExecuting ? "Generating..." : "Generate Email"}
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>

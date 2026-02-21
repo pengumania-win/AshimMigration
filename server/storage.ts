@@ -213,8 +213,10 @@ export interface IStorage {
   getUserAgents(tenantId: number, userId: number): Promise<UserAgent[]>;
   getAllUserAgentsForTenant(tenantId: number): Promise<(UserAgent & { userFirstName?: string; userLastName?: string; userEmail?: string })[]>;
   getUserAgent(id: number, tenantId: number, userId: number): Promise<UserAgent | undefined>;
+  getUserAgentByTenant(id: number, tenantId: number): Promise<UserAgent | undefined>;
   createUserAgent(agent: InsertUserAgent): Promise<UserAgent>;
   updateUserAgent(id: number, tenantId: number, userId: number, data: Partial<UserAgent>): Promise<UserAgent | undefined>;
+  updateUserAgentByTenant(id: number, tenantId: number, data: Partial<UserAgent>): Promise<UserAgent | undefined>;
   deleteUserAgent(id: number, tenantId: number, userId: number): Promise<boolean>;
   getSellMoreItems(tenantId: number): Promise<SellMoreItem[]>;
   getSellMoreItem(id: number, tenantId: number): Promise<SellMoreItem | undefined>;
@@ -1449,6 +1451,12 @@ export class DatabaseStorage implements IStorage {
     return agent;
   }
 
+  async getUserAgentByTenant(id: number, tenantId: number): Promise<UserAgent | undefined> {
+    const [agent] = await db.select().from(userAgents)
+      .where(and(eq(userAgents.id, id), eq(userAgents.tenantId, tenantId)));
+    return agent;
+  }
+
   async createUserAgent(agent: InsertUserAgent): Promise<UserAgent> {
     const [created] = await db.insert(userAgents).values(agent).returning();
     return created;
@@ -1458,6 +1466,14 @@ export class DatabaseStorage implements IStorage {
     const [updated] = await db.update(userAgents)
       .set({ ...data, updatedAt: new Date() })
       .where(and(eq(userAgents.id, id), eq(userAgents.tenantId, tenantId), eq(userAgents.userId, userId)))
+      .returning();
+    return updated;
+  }
+
+  async updateUserAgentByTenant(id: number, tenantId: number, data: Partial<UserAgent>): Promise<UserAgent | undefined> {
+    const [updated] = await db.update(userAgents)
+      .set({ ...data, updatedAt: new Date() })
+      .where(and(eq(userAgents.id, id), eq(userAgents.tenantId, tenantId)))
       .returning();
     return updated;
   }
