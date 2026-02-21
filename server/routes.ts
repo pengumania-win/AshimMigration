@@ -6011,6 +6011,99 @@ Format your response clearly with labeled sections.`;
     }
   });
 
+  app.post("/api/user-agents/:id/run", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const agentId = parseInt(req.params.id);
+      const { message, pageContext } = req.body;
+      if (!message) return res.status(400).json({ message: "message is required" });
+
+      const agent = await storage.getUserAgent(agentId, tenantId, userId);
+      if (!agent) return res.status(404).json({ message: "Agent not found" });
+
+      let enrichedContext = "";
+      if (pageContext) {
+        if (pageContext.page === "account" && pageContext.entityId) {
+          try {
+            const allOpps = await storage.getOpportunities(tenantId);
+            const acctKey = pageContext.entityId;
+            const opps = allOpps.filter(o => (o.ultimateParentIdLong || o.accountIdLong) === acctKey || (o.accountIdLong || o.ultimateParentIdLong) === acctKey);
+            const accountName = opps[0]?.ultimateParentName || opps[0]?.accountName || acctKey;
+            const openOpps = opps.filter(o => {
+              const st = (o.stage || "").toLowerCase();
+              return !st.includes("closed");
+            });
+            enrichedContext = `\n\nAccount Data for "${accountName}":
+- Total Opportunities: ${opps.length}
+- Open Pipeline: ${openOpps.length} deals
+- Key Deals: ${openOpps.slice(0, 5).map(o => `${o.name || o.opportunityId} ($${(getOppIarr(o) || 0).toLocaleString()}, ${o.forecastCategory || "N/A"})`).join("; ")}`;
+          } catch {}
+        } else if (pageContext.page === "deal" && pageContext.entityId) {
+          try {
+            const opp = await storage.getOpportunity(parseInt(pageContext.entityId));
+            if (opp && opp.tenantId === tenantId) {
+              enrichedContext = `\n\nDeal Data:
+- Name: ${opp.name || opp.opportunityId}
+- Customer: ${opp.customerName || "N/A"}
+- Amount (iARR): $${(opp.iArr || 0).toLocaleString()}
+- Stage: ${opp.stage || "N/A"}
+- Forecast Tag: ${opp.forecastTag || "N/A"}
+- Close Date: ${opp.closeDate || "N/A"}
+- Status: ${opp.status || "N/A"}`;
+            }
+          } catch {}
+        }
+        enrichedContext += `\nCurrent Page: ${pageContext.label || pageContext.page}`;
+      }
+
+      const systemPrompt = `You are "${agent.name}", an AI sales assistant agent. ${agent.description || ""}
+
+Your instructions: ${agent.customPrompt || "You are a helpful sales assistant. Answer questions and provide insights about revenue, deals, and accounts."}
+
+You have access to the following context about the current page the user is viewing:${enrichedContext || "\nNo specific page context available."}
+
+Be helpful, concise, and specific. Reference real data when available. Format responses with clear sections using markdown.`;
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: message },
+        ],
+        max_tokens: 2000,
+        temperature: 0.7,
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err) {
+      console.error("Run agent error:", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Failed to run agent" });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: "Failed to run agent" })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
   app.post("/api/ai/improve-agent", requireAuth, async (req: Request, res: Response) => {
     try {
       const tenantId = req.session.tenantId!;

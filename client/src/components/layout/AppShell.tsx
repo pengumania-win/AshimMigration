@@ -36,6 +36,7 @@ import {
   X,
   Trash2,
   MessageCircle,
+  Play,
 } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -121,8 +122,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [toolContext, setToolContext] = useState("");
   const [toolResult, setToolResult] = useState("");
   const [toolStreaming, setToolStreaming] = useState(false);
+  const [runningAgent, setRunningAgent] = useState<{ id: number; name: string } | null>(null);
+  const [agentChatInput, setAgentChatInput] = useState("");
+  const [agentChatMessages, setAgentChatMessages] = useState<{ role: string; content: string }[]>([]);
+  const [agentChatStreaming, setAgentChatStreaming] = useState(false);
+  const [agentCurrentResponse, setAgentCurrentResponse] = useState("");
   const aiInputRef = useRef<HTMLInputElement>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
+  const agentChatScrollRef = useRef<HTMLDivElement>(null);
 
   const AVAILABLE_TOOLS = [
     { id: "email_draft", label: "Email Draft", icon: "Mail", description: "Draft professional sales emails", requiredPages: ["account", "deal"], needsEntity: true },
@@ -209,6 +216,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
     }
   }, [chatMessages, chatCurrentResponse]);
+
+  useEffect(() => {
+    if (agentChatScrollRef.current) {
+      agentChatScrollRef.current.scrollTop = agentChatScrollRef.current.scrollHeight;
+    }
+  }, [agentChatMessages, agentCurrentResponse]);
 
   const sendImproveAgent = async () => {
     if (!aiQuery.trim() || aiGenerating || !selectedTemplateId) return;
@@ -408,6 +421,67 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       setToolResult("Error: Failed to execute tool. Please try again.");
     }
     setToolStreaming(false);
+  };
+
+  const startAgentChat = (agentId: number, agentName: string) => {
+    setRunningAgent({ id: agentId, name: agentName });
+    setAgentChatMessages([]);
+    setAgentChatInput("");
+    setAgentCurrentResponse("");
+    setAgentChatStreaming(false);
+    setExecutingTool(null);
+    setToolError(null);
+  };
+
+  const sendAgentMessage = async () => {
+    if (!runningAgent || !agentChatInput.trim() || agentChatStreaming) return;
+    const userMsg = agentChatInput.trim();
+    setAgentChatInput("");
+    setAgentChatMessages(prev => [...prev, { role: "user", content: userMsg }]);
+    setAgentChatStreaming(true);
+    setAgentCurrentResponse("");
+    const ctx = getPageContext();
+    try {
+      const res = await authFetch(`/api/user-agents/${runningAgent.id}/run`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: userMsg,
+          pageContext: { page: ctx.page, label: ctx.label, entityId: ctx.entityId, entityName: ctx.entityName },
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      if (!reader) throw new Error("No reader");
+      let accumulated = "";
+      let lineBuf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        lineBuf += text;
+        const parts = lineBuf.split("\n");
+        lineBuf = parts.pop() || "";
+        for (const line of parts) {
+          if (line.startsWith("data: ")) {
+            try {
+              const json = JSON.parse(line.slice(6));
+              if (json.content) {
+                accumulated += json.content;
+                setAgentCurrentResponse(accumulated);
+              }
+            } catch {}
+          }
+        }
+      }
+      setAgentChatMessages(prev => [...prev, { role: "assistant", content: accumulated }]);
+      setAgentCurrentResponse("");
+    } catch {
+      setAgentChatMessages(prev => [...prev, { role: "assistant", content: "Sorry, I encountered an error. Please try again." }]);
+      setAgentCurrentResponse("");
+    }
+    setAgentChatStreaming(false);
   };
 
   const getStandaloneAgents = () => {
@@ -749,21 +823,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="flex items-center justify-between px-3 pt-3 pb-0">
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => { setAgentPanelTab("personalize"); setAiResult(null); setExecutingTool(null); }}
+                        onClick={() => { setAgentPanelTab("personalize"); setAiResult(null); setExecutingTool(null); setRunningAgent(null); }}
                         className={`h-8 px-3 rounded-t-md text-xs font-medium border-b-2 transition-all ${agentPanelTab === "personalize" ? "border-indigo-500 text-indigo-700 dark:text-indigo-300 bg-muted/30" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                         data-testid="tab-personalize"
                       >
                         Personalize
                       </button>
                       <button
-                        onClick={() => { setAgentPanelTab("create"); setAiResult(null); setExecutingTool(null); }}
+                        onClick={() => { setAgentPanelTab("create"); setAiResult(null); setExecutingTool(null); setRunningAgent(null); }}
                         className={`h-8 px-3 rounded-t-md text-xs font-medium border-b-2 transition-all ${agentPanelTab === "create" ? "border-indigo-500 text-indigo-700 dark:text-indigo-300 bg-muted/30" : "border-transparent text-muted-foreground hover:text-foreground"}`}
                         data-testid="tab-create"
                       >
                         Create New Agent
                       </button>
                     </div>
-                    <button onClick={() => { setAiSearchOpen(false); setExecutingTool(null); setToolError(null); }} className="p-1.5 rounded-md text-muted-foreground hover:bg-accent" data-testid="btn-ai-agent-close">
+                    <button onClick={() => { setAiSearchOpen(false); setExecutingTool(null); setToolError(null); setRunningAgent(null); }} className="p-1.5 rounded-md text-muted-foreground hover:bg-accent" data-testid="btn-ai-agent-close">
                       <X className="size-3.5" />
                     </button>
                   </div>
@@ -789,7 +863,77 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                   )}
 
-                  {executingTool && (
+                  {runningAgent && (
+                    <div className="flex flex-col" style={{ height: "420px" }}>
+                      <div className="flex items-center justify-between px-3 py-2 border-t border-border/50 bg-emerald-50/50 dark:bg-emerald-900/10">
+                        <div className="flex items-center gap-2">
+                          <Bot className="size-3.5 text-emerald-600" />
+                          <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300">{runningAgent.name}</span>
+                        </div>
+                        <button onClick={() => setRunningAgent(null)} className="text-[10px] text-muted-foreground hover:text-foreground px-2 py-0.5 rounded hover:bg-muted" data-testid="btn-close-agent-chat">
+                          Back
+                        </button>
+                      </div>
+                      <div ref={agentChatScrollRef} className="flex-1 overflow-y-auto px-3 py-2 space-y-3" data-testid="agent-chat-messages">
+                        {agentChatMessages.length === 0 && !agentChatStreaming && (
+                          <div className="text-center py-8 text-muted-foreground">
+                            <Bot className="size-8 mx-auto mb-2 opacity-30" />
+                            <p className="text-xs">Ask <span className="font-medium">{runningAgent.name}</span> anything</p>
+                            <p className="text-[10px] mt-1 opacity-70">This agent is aware of the page context you're currently viewing</p>
+                          </div>
+                        )}
+                        {agentChatMessages.map((msg, i) => (
+                          <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                            <div className={`max-w-[85%] rounded-xl px-3 py-2 text-xs leading-relaxed ${msg.role === "user" ? "bg-indigo-600 text-white" : "bg-muted/60 border border-border/30"}`}>
+                              <div className="whitespace-pre-wrap">{msg.content}</div>
+                            </div>
+                          </div>
+                        ))}
+                        {agentChatStreaming && agentCurrentResponse && (
+                          <div className="flex justify-start">
+                            <div className="max-w-[85%] rounded-xl px-3 py-2 text-xs leading-relaxed bg-muted/60 border border-border/30">
+                              <div className="whitespace-pre-wrap">{agentCurrentResponse}</div>
+                            </div>
+                          </div>
+                        )}
+                        {agentChatStreaming && !agentCurrentResponse && (
+                          <div className="flex justify-start">
+                            <div className="rounded-xl px-3 py-2 bg-muted/60 border border-border/30">
+                              <div className="flex items-center gap-1">
+                                <div className="size-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: "0ms" }} />
+                                <div className="size-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: "150ms" }} />
+                                <div className="size-1.5 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: "300ms" }} />
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <div className="border-t border-border/50 p-2.5">
+                        <div className="flex items-center gap-2">
+                          <input
+                            value={agentChatInput}
+                            onChange={e => setAgentChatInput(e.target.value)}
+                            onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAgentMessage(); } }}
+                            placeholder={`Ask ${runningAgent.name}...`}
+                            className="flex-1 h-8 text-xs rounded-lg bg-muted/50 border border-border/50 px-3 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+                            disabled={agentChatStreaming}
+                            data-testid="input-agent-chat"
+                          />
+                          <button
+                            onClick={sendAgentMessage}
+                            disabled={!agentChatInput.trim() || agentChatStreaming}
+                            className="h-8 px-3 rounded-lg text-xs font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                            data-testid="btn-send-agent-message"
+                          >
+                            <Send className="size-3" />
+                            Send
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!runningAgent && executingTool && (
                     <div className="p-3 border-t border-border/50">
                       <div className="flex items-center justify-between mb-2">
                         <h4 className="text-xs font-semibold flex items-center gap-1.5">
@@ -959,7 +1103,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                   )}
 
-                  {!executingTool && (
+                  {!executingTool && !runningAgent && (
                     <div className="max-h-[280px] overflow-y-auto border-t border-border/30">
                       <div className="p-3">
                         <h4 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">Agent Library</h4>
@@ -987,11 +1131,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                                     )}
                                   </div>
                                 </div>
-                                <button onClick={(e) => { e.stopPropagation(); deleteAgentMutation.mutate(agent.id); }}
-                                  className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-                                  data-testid={`btn-delete-agent-${agent.id}`}>
-                                  <Trash2 className="size-3 text-red-400" />
-                                </button>
+                                <div className="flex items-center gap-0.5 shrink-0">
+                                  <button onClick={() => startAgentChat(agent.id, agent.name)}
+                                    className="p-1.5 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors"
+                                    title="Run agent"
+                                    data-testid={`btn-run-agent-${agent.id}`}>
+                                    <Play className="size-3.5 text-emerald-600" />
+                                  </button>
+                                  <button onClick={(e) => { e.stopPropagation(); deleteAgentMutation.mutate(agent.id); }}
+                                    className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 opacity-0 group-hover:opacity-100 transition-opacity"
+                                    data-testid={`btn-delete-agent-${agent.id}`}>
+                                    <Trash2 className="size-3 text-red-400" />
+                                  </button>
+                                </div>
                               </div>
                             ))}
                           </div>
@@ -1024,18 +1176,26 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                                   {nested.length === 0 && <p className="text-[10px] text-muted-foreground py-1.5 italic">No personalized agents yet.</p>}
                                   {nested.map((agent: any) => (
                                     <div key={agent.id} className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 group" data-testid={`nested-agent-${agent.id}`}>
-                                      <div className="flex items-center gap-2 min-w-0">
+                                      <div className="flex items-center gap-2 min-w-0 flex-1">
                                         <Bot className="size-3 text-indigo-400 shrink-0" />
                                         <div className="min-w-0">
                                           <p className="text-[11px] font-medium truncate">{agent.name}</p>
                                           {agent.description && <p className="text-[9px] text-muted-foreground truncate">{agent.description}</p>}
                                         </div>
                                       </div>
-                                      <button onClick={(e) => { e.stopPropagation(); deleteAgentMutation.mutate(agent.id); }}
-                                        className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 opacity-0 group-hover:opacity-100 transition-opacity"
-                                        data-testid={`btn-delete-agent-${agent.id}`}>
-                                        <Trash2 className="size-3 text-red-400" />
-                                      </button>
+                                      <div className="flex items-center gap-0.5 shrink-0">
+                                        <button onClick={() => startAgentChat(agent.id, agent.name)}
+                                          className="p-1 rounded-md hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors"
+                                          title="Run agent"
+                                          data-testid={`btn-run-agent-${agent.id}`}>
+                                          <Play className="size-3 text-emerald-600" />
+                                        </button>
+                                        <button onClick={(e) => { e.stopPropagation(); deleteAgentMutation.mutate(agent.id); }}
+                                          className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20 opacity-0 group-hover:opacity-100 transition-opacity"
+                                          data-testid={`btn-delete-agent-${agent.id}`}>
+                                          <Trash2 className="size-3 text-red-400" />
+                                        </button>
+                                      </div>
                                     </div>
                                   ))}
                                 </div>
