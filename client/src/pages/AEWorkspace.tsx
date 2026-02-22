@@ -33,6 +33,8 @@ import {
   User,
   Bot,
   RotateCcw,
+  SlidersHorizontal,
+  X,
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 
@@ -382,6 +384,8 @@ function MyOpportunitiesTab() {
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showCreateDeal, setShowCreateDeal] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [filters, setFilters] = useState<{ stage: string; forecastCategory: string; type: string; account: string; closeDateFrom: string; closeDateTo: string }>({ stage: "", forecastCategory: "", type: "", account: "", closeDateFrom: "", closeDateTo: "" });
   const [dealForm, setDealForm] = useState({ name: "", iArr: "", closeDate: "", stage: "Pipeline", forecastCategory: "Pipeline", type: "New Business" });
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -415,10 +419,35 @@ function MyOpportunitiesTab() {
     },
   });
 
-  const filtered = opps.filter(o =>
-    o.name.toLowerCase().includes(search.toLowerCase()) ||
-    (o.accountName || "").toLowerCase().includes(search.toLowerCase())
-  );
+  const uniqueStages = Array.from(new Set(opps.map(o => o.stage).filter(Boolean))).sort();
+  const uniqueForecasts = Array.from(new Set(opps.map(o => o.forecastCategory).filter(Boolean))).sort();
+  const uniqueTypes = Array.from(new Set(opps.map(o => o.type).filter(Boolean))).sort();
+  const uniqueAccounts = Array.from(new Set(opps.map(o => o.accountName || o.ultimateParentName).filter(Boolean))).sort();
+  const activeFilterCount = [filters.stage, filters.forecastCategory, filters.type, filters.account, filters.closeDateFrom, filters.closeDateTo].filter(Boolean).length;
+
+  const filtered = opps.filter(o => {
+    if (search && !o.name.toLowerCase().includes(search.toLowerCase()) && !(o.accountName || "").toLowerCase().includes(search.toLowerCase())) return false;
+    if (filters.stage && o.stage !== filters.stage) return false;
+    if (filters.forecastCategory && o.forecastCategory !== filters.forecastCategory) return false;
+    if (filters.type && o.type !== filters.type) return false;
+    if (filters.account) {
+      const oppAcct = (o.accountName || o.ultimateParentName || "").trim().toLowerCase();
+      if (oppAcct !== filters.account.trim().toLowerCase()) return false;
+    }
+    if (filters.closeDateFrom) {
+      if (!o.closeDate) return false;
+      const cd = new Date(o.closeDate).getTime();
+      const from = new Date(filters.closeDateFrom).getTime();
+      if (isNaN(cd) || cd < from) return false;
+    }
+    if (filters.closeDateTo) {
+      if (!o.closeDate) return false;
+      const cd = new Date(o.closeDate).getTime();
+      const to = new Date(filters.closeDateTo).getTime();
+      if (isNaN(cd) || cd > to) return false;
+    }
+    return true;
+  });
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
@@ -505,15 +534,89 @@ function MyOpportunitiesTab() {
         </Card>
       </div>
 
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input placeholder="Search opportunities or accounts..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10 h-10 rounded-xl border-border/60 bg-background shadow-sm text-[14px]" data-testid="input-search-opps" />
-        </div>
-        {selectedIds.size > 0 && (
-          <Button onClick={() => setShowCreateDeal(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white h-10 px-5 rounded-xl gap-2" data-testid="button-create-deal">
-            <Plus className="h-4 w-4" /> Create Deal ({selectedIds.size} selected)
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input placeholder="Search opportunities or accounts..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10 h-10 rounded-xl border-border/60 bg-background shadow-sm text-[14px]" data-testid="input-search-opps" />
+          </div>
+          <Button variant="outline" onClick={() => setShowFilters(f => !f)} className={`h-10 px-4 rounded-xl gap-2 text-[13px] font-semibold ${showFilters || activeFilterCount > 0 ? "border-indigo-300 bg-indigo-50 text-indigo-700" : ""}`} data-testid="button-toggle-filters">
+            <SlidersHorizontal className="h-4 w-4" />
+            Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
           </Button>
+          {activeFilterCount > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setFilters({ stage: "", forecastCategory: "", type: "", account: "", closeDateFrom: "", closeDateTo: "" })} className="h-10 px-3 rounded-xl text-[13px] text-muted-foreground hover:text-foreground gap-1" data-testid="button-clear-filters">
+              <X className="h-3.5 w-3.5" /> Clear
+            </Button>
+          )}
+          {selectedIds.size > 0 && (
+            <Button onClick={() => setShowCreateDeal(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white h-10 px-5 rounded-xl gap-2" data-testid="button-create-deal">
+              <Plus className="h-4 w-4" /> Create Deal ({selectedIds.size} selected)
+            </Button>
+          )}
+        </div>
+
+        {showFilters && (
+          <Card className="apple-card border-border/40">
+            <CardContent className="pt-4 pb-4">
+              <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Stage</label>
+                  <select value={filters.stage} onChange={(e) => setFilters(f => ({ ...f, stage: e.target.value }))} className="h-9 w-full rounded-lg border border-border/60 bg-background px-3 text-[13px]" data-testid="filter-stage">
+                    <option value="">All Stages</option>
+                    {uniqueStages.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Forecast</label>
+                  <select value={filters.forecastCategory} onChange={(e) => setFilters(f => ({ ...f, forecastCategory: e.target.value }))} className="h-9 w-full rounded-lg border border-border/60 bg-background px-3 text-[13px]" data-testid="filter-forecast">
+                    <option value="">All Categories</option>
+                    {uniqueForecasts.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Type</label>
+                  <select value={filters.type} onChange={(e) => setFilters(f => ({ ...f, type: e.target.value }))} className="h-9 w-full rounded-lg border border-border/60 bg-background px-3 text-[13px]" data-testid="filter-type">
+                    <option value="">All Types</option>
+                    {uniqueTypes.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Account</label>
+                  <select value={filters.account} onChange={(e) => setFilters(f => ({ ...f, account: e.target.value }))} className="h-9 w-full rounded-lg border border-border/60 bg-background px-3 text-[13px]" data-testid="filter-account">
+                    <option value="">All Accounts</option>
+                    {uniqueAccounts.map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Close From</label>
+                  <Input type="date" value={filters.closeDateFrom} onChange={(e) => setFilters(f => ({ ...f, closeDateFrom: e.target.value }))} className="h-9 text-[13px] rounded-lg" data-testid="filter-close-from" />
+                </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5 block">Close To</label>
+                  <Input type="date" value={filters.closeDateTo} onChange={(e) => setFilters(f => ({ ...f, closeDateTo: e.target.value }))} className="h-9 text-[13px] rounded-lg" data-testid="filter-close-to" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {activeFilterCount > 0 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[12px] text-muted-foreground font-medium">Active:</span>
+            {filters.stage && <Badge variant="secondary" className="text-[11px] rounded-full px-2.5 py-0.5 gap-1 cursor-pointer hover:bg-destructive/10" onClick={() => setFilters(f => ({ ...f, stage: "" }))} data-testid="badge-filter-stage">{filters.stage} <X className="h-3 w-3" /></Badge>}
+            {filters.forecastCategory && <Badge variant="secondary" className="text-[11px] rounded-full px-2.5 py-0.5 gap-1 cursor-pointer hover:bg-destructive/10" onClick={() => setFilters(f => ({ ...f, forecastCategory: "" }))} data-testid="badge-filter-forecast">{filters.forecastCategory} <X className="h-3 w-3" /></Badge>}
+            {filters.type && <Badge variant="secondary" className="text-[11px] rounded-full px-2.5 py-0.5 gap-1 cursor-pointer hover:bg-destructive/10" onClick={() => setFilters(f => ({ ...f, type: "" }))} data-testid="badge-filter-type">{filters.type} <X className="h-3 w-3" /></Badge>}
+            {filters.account && <Badge variant="secondary" className="text-[11px] rounded-full px-2.5 py-0.5 gap-1 cursor-pointer hover:bg-destructive/10" onClick={() => setFilters(f => ({ ...f, account: "" }))} data-testid="badge-filter-account">{filters.account} <X className="h-3 w-3" /></Badge>}
+            {filters.closeDateFrom && <Badge variant="secondary" className="text-[11px] rounded-full px-2.5 py-0.5 gap-1 cursor-pointer hover:bg-destructive/10" onClick={() => setFilters(f => ({ ...f, closeDateFrom: "" }))} data-testid="badge-filter-from">From: {filters.closeDateFrom} <X className="h-3 w-3" /></Badge>}
+            {filters.closeDateTo && <Badge variant="secondary" className="text-[11px] rounded-full px-2.5 py-0.5 gap-1 cursor-pointer hover:bg-destructive/10" onClick={() => setFilters(f => ({ ...f, closeDateTo: "" }))} data-testid="badge-filter-to">To: {filters.closeDateTo} <X className="h-3 w-3" /></Badge>}
+            <span className="text-[12px] text-muted-foreground ml-2">{filtered.length} of {opps.length} shown</span>
+          </div>
+        )}
+        {activeFilterCount === 0 && search && (
+          <div className="flex items-center gap-2">
+            <span className="text-[12px] text-muted-foreground">{filtered.length} of {opps.length} shown</span>
+          </div>
         )}
       </div>
 
