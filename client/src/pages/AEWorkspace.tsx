@@ -1939,12 +1939,11 @@ function DealCoachingTab() {
 }
 
 export default function AEWorkspace() {
-  const [activeTab, setActiveTab] = useState<"accounts" | "my-opps" | "my-owned" | "voice" | "inspector" | "coaching">("my-owned");
+  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "inspector" | "coaching">("my-owned");
 
   const subtitles: Record<string, string> = {
     "my-owned": "Accounts you own — your book of business",
     "my-opps": "Your opportunities — select and group to create deals",
-    accounts: "Your territory accounts at a glance",
     inspector: "AI-powered sales ops inspection & MEDDPICC analysis",
     coaching: "Structured deal review & coaching conversations",
     voice: "Voice of the Field — QMI Interviews",
@@ -1967,9 +1966,8 @@ export default function AEWorkspace() {
 
       <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30 flex-wrap">
         {([
-          { key: "my-owned" as const, label: "My Accounts", icon: User },
+          { key: "my-owned" as const, label: "My Accounts", icon: Building2 },
           { key: "my-opps" as const, label: "My Opportunities", icon: FileText },
-          { key: "accounts" as const, label: "Territory Accounts", icon: Building2 },
           { key: "inspector" as const, label: "Sales Ops Inspector", icon: ShieldCheck },
           { key: "coaching" as const, label: "Deal Coaching", icon: GraduationCap },
           { key: "voice" as const, label: "Voice of the Field", icon: Mic },
@@ -1994,7 +1992,7 @@ export default function AEWorkspace() {
         ))}
       </div>
 
-      {activeTab === "my-owned" ? <MyOwnedAccountsTab /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "accounts" ? <AccountsTab /> : activeTab === "inspector" ? <DealInspectorTab /> : activeTab === "coaching" ? <DealCoachingTab /> : <VoiceOfFieldTab />}
+      {activeTab === "my-owned" ? <MyOwnedAccountsTab /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "inspector" ? <DealInspectorTab /> : activeTab === "coaching" ? <DealCoachingTab /> : <VoiceOfFieldTab />}
     </div>
   );
 }
