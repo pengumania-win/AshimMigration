@@ -4046,24 +4046,13 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
         messages: [
           {
             role: "system",
-            content: `You are a strategic sales advisor providing a thoughtful, actionable portfolio analysis for an Account Executive. Structure your analysis with clear sections using markdown headers:
+            content: `You are a strategic sales advisor providing a concise, actionable portfolio analysis for an Account Executive. Write a flowing 2-3 paragraph narrative — no markdown headers, no bullet points, no numbered lists. Use **bold** for account names and key metrics throughout.
 
-## Portfolio Health
-Rate overall health and explain why (considering pipeline coverage, deal velocity, action completion, account concentration risk).
+In the first paragraph, assess overall portfolio health: pipeline coverage, deal velocity, closed-won momentum, and any concentration risks. Name specific accounts showing strength.
 
-## Key Wins & Momentum
-Highlight specific accounts or metrics showing positive momentum.
+In the second paragraph, flag specific risks and attention areas: stalled accounts, under-actioned deals, forecast gaps, and close dates approaching without sufficient activity. Be direct about which accounts need immediate attention.
 
-## Risks & Attention Areas
-Identify specific accounts that need attention — stalled pipeline, low action counts, high concentration risk, or forecast gaps. Name the accounts.
-
-## Actions & Next Steps
-Based on the actions data, identify which accounts have pending actions and which are under-actioned. Recommend 2-3 specific next moves the AE should make THIS WEEK.
-
-## Forecast Confidence
-Assess how reliable the current pipeline is. Flag any deals that look at risk based on stage, size, or close date proximity.
-
-Use **bold** for account names and key metrics. Be specific — reference actual account names and numbers from the data. Keep the tone direct and coaching-oriented, like a trusted sales mentor.`
+In the third paragraph, recommend 2-3 specific next moves the AE should make THIS WEEK based on the data. Keep it actionable and coaching-oriented, like a trusted sales mentor giving direct feedback.`
           },
           {
             role: "user",
@@ -4098,6 +4087,53 @@ Pay special attention to:
       res.end();
     } catch (err: any) {
       console.error("[ai/portfolio-summary]", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Failed to generate summary" });
+      } else {
+        res.end();
+      }
+    }
+  });
+
+  app.post("/api/ai/deal-activity-summary", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { context } = req.body;
+      if (!context) return res.status(400).json({ message: "context is required" });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await aiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        stream: true,
+        messages: [
+          {
+            role: "system",
+            content: `You are a seasoned sales manager providing feedback on an AE's deal activity. Write a concise 2-3 paragraph analysis in a coaching tone. Focus on:
+- Which opportunities show recent activity and momentum (name them with **bold**)
+- Which opportunities have gone quiet or stale with no recent movement — flag these clearly
+- Any deals with close dates approaching that lack sufficient activity
+- Overall activity distribution — is the AE spreading effort effectively or neglecting key deals?
+Keep it direct and actionable. Use **bold** for account/deal names and key metrics. Write as flowing paragraphs, not bullet points or sections.`
+          },
+          {
+            role: "user",
+            content: `Analyze this AE's deal activity and provide manager-style feedback:\n\n${context}`
+          }
+        ],
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err: any) {
+      console.error("[ai/deal-activity-summary]", err);
       if (!res.headersSent) {
         res.status(500).json({ message: "Failed to generate summary" });
       } else {

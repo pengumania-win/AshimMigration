@@ -35,6 +35,7 @@ import {
   SlidersHorizontal,
   X,
   ChevronRight,
+  ChevronUp,
   Unlink,
   Layers,
   BarChart3,
@@ -92,6 +93,29 @@ function renderChatMarkdown(text: string) {
     }
   }
   return elements;
+}
+
+function renderParagraphText(text: string): string {
+  let cleaned = text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^[-*]\s+/gm, "")
+    .replace(/^\d+\.\s+/gm, "")
+    .replace(/---/g, "")
+    .replace(/\n{3,}/g, "\n\n");
+  return safeBold(cleaned.trim(), "text-foreground font-semibold");
+}
+
+function truncatePlainText(text: string, maxLen: number): string {
+  const plain = text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^[-*]\s+/gm, "")
+    .replace(/^\d+\.\s+/gm, "")
+    .replace(/---/g, "")
+    .replace(/\*\*/g, "")
+    .replace(/\n+/g, " ")
+    .trim();
+  if (plain.length <= maxLen) return plain;
+  return plain.slice(0, maxLen).replace(/\s+\S*$/, "") + "...";
 }
 
 interface Account {
@@ -325,6 +349,7 @@ function MyOwnedAccountsTab({ search }: { search: string }) {
   const [portfolioSummary, setPortfolioSummary] = useState<string | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryGenerated, setSummaryGenerated] = useState(false);
+  const [summaryCollapsed, setSummaryCollapsed] = useState(true);
 
   const { data: accounts = [], isLoading } = useQuery<MyAccount[]>({
     queryKey: ["/api/ae/my-accounts"],
@@ -412,10 +437,15 @@ function MyOwnedAccountsTab({ search }: { search: string }) {
       <Card className="apple-card border-indigo-100" data-testid="portfolio-summary-card">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-[15px] font-bold flex items-center gap-2">
-              <Target className="h-4.5 w-4.5 text-indigo-600" />
-              Portfolio Summary
-            </CardTitle>
+            <button onClick={() => portfolioSummary && setSummaryCollapsed(c => !c)} className="flex items-center gap-2 cursor-pointer">
+              <CardTitle className="text-[15px] font-bold flex items-center gap-2">
+                <Target className="h-4.5 w-4.5 text-indigo-600" />
+                Portfolio Summary
+              </CardTitle>
+              {portfolioSummary && (
+                summaryCollapsed ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronUp className="h-4 w-4 text-muted-foreground" />
+              )}
+            </button>
             <Button variant="ghost" size="sm" onClick={generateSummary} disabled={summaryLoading} className="text-[11px] text-muted-foreground hover:text-foreground h-7 px-2" data-testid="button-refresh-summary">
               {summaryLoading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <RotateCcw className="h-3 w-3 mr-1" />}
               Refresh
@@ -429,8 +459,19 @@ function MyOwnedAccountsTab({ search }: { search: string }) {
               <span className="text-[13px]">Analyzing your portfolio...</span>
             </div>
           ) : portfolioSummary ? (
-            <div className="text-[13px] leading-relaxed text-foreground/85 space-y-1">
-              {renderChatMarkdown(portfolioSummary)}
+            <div className="text-[13px] leading-relaxed text-foreground/85">
+              {summaryCollapsed ? (
+                <div className="cursor-pointer" onClick={() => setSummaryCollapsed(false)} data-testid="portfolio-summary-collapsed">
+                  <p className="text-[13px] text-foreground/85">{truncatePlainText(portfolioSummary, 180)}</p>
+                  <span className="text-indigo-600 text-[12px] font-medium mt-1 inline-block">Show more</span>
+                </div>
+              ) : (
+                <div data-testid="portfolio-summary-expanded">
+                  {portfolioSummary.split("\n\n").filter(p => p.trim()).map((para, i) => (
+                    <p key={i} className="mb-2" dangerouslySetInnerHTML={{ __html: renderParagraphText(para) }} />
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-[13px] text-muted-foreground">Loading portfolio analysis...</p>
@@ -523,6 +564,10 @@ function MyOpportunitiesTab() {
   const coachingInputRef = useRef<HTMLInputElement>(null);
   const [filters, setFilters] = useState<{ stage: string; forecastCategory: string; type: string; account: string; closeDateFrom: string; closeDateTo: string }>({ stage: "", forecastCategory: "", type: "", account: "", closeDateFrom: "", closeDateTo: "" });
   const [dealForm, setDealForm] = useState({ name: "", iArr: "", closeDate: "", stage: "Pipeline", forecastCategory: "Pipeline", type: "New Business" });
+  const [activitySummary, setActivitySummary] = useState<string | null>(null);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const activityFiredRef = useRef(false);
+  const [activityCollapsed, setActivityCollapsed] = useState(true);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -749,6 +794,51 @@ function MyOpportunitiesTab() {
     setCoachingInput("");
   }, []);
 
+  const generateActivitySummary = useCallback(async () => {
+    if (opps.length === 0) return;
+    setActivityLoading(true);
+    try {
+      const context = opps.filter(o => !o.parentDealOppId).map(o =>
+        `${o.name} | Account: ${o.accountName || o.ultimateParentName} | iARR: ${formatCompact(o.iArr)} | Stage: ${o.stage} | Forecast: ${o.forecastCategory} | Close: ${o.closeDate ? new Date(o.closeDate).toLocaleDateString() : "N/A"} | Type: ${o.type}`
+      ).join("\n");
+      const res = await authFetch("/api/ai/deal-activity-summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ context }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No stream");
+      const decoder = new TextDecoder();
+      let full = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        const lines = text.split("\n");
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (data.content) { full += data.content; setActivitySummary(full); }
+            } catch {}
+          }
+        }
+      }
+      activityFiredRef.current = true;
+    } catch {
+      setActivitySummary("Unable to generate activity summary at this time.");
+    } finally {
+      setActivityLoading(false);
+    }
+  }, [opps]);
+
+  useEffect(() => {
+    if (opps.length > 0 && !activityFiredRef.current && !activityLoading) {
+      generateActivitySummary();
+    }
+  }, [opps.length]);
+
   const panelMode = showCreateDeal ? "create" : showCoaching ? "coach" : null;
 
   const stageBadge = (stage: string) => {
@@ -807,6 +897,51 @@ function MyOpportunitiesTab() {
           );
         })()}
       </div>
+
+      <Card className="apple-card border-violet-100" data-testid="activity-summary-card">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <button onClick={() => activitySummary && setActivityCollapsed(c => !c)} className="flex items-center gap-2 cursor-pointer">
+              <CardTitle className="text-[15px] font-bold flex items-center gap-2">
+                <Bot className="h-4.5 w-4.5 text-violet-600" />
+                Manager's Perspective
+              </CardTitle>
+              {activitySummary && (
+                activityCollapsed ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronUp className="h-4 w-4 text-muted-foreground" />
+              )}
+            </button>
+            <Button variant="ghost" size="sm" onClick={generateActivitySummary} disabled={activityLoading} className="text-[11px] text-muted-foreground hover:text-foreground h-7 px-2" data-testid="button-refresh-activity-summary">
+              {activityLoading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <RotateCcw className="h-3 w-3 mr-1" />}
+              Refresh
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {activityLoading && !activitySummary ? (
+            <div className="flex items-center gap-2 text-muted-foreground py-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="text-[13px]">Analyzing deal activity...</span>
+            </div>
+          ) : activitySummary ? (
+            <div className="text-[13px] leading-relaxed text-foreground/85">
+              {activityCollapsed ? (
+                <div className="cursor-pointer" onClick={() => setActivityCollapsed(false)} data-testid="activity-summary-collapsed">
+                  <p className="text-[13px] text-foreground/85">{truncatePlainText(activitySummary, 180)}</p>
+                  <span className="text-violet-600 text-[12px] font-medium mt-1 inline-block">Show more</span>
+                </div>
+              ) : (
+                <div data-testid="activity-summary-expanded">
+                  {activitySummary.split("\n\n").filter(p => p.trim()).map((para, i) => (
+                    <p key={i} className="mb-2" dangerouslySetInnerHTML={{ __html: renderParagraphText(para) }} />
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="text-[13px] text-muted-foreground">Loading activity analysis...</p>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="space-y-3">
         <div className="flex items-center gap-3">
@@ -1266,7 +1401,8 @@ function DealInspectionPanel({ opp, onClose }: { opp: MyOpp; onClose: () => void
 
   return (
     <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm flex items-end justify-center" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid="deal-inspection-overlay">
-      <div className="w-full max-w-5xl bg-background rounded-t-2xl shadow-2xl border border-border/60 animate-in slide-in-from-bottom-8 duration-300 max-h-[80vh] flex flex-col" data-testid="deal-inspection-panel">
+      <p className="absolute top-6 left-1/2 -translate-x-1/2 text-white/60 text-[12px] font-medium pointer-events-none">Click outside to close</p>
+      <div className="w-full max-w-5xl bg-background rounded-t-2xl shadow-2xl border border-border/60 animate-in slide-in-from-bottom-8 duration-300 delay-75 h-[80vh] flex flex-col" data-testid="deal-inspection-panel">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border/40 shrink-0">
           <div className="flex items-center gap-3">
             <div className="flex flex-col">
@@ -1299,7 +1435,7 @@ function DealInspectionPanel({ opp, onClose }: { opp: MyOpp; onClose: () => void
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
           {activeSection === "overview" && (
             <div className="grid gap-5 md:grid-cols-2">
               <Card className="apple-card">
@@ -2308,11 +2444,13 @@ function DealCoachingTab() {
   );
 }
 
-function AEForecastTab() {
+function ForecastCalendarTab() {
   const [inspectingOpp, setInspectingOpp] = useState<MyOpp | null>(null);
   const [editingCall, setEditingCall] = useState(false);
   const [myCallValue, setMyCallValue] = useState("");
   const [savedCall, setSavedCall] = useState<number | null>(null);
+  const [calendarFilter, setCalendarFilter] = useState("All");
+  const [calendarSearch, setCalendarSearch] = useState("");
   const { toast } = useToast();
 
   const { data: opps = [], isLoading } = useQuery<MyOpp[]>({
@@ -2353,16 +2491,11 @@ function AEForecastTab() {
   const openOpps = inQuarter.filter(o => !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost"));
   const committed = openOpps.filter(o => o.forecastCategory === "Committed" || o.forecastCategory === "Commit");
   const probable = openOpps.filter(o => o.forecastCategory === "Probable");
-  const upside = openOpps.filter(o => o.forecastCategory === "Upside");
-  const pipeline = openOpps.filter(o => o.forecastCategory === "Pipeline" || (!["Committed", "Commit", "Probable", "Upside"].includes(o.forecastCategory)));
 
   const closedWonTotal = closedWon.reduce((s, o) => s + o.iArr, 0);
   const committedTotal = committed.reduce((s, o) => s + o.iArr, 0);
   const probableTotal = probable.reduce((s, o) => s + o.iArr, 0);
-  const upsideTotal = upside.reduce((s, o) => s + o.iArr, 0);
-  const pipelineTotal = pipeline.reduce((s, o) => s + o.iArr, 0);
   const mathForecast = closedWonTotal + committedTotal + probableTotal;
-  const totalPipeline = openOpps.reduce((s, o) => s + o.iArr, 0);
   const myCall = savedCall ?? mathForecast;
   const variance = myCall - mathForecast;
 
@@ -2375,48 +2508,56 @@ function AEForecastTab() {
     setEditingCall(false);
   };
 
-  const categories = [
-    { label: "Closed Won", opps: closedWon, total: closedWonTotal, dotClass: "bg-emerald-500" },
-    { label: "Committed", opps: committed, total: committedTotal, dotClass: "bg-blue-500" },
-    { label: "Probable", opps: probable, total: probableTotal, dotClass: "bg-indigo-500" },
-    { label: "Upside", opps: upside, total: upsideTotal, dotClass: "bg-amber-500" },
-    { label: "Pipeline", opps: pipeline, total: pipelineTotal, dotClass: "bg-slate-500" },
-  ];
+  const currentIdx = allQuarters.findIndex(q => q.isCurrent);
+  const fyPrefix = currentIdx >= 0 ? allQuarters[currentIdx].value.split("-")[0] : allQuarters[0]?.value.split("-")[0] || "FY";
+  const fyQuarters = allQuarters.filter(q => q.value.startsWith(fyPrefix)).slice(0, 4);
+  const quarters = fyQuarters.map(q => ({
+    label: q.value.split("-")[1],
+    fullLabel: q.label,
+    start: new Date(q.start),
+    end: new Date(q.end),
+    isCurrent: q.isCurrent,
+  }));
+
+  const filterCategories = ["All", "Closed Won", "Committed", "Probable", "Upside", "Pipeline"];
+
+  const getQuarterOpps = (q: typeof quarters[0]) => {
+    let qOpps = topLevel.filter(o => {
+      if (!o.closeDate) return false;
+      const d = new Date(o.closeDate);
+      return d >= q.start && d <= q.end;
+    });
+    if (calendarFilter !== "All") {
+      qOpps = qOpps.filter(o => {
+        if (calendarFilter === "Closed Won") return o.stage.toLowerCase().includes("closed won");
+        if (calendarFilter === "Committed") return o.forecastCategory === "Committed" || o.forecastCategory === "Commit";
+        return o.forecastCategory === calendarFilter;
+      });
+    }
+    if (calendarSearch) {
+      const s = calendarSearch.toLowerCase();
+      qOpps = qOpps.filter(o => o.name.toLowerCase().includes(s) || (o.accountName || o.ultimateParentName || "").toLowerCase().includes(s));
+    }
+    return qOpps.sort((a, b) => new Date(a.closeDate).getTime() - new Date(b.closeDate).getTime());
+  };
+
+  const stageBadge = (stage: string) => {
+    if (stage === "Closed Won Booked" || stage === "Closed Won Pending") return "bg-emerald-100 text-emerald-700 border-emerald-200";
+    if (stage.toLowerCase().includes("closed") || stage.toLowerCase().includes("lost")) return "bg-red-100 text-red-700 border-red-200";
+    return "bg-blue-100 text-blue-700 border-blue-200";
+  };
 
   if (isLoading) {
     return <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-blue-500" /></div>;
   }
 
   return (
-    <div className="space-y-6" data-testid="ae-forecast-tab">
+    <div className="space-y-6" data-testid="forecast-calendar-tab">
       <div className="flex items-center gap-3">
         <Badge variant="outline" className="text-[13px] font-bold px-3 py-1 rounded-lg">{currentQuarter?.value || "Current Quarter"}</Badge>
         <span className="text-[13px] text-muted-foreground">
           {currentQStart.toLocaleDateString("en-US", { month: "short", day: "numeric" })} — {currentQEnd.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
         </span>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-5" data-testid="forecast-kpi-cards">
-        <Card className="apple-card border-emerald-200/50">
-          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-emerald-600 uppercase">Closed Won</CardTitle></CardHeader>
-          <CardContent><div className="text-[24px] font-bold text-emerald-600 tabular-nums">{formatCompact(closedWonTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{closedWon.length} deals</p></CardContent>
-        </Card>
-        <Card className="apple-card border-blue-200/50">
-          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-blue-600 uppercase">Committed</CardTitle></CardHeader>
-          <CardContent><div className="text-[24px] font-bold text-blue-600 tabular-nums">{formatCompact(committedTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{committed.length} deals</p></CardContent>
-        </Card>
-        <Card className="apple-card border-indigo-200/50">
-          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-indigo-600 uppercase">Probable</CardTitle></CardHeader>
-          <CardContent><div className="text-[24px] font-bold text-indigo-600 tabular-nums">{formatCompact(probableTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{probable.length} deals</p></CardContent>
-        </Card>
-        <Card className="apple-card border-amber-200/50">
-          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-amber-600 uppercase">Upside</CardTitle></CardHeader>
-          <CardContent><div className="text-[24px] font-bold text-amber-600 tabular-nums">{formatCompact(upsideTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{upside.length} deals</p></CardContent>
-        </Card>
-        <Card className="apple-card border-slate-200/50">
-          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-slate-600 uppercase">Pipeline</CardTitle></CardHeader>
-          <CardContent><div className="text-[24px] font-bold text-slate-600 tabular-nums">{formatCompact(pipelineTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{pipeline.length} deals</p></CardContent>
-        </Card>
       </div>
 
       <div className="grid gap-5 md:grid-cols-3">
@@ -2474,128 +2615,23 @@ function AEForecastTab() {
         </Card>
       </div>
 
-      <div className="space-y-1">
-        <div className="flex items-center gap-2 mb-3">
-          <h3 className="text-[15px] font-bold text-foreground">Pipeline by Category</h3>
-          <span className="text-[12px] text-muted-foreground">({inQuarter.length} deals in quarter)</span>
+      <div className="flex items-center gap-3 flex-wrap">
+        <div className="inline-flex items-center rounded-lg border border-border/60 overflow-hidden bg-muted/30">
+          {filterCategories.map(cat => (
+            <button
+              key={cat}
+              onClick={() => setCalendarFilter(cat)}
+              className={`px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${calendarFilter === cat ? "bg-indigo-600 text-white" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
+              data-testid={`filter-calendar-${cat.toLowerCase().replace(/\s/g, "-")}`}
+            >
+              {cat}
+            </button>
+          ))}
         </div>
-
-        {categories.filter(c => c.opps.length > 0).map(cat => (
-          <Card key={cat.label} className="apple-card mb-3">
-            <CardHeader className="pb-2 pt-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-[14px] font-semibold flex items-center gap-2">
-                  <div className={`w-2.5 h-2.5 rounded-full ${cat.dotClass}`} />
-                  {cat.label}
-                  <span className="text-[12px] font-normal text-muted-foreground ml-1">({cat.opps.length})</span>
-                </CardTitle>
-                <span className="text-[15px] font-bold tabular-nums">{formatCompact(cat.total)}</span>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-0">
-              <table className="w-full">
-                <tbody>
-                  {cat.opps.sort((a, b) => b.iArr - a.iArr).map(opp => (
-                    <tr key={opp.opportunityId} className="border-t border-border/15 hover:bg-indigo-50/30 transition-colors cursor-pointer" onClick={() => setInspectingOpp(opp)} data-testid={`forecast-row-${opp.opportunityId}`}>
-                      <td className="py-2.5 px-2">
-                        <div className="text-[13px] font-medium text-foreground">{opp.name}</div>
-                        <div className="text-[11px] text-muted-foreground">{opp.accountName || opp.ultimateParentName}</div>
-                      </td>
-                      <td className="py-2.5 px-2 text-right">
-                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 rounded-full`}>{opp.stage}</Badge>
-                      </td>
-                      <td className="py-2.5 px-2 text-right">
-                        <span className="text-[12px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"}</span>
-                      </td>
-                      <td className="py-2.5 px-2 text-right">
-                        <span className="text-[14px] font-semibold tabular-nums">{formatCompact(opp.iArr)}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </CardContent>
-          </Card>
-        ))}
-
-        {inQuarter.length === 0 && (
-          <Card className="apple-card">
-            <CardContent className="flex flex-col items-center justify-center py-12 text-center">
-              <BarChart3 className="h-10 w-10 text-muted-foreground/30 mb-3" />
-              <p className="text-[14px] text-muted-foreground">No deals closing in this quarter</p>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      {inspectingOpp && (
-        <DealInspectionPanel opp={inspectingOpp} onClose={() => setInspectingOpp(null)} />
-      )}
-    </div>
-  );
-}
-
-function CalendarTab() {
-  const [inspectingOpp, setInspectingOpp] = useState<MyOpp | null>(null);
-  const { data: opps = [], isLoading } = useQuery<MyOpp[]>({
-    queryKey: ["/api/ae/my-opportunities"],
-    queryFn: async () => {
-      const res = await authFetch("/api/ae/my-opportunities");
-      if (!res.ok) throw new Error("Failed to load opportunities");
-      return res.json();
-    },
-    staleTime: 60_000,
-  });
-
-  const { data: tenantSettings } = useQuery<{ fiscalYearStart?: string }>({
-    queryKey: ["/api/tenant/settings"],
-    queryFn: async () => {
-      const res = await authFetch("/api/tenant/settings");
-      if (!res.ok) return {};
-      return res.json();
-    },
-    staleTime: 300_000,
-  });
-
-  const fiscalYearStart = tenantSettings?.fiscalYearStart || "Feb";
-  const allQuarters = generateFiscalQuartersWithDates(fiscalYearStart, 6);
-  const currentIdx = allQuarters.findIndex(q => q.isCurrent);
-  const fyPrefix = currentIdx >= 0 ? allQuarters[currentIdx].value.split("-")[0] : allQuarters[0]?.value.split("-")[0] || "FY";
-  const fyQuarters = allQuarters.filter(q => q.value.startsWith(fyPrefix)).slice(0, 4);
-  const quarters = fyQuarters.map(q => ({
-    label: q.value.split("-")[1],
-    fullLabel: q.label,
-    start: new Date(q.start),
-    end: new Date(q.end),
-    isCurrent: q.isCurrent,
-  }));
-
-  const topLevel = opps.filter(o => !o.parentDealOppId);
-  const now = new Date();
-
-  const getQuarterOpps = (q: typeof quarters[0]) => {
-    return topLevel.filter(o => {
-      if (!o.closeDate) return false;
-      const d = new Date(o.closeDate);
-      return d >= q.start && d <= q.end;
-    }).sort((a, b) => new Date(a.closeDate).getTime() - new Date(b.closeDate).getTime());
-  };
-
-  const stageBadge = (stage: string) => {
-    if (stage === "Closed Won Booked" || stage === "Closed Won Pending") return "bg-emerald-100 text-emerald-700 border-emerald-200";
-    if (stage.toLowerCase().includes("closed") || stage.toLowerCase().includes("lost")) return "bg-red-100 text-red-700 border-red-200";
-    return "bg-blue-100 text-blue-700 border-blue-200";
-  };
-
-  if (isLoading) {
-    return <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-blue-500" /></div>;
-  }
-
-  return (
-    <div className="space-y-6" data-testid="calendar-tab">
-      <div className="flex items-center gap-3">
-        <Badge variant="outline" className="text-[13px] font-bold px-3 py-1 rounded-lg">{fyPrefix}</Badge>
-        <span className="text-[13px] text-muted-foreground">{topLevel.length} opportunities across {quarters.length} quarters</span>
+        <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input placeholder="Search deals..." value={calendarSearch} onChange={(e) => setCalendarSearch(e.target.value)} className="pl-9 h-8 rounded-lg border-border/60 bg-background text-[13px]" data-testid="input-calendar-search" />
+        </div>
       </div>
 
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
@@ -2678,14 +2714,13 @@ function CalendarTab() {
 }
 
 export default function AEWorkspace() {
-  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "calendar" | "forecast">("my-owned");
+  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "forecast-calendar">("my-owned");
   const [search, setSearch] = useState("");
 
   const subtitles: Record<string, string> = {
     "my-owned": "Accounts you own — your book of business",
     "my-opps": "Your deals — select, coach, and create deal groups",
-    forecast: "Build your personal forecast — set your call",
-    calendar: "Fiscal year calendar — deals and close dates",
+    "forecast-calendar": "Your forecast and fiscal calendar view",
     voice: "Voice of the Field — QMI Interviews",
   };
 
@@ -2722,8 +2757,7 @@ export default function AEWorkspace() {
         {([
           { key: "my-owned" as const, label: "My Accounts", icon: Building2 },
           { key: "my-opps" as const, label: "My Deals", icon: FileText },
-          { key: "forecast" as const, label: "My Forecast", icon: Target },
-          { key: "calendar" as const, label: "Calendar", icon: CalendarDays },
+          { key: "forecast-calendar" as const, label: "Forecast & Calendar", icon: CalendarDays },
           { key: "voice" as const, label: "Voice of the Field", icon: Mic },
         ]).map((tab, i) => (
           <button
@@ -2746,7 +2780,7 @@ export default function AEWorkspace() {
         ))}
       </div>
 
-      {activeTab === "my-owned" ? <MyOwnedAccountsTab search={search} /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "forecast" ? <AEForecastTab /> : activeTab === "calendar" ? <CalendarTab /> : <VoiceOfFieldTab />}
+      {activeTab === "my-owned" ? <MyOwnedAccountsTab search={search} /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "forecast-calendar" ? <ForecastCalendarTab /> : <VoiceOfFieldTab />}
     </div>
   );
 }
