@@ -1656,6 +1656,7 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
   const [quarterCardOpen, setQuarterCardOpen] = useState(true);
   const [sortField, setSortField] = useState<SortField>("iArr");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [callInputs, setCallInputs] = useState<Record<string, string>>({});
 
   const { data: tenantSettings } = useQuery<{ fiscalYearStart?: string }>({
     queryKey: ["/api/tenant/settings"],
@@ -1843,10 +1844,23 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
           <div className="px-6 pb-5">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {quarters.map(q => { const stats = getQuarterStats(q); return (
-                <div key={q.key} className={`rounded-xl border px-5 py-4 cursor-pointer transition-all hover:shadow-md ${q.key === activeQKey ? "bg-indigo-50/60 border-indigo-300 shadow-sm ring-1 ring-indigo-200" : "bg-muted/20 border-border/40 hover:border-border/60"}`} onClick={() => setSelectedQuarter(q.key)}>
+                <div key={q.key} className={`rounded-xl border px-5 py-4 cursor-pointer transition-all ${q.key === activeQKey ? "bg-background border-indigo-200/60 shadow-sm" : "bg-background border-border/30 hover:border-border/50"}`} onClick={() => setSelectedQuarter(q.key)}>
                   <div className="flex items-center justify-between mb-2"><span className="text-[12px] font-bold text-muted-foreground uppercase tracking-wide">{q.label}</span>{q.isCurrent && <span className="text-[9px] bg-indigo-600 text-white px-1.5 py-0.5 rounded-full font-semibold">NOW</span>}</div>
-                  <div className="text-[28px] font-extrabold tabular-nums text-foreground leading-none tracking-tight" style={{ letterSpacing: "-0.02em" }}>{fc(stats.mathForecast)}</div>
-                  <div className="text-[11px] text-muted-foreground mt-1.5">Call</div>
+                  <div className="text-[11px] text-muted-foreground mb-1">Math Forecast</div>
+                  <div className="text-[24px] font-extrabold tabular-nums text-foreground leading-none tracking-tight mb-3" style={{ letterSpacing: "-0.02em" }}>{fc(stats.mathForecast)}</div>
+                  <div className="text-[11px] font-semibold text-muted-foreground mb-1">My Call</div>
+                  <div className="relative" onClick={e => e.stopPropagation()}>
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[12px] text-muted-foreground/60 font-medium">$</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={callInputs[q.key] ?? ""}
+                      onChange={e => setCallInputs(prev => ({ ...prev, [q.key]: e.target.value.replace(/[^0-9.,]/g, "") }))}
+                      placeholder={fc(stats.mathForecast).replace("$", "")}
+                      className="w-full h-9 pl-6 pr-2 text-[16px] font-bold tabular-nums border border-border/50 rounded-lg bg-muted/20 focus:bg-white focus:border-indigo-300 focus:ring-1 focus:ring-indigo-200 outline-none transition-all"
+                      data-testid={`${testIdPrefix}-call-input-${q.label}`}
+                    />
+                  </div>
                 </div>
               ); })}
             </div>
