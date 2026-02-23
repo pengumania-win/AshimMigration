@@ -1627,7 +1627,7 @@ function TerritoryDealsTab() {
                 const coach = coachAssessments[o.opportunityId];
                 const scoreColor = coach ? (coach.score >= 80 ? "text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20" : coach.score >= 60 ? "text-amber-600 bg-amber-50 dark:bg-amber-900/20" : "text-red-600 bg-red-50 dark:bg-red-900/20") : "";
                 return (
-                <tr key={o.opportunityId} className="border-b border-border/20 hover:bg-muted/40 transition-colors cursor-pointer" onClick={() => setLocation(`/app/deals/${o.opportunityId}`)} data-testid={`territory-deal-row-${o.opportunityId}`}>
+                <tr key={o.opportunityId} className="border-b border-border/20 hover:bg-muted/40 transition-colors cursor-pointer" onClick={() => setLocation(`/app/deal/${o.opportunityId}`)} data-testid={`territory-deal-row-${o.opportunityId}`}>
                   <td className="px-6 py-3"><div className="text-[13px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">{o.name}</div><div className="text-[11px] text-muted-foreground">{o.opportunityId}</div></td>
                   <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground truncate block max-w-[160px]">{o.accountName || o.ultimateParentName}</span></td>
                   <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.ownerName || "—"}</span></td>

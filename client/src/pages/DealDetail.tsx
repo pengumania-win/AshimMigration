@@ -23,10 +23,17 @@ import {
   MessageSquare, 
   ArrowLeft,
   MoreHorizontal,
-  Tag
+  Tag,
+  GraduationCap,
+  Swords,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  Bot,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link } from "wouter";
+import { authFetch } from "@/lib/queryClient";
 
 const mockChecklist = [
   { id: 1, text: "Confirm budget holder", completed: true },
@@ -45,9 +52,42 @@ export default function DealDetail() {
   const { data: activities = [] } = useQuery<any[]>({ queryKey: [`/api/opportunities/${dealId}/activities`], enabled: !!dealId });
   const { data: notes = [] } = useQuery<any[]>({ queryKey: [`/api/opportunities/${dealId}/notes`], enabled: !!dealId });
   const { data: history = [] } = useQuery<any[]>({ queryKey: [`/api/opportunities/${dealId}/history`], enabled: !!dealId });
+  const { data: coachingSessions = [], isLoading: coachingLoading } = useQuery<any[]>({
+    queryKey: [`/api/deal-coaching/sessions`, dealId],
+    queryFn: async () => {
+      const res = await authFetch(`/api/deal-coaching/sessions?opportunityId=${dealId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!dealId,
+    staleTime: 30_000,
+  });
 
   const [note, setNote] = useState("");
   const [checklist, setChecklist] = useState(mockChecklist);
+  const [expandedSession, setExpandedSession] = useState<number | null>(null);
+  const [sessionMessages, setSessionMessages] = useState<Record<number, any[]>>({});
+  const [loadingSession, setLoadingSession] = useState<number | null>(null);
+
+  const toggleSession = async (sessionId: number) => {
+    if (expandedSession === sessionId) {
+      setExpandedSession(null);
+      return;
+    }
+    setExpandedSession(sessionId);
+    if (!sessionMessages[sessionId]) {
+      setLoadingSession(sessionId);
+      try {
+        const res = await authFetch(`/api/deal-coaching/sessions/${sessionId}`);
+        if (res.ok) {
+          const data = await res.json();
+          setSessionMessages(prev => ({ ...prev, [sessionId]: data.messages || [] }));
+        }
+      } catch {} finally {
+        setLoadingSession(null);
+      }
+    }
+  };
 
   const saveNoteMutation = useMutation({
     mutationFn: (content: string) => apiRequest("POST", `/api/opportunities/${dealId}/notes`, { content }),
@@ -184,6 +224,98 @@ export default function DealDetail() {
                      <div className="text-sm text-muted-foreground">AI detected potential stalling pattern based on activity gap.</div>
                    )}
                  </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {coachingSessions.length > 0 && (
+            <Card className="shadow-sm">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Bot className="h-5 w-5 text-violet-500" />
+                  AI Agent Sessions
+                  <Badge variant="secondary" className="text-[10px] ml-1">{coachingSessions.length}</Badge>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {coachingSessions.map((s: any) => {
+                  const isCompetitive = s.agentType === "competitive_analysis";
+                  const isExpanded = expandedSession === s.id;
+                  const msgs = sessionMessages[s.id] || [];
+                  return (
+                    <div key={s.id} className="border rounded-lg overflow-hidden" data-testid={`coaching-session-${s.id}`}>
+                      <button
+                        onClick={() => toggleSession(s.id)}
+                        className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-muted/30 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {isCompetitive ? (
+                            <Swords className="h-4 w-4 text-orange-500 shrink-0" />
+                          ) : (
+                            <GraduationCap className="h-4 w-4 text-violet-500 shrink-0" />
+                          )}
+                          <Badge variant="outline" className={`text-[10px] px-1.5 shrink-0 ${
+                            isCompetitive
+                              ? "bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-950/30 dark:text-orange-400"
+                              : "bg-violet-50 text-violet-600 border-violet-200 dark:bg-violet-950/30 dark:text-violet-400"
+                          }`}>
+                            {isCompetitive ? "Competitive Analysis" : "Deal Coach"}
+                          </Badge>
+                          <Badge variant="outline" className={`text-[10px] px-1.5 shrink-0 ${
+                            s.status === "completed"
+                              ? "bg-emerald-50 text-emerald-600 border-emerald-200"
+                              : "bg-amber-50 text-amber-600 border-amber-200"
+                          }`}>
+                            {s.status === "completed" ? "Completed" : "In Progress"}
+                          </Badge>
+                          <span className="text-[11px] text-muted-foreground">
+                            {format(new Date(s.createdAt), "MMM d, yyyy")}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {s.likelihoodScore != null && (
+                            <Badge variant="outline" className={`text-[10px] font-bold ${
+                              s.likelihoodScore >= 80 ? "text-emerald-600 border-emerald-300" :
+                              s.likelihoodScore >= 60 ? "text-amber-600 border-amber-300" :
+                              "text-red-600 border-red-300"
+                            }`}>
+                              Score: {s.likelihoodScore}
+                            </Badge>
+                          )}
+                          {isExpanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+                        </div>
+                      </button>
+                      {isExpanded && (
+                        <div className="border-t px-4 py-3 bg-muted/10 space-y-3 max-h-[500px] overflow-y-auto">
+                          {loadingSession === s.id ? (
+                            <div className="flex items-center justify-center py-6 gap-2 text-muted-foreground">
+                              <Loader2 className="h-4 w-4 animate-spin" /> Loading session...
+                            </div>
+                          ) : msgs.length === 0 ? (
+                            <p className="text-sm text-muted-foreground text-center py-4">No messages in this session.</p>
+                          ) : (
+                            msgs.map((m: any, i: number) => (
+                              <div key={i} className={`flex gap-2 ${m.role === "user" ? "justify-end" : ""}`}>
+                                {m.role === "assistant" && (
+                                  <div className={`shrink-0 h-6 w-6 rounded-full flex items-center justify-center ${isCompetitive ? "bg-orange-100 dark:bg-orange-900/30" : "bg-violet-100 dark:bg-violet-900/30"}`}>
+                                    {isCompetitive ? <Swords className="h-3 w-3 text-orange-600" /> : <GraduationCap className="h-3 w-3 text-violet-600" />}
+                                  </div>
+                                )}
+                                <div className={`rounded-lg px-3 py-2 max-w-[85%] text-[13px] leading-relaxed ${
+                                  m.role === "user"
+                                    ? "bg-indigo-600 text-white"
+                                    : "bg-muted/50 border border-border/30"
+                                }`}>
+                                  <div className="whitespace-pre-wrap">{m.content}</div>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </CardContent>
             </Card>
           )}
