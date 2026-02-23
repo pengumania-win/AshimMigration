@@ -33,7 +33,7 @@ export default function Login() {
     resolver: zodResolver(formSchema),
     defaultValues: {
       email: "ashim.gupta@uipath.com",
-      password: "beta321",
+      password: "betatest321",
     },
   });
 
