@@ -478,39 +478,40 @@ export default function SellMore() {
                 <MessageSquare className="h-4 w-4 text-indigo-600" />
                 <span className="text-sm font-semibold">New Call to Action</span>
               </div>
-              <Textarea
-                value={commandText}
-                onChange={e => setCommandText(e.target.value)}
-                placeholder='Example: "Apply price increase for all accounts under $2000 ARR" or "Schedule QBRs for accounts with no AI adoption"'
-                className="min-h-[72px] text-sm"
-                data-testid="input-campaign-command"
-              />
-
-              <div className="flex items-center gap-4 flex-wrap">
-                <div className="flex items-center gap-2">
-                  <label className="text-xs font-medium text-muted-foreground whitespace-nowrap">Type:</label>
-                  <select
-                    value={actionType}
-                    onChange={e => setActionType(e.target.value)}
-                    className="h-8 text-sm rounded-md border border-input bg-background px-2 pr-6"
-                    data-testid="select-action-type"
-                  >
-                    <option value="sales_play">Sales Play</option>
-                    <option value="ops_and_data">Ops and Data</option>
-                    <option value="education">Education</option>
-                    <option value="feedback">Feedback</option>
-                  </select>
+              <div className="flex gap-3">
+                <div className="shrink-0 w-[130px] space-y-2.5 pt-0.5">
+                  <div>
+                    <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider mb-1 block">Type</label>
+                    <select
+                      value={actionType}
+                      onChange={e => setActionType(e.target.value)}
+                      className="h-8 w-full text-[12px] rounded-md border border-input bg-background px-2 pr-5"
+                      data-testid="select-action-type"
+                    >
+                      <option value="sales_play">Sales Play</option>
+                      <option value="ops_and_data">Ops and Data</option>
+                      <option value="education">Education</option>
+                      <option value="feedback">Feedback</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-1.5 cursor-pointer" data-testid="toggle-gamify">
+                    <CheckboxUI
+                      checked={gamifyToggle}
+                      onCheckedChange={(checked) => setGamifyToggle(!!checked)}
+                    />
+                    <span className="text-[12px] flex items-center gap-1">
+                      <Trophy className="h-3 w-3 text-amber-500" />
+                      Gamify
+                    </span>
+                  </label>
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer" data-testid="toggle-gamify">
-                  <CheckboxUI
-                    checked={gamifyToggle}
-                    onCheckedChange={(checked) => setGamifyToggle(!!checked)}
-                  />
-                  <span className="text-sm flex items-center gap-1.5">
-                    <Trophy className="h-3.5 w-3.5 text-amber-500" />
-                    Gamify this action
-                  </span>
-                </label>
+                <Textarea
+                  value={commandText}
+                  onChange={e => setCommandText(e.target.value)}
+                  placeholder='Example: "Apply price increase for all accounts under $2000 ARR" or "Schedule QBRs for accounts with no AI adoption"'
+                  className="min-h-[72px] text-sm flex-1"
+                  data-testid="input-campaign-command"
+                />
               </div>
 
               <div className="space-y-1.5">
