@@ -3403,6 +3403,21 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
       const scope = await getTerritoryScope(req);
       let allOpps = await storage.getOpportunities(tenantId);
       allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+
+      const rvpUserId = req.query.rvpUserId ? parseInt(req.query.rvpUserId as string) : undefined;
+      if (rvpUserId) {
+        const rvpAssignment = await storage.getUserPersonaAssignment(rvpUserId, tenantId);
+        if (rvpAssignment) {
+          const rvpScope: any = {
+            level: "territory",
+            geo: rvpAssignment.territoryGeo,
+            area: rvpAssignment.territoryArea,
+            region: rvpAssignment.territoryRegion,
+            territory: rvpAssignment.territoryName,
+          };
+          allOpps = applyTerritoryScopeToOpps(allOpps, rvpScope);
+        }
+      }
       const aeMap = new Map<string, {
         name: string; email: string; oppCount: number; accountCount: number;
         totalIarr: number; closedWon: number; pipeline: number;
@@ -3451,7 +3466,10 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     try {
       const { aeSummaries } = req.body;
       if (!aeSummaries || !Array.isArray(aeSummaries)) return res.status(400).json({ message: "aeSummaries required" });
-      const openai = new OpenAI();
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
       const teamData = aeSummaries.map((ae: any) => `${ae.name}: ${ae.oppCount} opps, ${ae.accountCount} accounts, Closed Won $${(ae.closedWon/1000).toFixed(0)}K, Pipeline $${(ae.pipeline/1000).toFixed(0)}K, Committed $${(ae.committed/1000).toFixed(0)}K, Probable $${(ae.probable/1000).toFixed(0)}K, Upside $${(ae.upside/1000).toFixed(0)}K`).join("\n");
       const response = await openai.chat.completions.create({
         model: "gpt-4o-mini",
@@ -3466,6 +3484,105 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     } catch (err: any) {
       console.error("[ae/territory-team-summary]", err);
       res.status(500).json({ message: "Failed to generate team summary" });
+    }
+  });
+
+  app.get("/api/rvp/territory-rvp-summary", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+
+      const allAssignments = await storage.getUserPersonaAssignments(tenantId);
+      const rvpAssignments = allAssignments.filter(a => a.personaId === 7 && a.isActive);
+
+      const users = await Promise.all(rvpAssignments.map(a => storage.getUser(a.userId)));
+      const rvpResults: any[] = [];
+
+      for (let i = 0; i < rvpAssignments.length; i++) {
+        const assignment = rvpAssignments[i];
+        const user = users[i];
+        if (!user) continue;
+        const rvpName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
+        const rvpScope: any = {
+          level: "territory",
+          geo: assignment.territoryGeo,
+          area: assignment.territoryArea,
+          region: assignment.territoryRegion,
+          territory: assignment.territoryName,
+        };
+        const rvpOpps = applyTerritoryScopeToOpps(allOpps, rvpScope);
+        const aeSet = new Set<string>();
+        const accountSet = new Set<string>();
+        let oppCount = 0, closedWon = 0, pipeline = 0, committed = 0, probable = 0, upside = 0, totalIarr = 0;
+        for (const o of rvpOpps) {
+          const iarr = getOppIarr(o);
+          const stage = (o.stage || "").toLowerCase();
+          const fc2 = (o.forecastCategory || "").toLowerCase();
+          const closed = stage.includes("closed won") || stage.includes("closed-won");
+          const open = !stage.includes("closed") && !stage.includes("lost") && !stage.includes("churn");
+          oppCount++;
+          totalIarr += iarr;
+          if (closed) closedWon += iarr;
+          if (open) pipeline += iarr;
+          if (fc2 === "committed" || fc2 === "commit") committed += iarr;
+          if (fc2 === "probable") probable += iarr;
+          if (fc2 === "upside") upside += iarr;
+          const ownerKey = (o.opportunityOwnerEmail || o.opportunityOwnerFullName || o.ownerName || "").toLowerCase();
+          if (ownerKey) aeSet.add(ownerKey);
+          const acctKey = o.ultimateParentIdLong || o.accountIdLong || o.accountName || "";
+          if (acctKey) accountSet.add(acctKey);
+        }
+        rvpResults.push({
+          userId: user.id,
+          name: rvpName,
+          email: user.email,
+          territoryGeo: assignment.territoryGeo || "",
+          territoryArea: assignment.territoryArea || "",
+          territoryRegion: assignment.territoryRegion || "",
+          aeCount: aeSet.size,
+          accountCount: accountSet.size,
+          oppCount,
+          closedWon,
+          pipeline,
+          committed,
+          probable,
+          upside,
+          totalIarr,
+          mathForecast: closedWon + committed + probable,
+        });
+      }
+      rvpResults.sort((a, b) => b.totalIarr - a.totalIarr);
+      res.json(rvpResults);
+    } catch (err: any) {
+      console.error("[rvp/territory-rvp-summary]", err);
+      res.status(500).json({ message: "Failed to load RVP summary" });
+    }
+  });
+
+  app.post("/api/rvp/territory-rvp-team-summary", requireAuth, async (req, res) => {
+    try {
+      const { rvpSummaries } = req.body;
+      if (!rvpSummaries || !Array.isArray(rvpSummaries)) return res.status(400).json({ message: "rvpSummaries required" });
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+      const teamData = rvpSummaries.map((r: any) => `${r.name} (${r.territoryArea || r.territoryRegion || r.territoryGeo || "Global"}): ${r.aeCount} AEs, ${r.oppCount} opps, ${r.accountCount} accounts, Closed Won $${(r.closedWon/1000).toFixed(0)}K, Pipeline $${(r.pipeline/1000).toFixed(0)}K, Math Forecast $${(r.mathForecast/1000).toFixed(0)}K, Total iARR $${(r.totalIarr/1000).toFixed(0)}K`).join("\n");
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: "You are an AVP's executive briefing analyst. Given per-RVP pipeline metrics, provide a concise leadership assessment (3-5 sentences). Compare RVP territory performance, highlight who is ahead/behind, flag pipeline concentration risks, and identify coaching opportunities. Use specific names, territories, and numbers. Be direct and actionable." },
+          { role: "user", content: `RVP Territory Summary:\n${teamData}\n\nProvide a brief executive assessment of this RVP team.` },
+        ],
+        temperature: 0.7,
+        max_tokens: 400,
+      });
+      res.json({ summary: response.choices[0]?.message?.content || "Unable to generate summary." });
+    } catch (err: any) {
+      console.error("[rvp/territory-rvp-team-summary]", err);
+      res.status(500).json({ message: "Failed to generate RVP team summary" });
     }
   });
 

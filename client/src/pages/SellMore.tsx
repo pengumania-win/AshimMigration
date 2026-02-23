@@ -469,6 +469,10 @@ export default function SellMore() {
             <Eye className="h-3.5 w-3.5" />
             AE View
           </TabsTrigger>
+          <TabsTrigger value="rvp-view" className="gap-1.5" data-testid="tab-rvp-view">
+            <Users className="h-3.5 w-3.5" />
+            RVP View
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="campaigns" className="mt-4 space-y-4">
@@ -1104,6 +1108,9 @@ export default function SellMore() {
 
         <TabsContent value="ae-view" className="mt-4">
           <AEViewTab />
+        </TabsContent>
+        <TabsContent value="rvp-view" className="mt-4">
+          <RVPViewTab />
         </TabsContent>
       </Tabs>
 
@@ -2019,13 +2026,15 @@ function AEViewTab() {
     staleTime: 60_000,
   });
 
+  const { toast } = useToast();
   const generateTeamSummary = async () => {
     if (aeSummaries.length === 0) return;
     setSummaryLoading(true);
     try {
       const res = await authFetch("/api/ae/territory-team-summary", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aeSummaries }) });
       if (res.ok) { const data = await res.json(); setTeamSummary(data.summary); }
-    } catch {} finally { setSummaryLoading(false); }
+      else { const err = await res.text(); console.error("Team summary error:", err); toast({ title: "Failed to generate summary", description: "Please try again", variant: "destructive" }); }
+    } catch (e) { console.error("Team summary error:", e); toast({ title: "Failed to generate summary", variant: "destructive" }); } finally { setSummaryLoading(false); }
   };
 
   const filteredSummaries = useMemo(() => {
@@ -2372,6 +2381,308 @@ function AEViewTab() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+type RVPSummary = {
+  userId: number; name: string; email: string;
+  territoryGeo: string; territoryArea: string; territoryRegion: string;
+  aeCount: number; accountCount: number; oppCount: number;
+  closedWon: number; pipeline: number; committed: number;
+  probable: number; upside: number; totalIarr: number; mathForecast: number;
+};
+
+function RVPViewTab() {
+  const [selectedRVP, setSelectedRVP] = useState<RVPSummary | null>(null);
+  const [summarySearch, setSummarySearch] = useState("");
+  const [sortField, setSortField] = useState<keyof RVPSummary>("totalIarr");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [teamSummary, setTeamSummary] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const { toast } = useToast();
+
+  const { data: rvpSummaries = [], isLoading } = useQuery<RVPSummary[]>({
+    queryKey: ["/api/rvp/territory-rvp-summary"],
+    queryFn: async () => { const res = await authFetch("/api/rvp/territory-rvp-summary"); if (!res.ok) return []; return res.json(); },
+    staleTime: 60_000,
+  });
+
+  const { data: drillAeSummaries = [], isLoading: drillLoading } = useQuery<AESummary[]>({
+    queryKey: ["/api/ae/territory-ae-summary", selectedRVP?.userId],
+    queryFn: async () => {
+      if (!selectedRVP) return [];
+      const res = await authFetch(`/api/ae/territory-ae-summary?rvpUserId=${selectedRVP.userId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!selectedRVP,
+    staleTime: 30_000,
+  });
+
+  const generateRvpSummary = async () => {
+    if (rvpSummaries.length === 0) return;
+    setSummaryLoading(true);
+    try {
+      const res = await authFetch("/api/rvp/territory-rvp-team-summary", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rvpSummaries }) });
+      if (res.ok) { const data = await res.json(); setTeamSummary(data.summary); }
+      else { toast({ title: "Failed to generate summary", description: "Please try again", variant: "destructive" }); }
+    } catch { toast({ title: "Failed to generate summary", variant: "destructive" }); } finally { setSummaryLoading(false); }
+  };
+
+  const filteredSummaries = useMemo(() => {
+    let list = [...rvpSummaries];
+    if (summarySearch) { const s = summarySearch.toLowerCase(); list = list.filter(r => r.name.toLowerCase().includes(s) || r.territoryArea.toLowerCase().includes(s) || r.territoryRegion.toLowerCase().includes(s)); }
+    list.sort((a, b) => {
+      const aVal = a[sortField] as number, bVal = b[sortField] as number;
+      return sortDir === "desc" ? bVal - aVal : aVal - bVal;
+    });
+    return list;
+  }, [rvpSummaries, summarySearch, sortField, sortDir]);
+
+  const handleSort = (field: keyof RVPSummary) => {
+    if (sortField === field) setSortDir(d => d === "desc" ? "asc" : "desc");
+    else { setSortField(field); setSortDir("desc"); }
+  };
+
+  const teamTotals = useMemo(() => {
+    return rvpSummaries.reduce((t, r) => ({
+      aeCount: t.aeCount + r.aeCount,
+      totalIarr: t.totalIarr + r.totalIarr,
+      closedWon: t.closedWon + r.closedWon,
+      pipeline: t.pipeline + r.pipeline,
+      committed: t.committed + r.committed,
+      probable: t.probable + r.probable,
+      upside: t.upside + r.upside,
+      mathForecast: t.mathForecast + r.mathForecast,
+    }), { aeCount: 0, totalIarr: 0, closedWon: 0, pipeline: 0, committed: 0, probable: 0, upside: 0, mathForecast: 0 });
+  }, [rvpSummaries]);
+
+  const drillTotals = useMemo(() => {
+    return drillAeSummaries.reduce((t, ae) => ({
+      totalIarr: t.totalIarr + ae.totalIarr,
+      closedWon: t.closedWon + ae.closedWon,
+      pipeline: t.pipeline + ae.pipeline,
+      committed: t.committed + ae.committed,
+      probable: t.probable + ae.probable,
+      upside: t.upside + ae.upside,
+      mathForecast: t.mathForecast + ae.mathForecast,
+    }), { totalIarr: 0, closedWon: 0, pipeline: 0, committed: 0, probable: 0, upside: 0, mathForecast: 0 });
+  }, [drillAeSummaries]);
+
+  if (selectedRVP) {
+    return (
+      <div className="space-y-5" data-testid="rvp-drill-view">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-muted-foreground hover:text-foreground" onClick={() => setSelectedRVP(null)} data-testid="btn-back-to-rvp-summary">
+            <ChevronDown className="h-4 w-4 rotate-90" />
+          </Button>
+          <div>
+            <h2 className="text-[20px] font-bold tracking-tight">{selectedRVP.name}'s Territory</h2>
+            <p className="text-[13px] text-muted-foreground">{selectedRVP.territoryArea || selectedRVP.territoryRegion || selectedRVP.territoryGeo || "—"} · {selectedRVP.email}</p>
+          </div>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-5">
+          <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">AEs</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{drillAeSummaries.length}</div></CardContent></Card>
+          <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Closed Won</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-emerald-600" style={{ letterSpacing: "-0.02em" }}>{fc(drillTotals.closedWon)}</div></CardContent></Card>
+          <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Pipeline</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-blue-600" style={{ letterSpacing: "-0.02em" }}>{fc(drillTotals.pipeline)}</div></CardContent></Card>
+          <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Math Forecast</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-violet-600" style={{ letterSpacing: "-0.02em" }}>{fc(drillTotals.mathForecast)}</div></CardContent></Card>
+          <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Total iARR</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{fc(drillTotals.totalIarr)}</div></CardContent></Card>
+        </div>
+
+        <Card className="apple-card overflow-hidden">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-[15px]">AE Scorecard — {selectedRVP.name}'s Team</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            {drillLoading ? (
+              <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-indigo-500" /></div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full" data-testid="rvp-drill-ae-table">
+                  <thead><tr className="border-b border-border/40 bg-muted/20">
+                    <th className="text-left px-5 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">AE Name</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Accounts</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Opps</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Closed Won</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Committed</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Probable</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Upside</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Pipeline</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Math Forecast</th>
+                    <th className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Total iARR</th>
+                  </tr></thead>
+                  <tbody>
+                    {drillAeSummaries.length === 0 ? (
+                      <tr><td colSpan={10} className="text-center py-16 text-muted-foreground text-[14px]">No AEs found in this territory</td></tr>
+                    ) : drillAeSummaries.sort((a, b) => b.totalIarr - a.totalIarr).map((ae, idx) => (
+                      <tr key={ae.email || ae.name} className="border-b border-border/15 hover:bg-muted/30 transition-colors" data-testid={`rvp-drill-ae-row-${idx}`}>
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <div className="flex items-center justify-center w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/30">
+                              <User className="h-4 w-4 text-indigo-600" />
+                            </div>
+                            <div>
+                              <div className="text-[13px] font-semibold">{ae.name}</div>
+                              {ae.email && <div className="text-[11px] text-muted-foreground">{ae.email}</div>}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums text-muted-foreground">{ae.accountCount}</td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums text-muted-foreground">{ae.oppCount}</td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-emerald-600">{fc(ae.closedWon)}</td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium">{fc(ae.committed)}</td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium">{fc(ae.probable)}</td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-amber-600">{fc(ae.upside)}</td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-blue-600">{fc(ae.pipeline)}</td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-semibold text-violet-600">{fc(ae.mathForecast)}</td>
+                        <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-bold">{fc(ae.totalIarr)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  {drillAeSummaries.length > 0 && (
+                    <tfoot><tr className="bg-muted/30 border-t-2 border-border/40">
+                      <td className="px-5 py-3 text-[12px] font-bold uppercase tracking-wide text-muted-foreground">Team Totals</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums text-muted-foreground">—</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums text-muted-foreground">—</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-emerald-600">{fc(drillTotals.closedWon)}</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(drillTotals.committed)}</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(drillTotals.probable)}</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-amber-600">{fc(drillTotals.upside)}</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-blue-600">{fc(drillTotals.pipeline)}</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-violet-600">{fc(drillTotals.mathForecast)}</td>
+                      <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(drillTotals.totalIarr)}</td>
+                    </tr></tfoot>
+                  )}
+                </table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5" data-testid="rvp-view-tab">
+      <div className="grid gap-4 md:grid-cols-5">
+        <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">RVPs</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{rvpSummaries.length}</div></CardContent></Card>
+        <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Closed Won</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-emerald-600" style={{ letterSpacing: "-0.02em" }}>{fc(teamTotals.closedWon)}</div></CardContent></Card>
+        <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Pipeline</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-blue-600" style={{ letterSpacing: "-0.02em" }}>{fc(teamTotals.pipeline)}</div></CardContent></Card>
+        <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Math Forecast</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-violet-600" style={{ letterSpacing: "-0.02em" }}>{fc(teamTotals.mathForecast)}</div></CardContent></Card>
+        <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Total iARR</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{fc(teamTotals.totalIarr)}</div></CardContent></Card>
+      </div>
+
+      <Card className="apple-card">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2 text-[15px]">
+              <Sparkles className="h-4 w-4 text-violet-500" />
+              AI RVP Team Assessment
+            </CardTitle>
+            <Button variant="outline" size="sm" className="h-8 text-[12px] gap-1.5" onClick={generateRvpSummary} disabled={summaryLoading || rvpSummaries.length === 0} data-testid="btn-generate-rvp-summary">
+              {summaryLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Brain className="h-3.5 w-3.5" />}
+              {summaryLoading ? "Analyzing..." : teamSummary ? "Refresh" : "Generate"}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {teamSummary ? (
+            <p className="text-[13px] leading-relaxed text-foreground/90" data-testid="text-rvp-team-summary">{teamSummary}</p>
+          ) : (
+            <p className="text-[13px] text-muted-foreground/60 italic">Click Generate to get an AI-powered executive assessment of your RVP team's territory performance and pipeline health.</p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="apple-card overflow-hidden">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-[15px]">RVP Scorecard</CardTitle>
+            <div className="relative w-[240px]">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+              <Input placeholder="Search RVPs..." value={summarySearch} onChange={e => setSummarySearch(e.target.value)} className="pl-9 h-8 text-[13px]" data-testid="input-rvp-summary-search" />
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-indigo-500" /></div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full" data-testid="rvp-scorecard-table">
+                <thead><tr className="border-b border-border/40 bg-muted/20">
+                  <th className="text-left px-5 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">RVP</th>
+                  <th className="text-left px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Territory</th>
+                  {([
+                    { key: "aeCount" as const, label: "AEs" },
+                    { key: "oppCount" as const, label: "Opps" },
+                    { key: "closedWon" as const, label: "Closed Won" },
+                    { key: "committed" as const, label: "Committed" },
+                    { key: "probable" as const, label: "Probable" },
+                    { key: "upside" as const, label: "Upside" },
+                    { key: "pipeline" as const, label: "Pipeline" },
+                    { key: "mathForecast" as const, label: "Math Forecast" },
+                    { key: "totalIarr" as const, label: "Total iARR" },
+                  ]).map(col => (
+                    <th key={col.key} className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer hover:text-foreground select-none" onClick={() => handleSort(col.key)} data-testid={`rvp-sort-${col.key}`}>
+                      <span className="inline-flex items-center gap-1 justify-end">
+                        {col.label}
+                        {sortField === col.key && (sortDir === "desc" ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}
+                      </span>
+                    </th>
+                  ))}
+                </tr></thead>
+                <tbody>
+                  {filteredSummaries.length === 0 ? (
+                    <tr><td colSpan={12} className="text-center py-16 text-muted-foreground text-[14px]">No RVPs found</td></tr>
+                  ) : filteredSummaries.map((r, idx) => (
+                    <tr key={r.userId} className="border-b border-border/15 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/10 transition-colors cursor-pointer" onClick={() => setSelectedRVP(r)} data-testid={`rvp-row-${idx}`}>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center justify-center w-8 h-8 rounded-full bg-violet-100 dark:bg-violet-900/30">
+                            <User className="h-4 w-4 text-violet-600" />
+                          </div>
+                          <div>
+                            <div className="text-[13px] font-semibold">{r.name}</div>
+                            {r.email && <div className="text-[11px] text-muted-foreground">{r.email}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-[12px] text-muted-foreground">{r.territoryArea || r.territoryRegion || r.territoryGeo || "—"}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums text-muted-foreground">{r.aeCount}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums text-muted-foreground">{r.oppCount}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-emerald-600">{fc(r.closedWon)}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium">{fc(r.committed)}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium">{fc(r.probable)}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-amber-600">{fc(r.upside)}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-blue-600">{fc(r.pipeline)}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-semibold text-violet-600">{fc(r.mathForecast)}</td>
+                      <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-bold">{fc(r.totalIarr)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                {filteredSummaries.length > 0 && (
+                  <tfoot><tr className="bg-muted/30 border-t-2 border-border/40">
+                    <td className="px-5 py-3 text-[12px] font-bold uppercase tracking-wide text-muted-foreground">Totals</td>
+                    <td className="px-4 py-3 text-[12px] text-muted-foreground">—</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums text-muted-foreground">{teamTotals.aeCount}</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums text-muted-foreground">—</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-emerald-600">{fc(teamTotals.closedWon)}</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(teamTotals.committed)}</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(teamTotals.probable)}</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-amber-600">{fc(teamTotals.upside)}</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-blue-600">{fc(teamTotals.pipeline)}</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-violet-600">{fc(teamTotals.mathForecast)}</td>
+                    <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(teamTotals.totalIarr)}</td>
+                  </tr></tfoot>
+                )}
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
