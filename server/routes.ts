@@ -284,6 +284,33 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/users/by-persona", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const [allUsers, allPersonas, assignments] = await Promise.all([
+        storage.getUsersByTenant(tenantId),
+        storage.getPersonas(tenantId),
+        storage.getUserPersonaAssignments(tenantId),
+      ]);
+      const userMap = new Map(allUsers.map(u => [u.id, u]));
+      const personaMap = new Map(allPersonas.map(p => [p.id, p.name]));
+      const result: Record<string, { personaId: number; personaName: string; users: { id: number; firstName: string; lastName: string; email: string }[] }> = {};
+      for (const a of assignments) {
+        if (!a.isActive) continue;
+        const pName = personaMap.get(a.personaId) || "Unknown";
+        const key = String(a.personaId);
+        if (!result[key]) result[key] = { personaId: a.personaId, personaName: pName, users: [] };
+        const u = userMap.get(a.userId);
+        if (u && !result[key].users.some(x => x.id === u.id)) {
+          result[key].users.push({ id: u.id, firstName: u.firstName, lastName: u.lastName, email: u.email });
+        }
+      }
+      res.json(Object.values(result));
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // ---- DASHBOARD / KPI ROUTES ----
 
   app.get("/api/dashboard/kpis", requireAuth, async (req, res) => {
