@@ -421,9 +421,9 @@ function MyOwnedAccountsTab() {
 function MyOpportunitiesTab() {
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [showCreateDeal, setShowCreateDeal] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
-  const [showCoaching, setShowCoaching] = useState(false);
+  const [panelMode, setPanelMode] = useState<"create" | "coach" | null>(null);
+  const [panelSearch, setPanelSearch] = useState("");
   const [coachingMessages, setCoachingMessages] = useState<CoachingMessage[]>([]);
   const [coachingInput, setCoachingInput] = useState("");
   const [coachingStreaming, setCoachingStreaming] = useState(false);
@@ -456,7 +456,8 @@ function MyOpportunitiesTab() {
       toast({ title: "Deal Created", description: "New deal has been created successfully." });
       queryClient.invalidateQueries({ queryKey: ["/api/ae/my-opportunities"] });
       queryClient.invalidateQueries({ queryKey: ["/api/ae/my-accounts"] });
-      setShowCreateDeal(false);
+      setPanelMode(null);
+      setPanelSearch("");
       setSelectedIds(new Set());
       setDealForm({ name: "", iArr: "", closeDate: "", stage: "Pipeline", forecastCategory: "Pipeline", type: "New Business" });
     },
@@ -626,8 +627,22 @@ function MyOpportunitiesTab() {
     setCoachingStarted(false);
     setCoachingSessionId(null);
     setCoachingInput("");
-    setShowCoaching(false);
   }, []);
+
+  const closePanel = useCallback(() => {
+    setPanelMode(null);
+    setPanelSearch("");
+    setSelectedIds(new Set());
+    resetCoaching();
+  }, [resetCoaching]);
+
+  const panelFilteredOpps = (opps || []).filter(o => {
+    if (!panelSearch) return true;
+    const s = panelSearch.toLowerCase();
+    return o.name.toLowerCase().includes(s) ||
+      (o.accountName || o.ultimateParentName || "").toLowerCase().includes(s) ||
+      o.opportunityId.toLowerCase().includes(s);
+  });
 
   const stageBadge = (stage: string) => {
     if (stage === "Closed Won Booked" || stage === "Closed Won Pending") return "bg-emerald-100 text-emerald-700 border-emerald-200";
@@ -689,16 +704,12 @@ function MyOpportunitiesTab() {
               <X className="h-3.5 w-3.5" /> Clear
             </Button>
           )}
-          {selectedIds.size > 0 && (
-            <>
-              <Button onClick={() => { setShowCoaching(true); setShowCreateDeal(false); }} className="bg-violet-600 hover:bg-violet-700 text-white h-10 px-5 rounded-xl gap-2" data-testid="button-coach-deal">
-                <GraduationCap className="h-4 w-4" /> Coach Deal ({selectedIds.size})
-              </Button>
-              <Button onClick={() => { setShowCreateDeal(true); setShowCoaching(false); }} className="bg-indigo-600 hover:bg-indigo-700 text-white h-10 px-5 rounded-xl gap-2" data-testid="button-create-deal">
-                <Plus className="h-4 w-4" /> Create Deal ({selectedIds.size})
-              </Button>
-            </>
-          )}
+          <Button onClick={() => { setPanelMode(panelMode === "coach" ? null : "coach"); setPanelSearch(""); if (panelMode !== "coach") { setSelectedIds(new Set()); resetCoaching(); } }} className={`h-10 px-5 rounded-xl gap-2 ${panelMode === "coach" ? "bg-violet-700 text-white" : "bg-violet-600 hover:bg-violet-700 text-white"}`} data-testid="button-coach-deal">
+            <GraduationCap className="h-4 w-4" /> Coach Deal
+          </Button>
+          <Button onClick={() => { setPanelMode(panelMode === "create" ? null : "create"); setPanelSearch(""); if (panelMode !== "create") { setSelectedIds(new Set()); resetCoaching(); } }} className={`h-10 px-5 rounded-xl gap-2 ${panelMode === "create" ? "bg-indigo-700 text-white" : "bg-indigo-600 hover:bg-indigo-700 text-white"}`} data-testid="button-create-deal">
+            <Plus className="h-4 w-4" /> Create Deal
+          </Button>
         </div>
 
         {showFilters && (
@@ -765,260 +776,263 @@ function MyOpportunitiesTab() {
         )}
       </div>
 
-      {showCreateDeal && (
-        <Card className="apple-card border-indigo-200 bg-indigo-50/30">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-[16px] font-bold flex items-center gap-2"><Target className="h-5 w-5 text-indigo-600" /> Create New Deal</CardTitle>
-            <p className="text-[13px] text-muted-foreground mt-1">Grouping {selectedIds.size} opportunities across {selectedAccounts.length} account(s): {selectedAccounts.slice(0, 3).join(", ")}{selectedAccounts.length > 3 ? ` +${selectedAccounts.length - 3} more` : ""}</p>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Deal Name *</label>
-                <Input value={dealForm.name} onChange={(e) => setDealForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Enterprise Bundle - Acme Corp" className="h-10 text-[14px]" data-testid="input-deal-name" />
-              </div>
-              <div>
-                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Amount (iARR)</label>
-                <Input type="number" value={dealForm.iArr} onChange={(e) => setDealForm(p => ({ ...p, iArr: e.target.value }))} placeholder={`${formatCompact(selectedTotal)} (auto from selected)`} className="h-10 text-[14px]" data-testid="input-deal-amount" />
-              </div>
-              <div>
-                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Close Date</label>
-                <Input type="date" value={dealForm.closeDate} onChange={(e) => setDealForm(p => ({ ...p, closeDate: e.target.value }))} className="h-10 text-[14px]" data-testid="input-deal-close-date" />
-              </div>
-              <div>
-                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Stage</label>
-                <select value={dealForm.stage} onChange={(e) => setDealForm(p => ({ ...p, stage: e.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-[14px]" data-testid="select-deal-stage">
-                  <option value="Pipeline">Pipeline</option>
-                  <option value="Discovery">Discovery</option>
-                  <option value="Qualification">Qualification</option>
-                  <option value="Proposal">Proposal</option>
-                  <option value="Negotiation">Negotiation</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Forecast Category</label>
-                <select value={dealForm.forecastCategory} onChange={(e) => setDealForm(p => ({ ...p, forecastCategory: e.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-[14px]" data-testid="select-deal-forecast">
-                  <option value="Pipeline">Pipeline</option>
-                  <option value="Upside">Upside</option>
-                  <option value="Probable">Probable</option>
-                  <option value="Commit">Commit</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[12px] font-semibold text-muted-foreground uppercase tracking-wide mb-1.5 block">Type</label>
-                <select value={dealForm.type} onChange={(e) => setDealForm(p => ({ ...p, type: e.target.value }))} className="h-10 w-full rounded-md border border-border bg-background px-3 text-[14px]" data-testid="select-deal-type">
-                  <option value="New Business">New Business</option>
-                  <option value="Expansion">Expansion</option>
-                  <option value="Renewal">Renewal</option>
-                  <option value="Upsell">Upsell</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex gap-3 pt-2">
-              <Button onClick={handleCreateDeal} disabled={!dealForm.name.trim() || createDealMutation.isPending} className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 rounded-xl gap-2" data-testid="button-submit-deal">
-                {createDealMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                Create Deal
-              </Button>
-              <Button variant="outline" onClick={() => setShowCreateDeal(false)} className="rounded-xl" data-testid="button-cancel-deal">Cancel</Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {showCoaching && selectedOpps.length > 0 && (
-        <Card className="apple-card border-violet-200 bg-violet-50/20">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-[16px] font-bold flex items-center gap-2">
-                <GraduationCap className="h-5 w-5 text-violet-600" />
-                Deal Coaching Agent
-              </CardTitle>
-              <div className="flex items-center gap-2">
-                {coachingStarted && (
-                  <Button variant="ghost" size="sm" onClick={() => { setCoachingStarted(false); setCoachingMessages([]); setCoachingSessionId(null); setCoachingInput(""); }} className="text-xs text-muted-foreground hover:text-foreground" data-testid="button-restart-inline-coaching">
-                    <RotateCcw className="h-3.5 w-3.5 mr-1" /> New Session
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={resetCoaching} className="text-xs text-muted-foreground hover:text-foreground" data-testid="button-close-coaching">
-                  <X className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-            {!coachingStarted && (
-              <p className="text-[13px] text-muted-foreground mt-1">
-                Run a structured deal review for your selected {selectedOpps.length > 1 ? `${selectedOpps.length} opportunities` : "opportunity"}.
-              </p>
-            )}
-          </CardHeader>
-          <CardContent>
-            {!coachingStarted ? (
-              <div className="space-y-3">
-                <div className="grid gap-2 max-h-[200px] overflow-y-auto">
-                  {selectedOpps.map(opp => (
-                    <div key={opp.opportunityId} className="flex items-center justify-between p-3 rounded-lg bg-background border border-border/30">
-                      <div className="min-w-0 flex-1">
-                        <div className="text-[14px] font-medium text-foreground truncate">{opp.name}</div>
-                        <div className="text-[12px] text-muted-foreground truncate">{opp.accountName || opp.ultimateParentName}</div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0 ml-3">
-                        <Badge variant="outline" className="text-[11px] font-medium">{opp.stage}</Badge>
-                        <span className="text-[13px] font-semibold text-foreground">${opp.iArr.toLocaleString()}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                <div className="p-3 rounded-lg bg-muted/30 border border-border/30">
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="text-muted-foreground">Total Value</span>
-                    <span className="font-bold text-foreground">${selectedTotal.toLocaleString()}</span>
-                  </div>
-                </div>
-                <Button
-                  onClick={startCoachingSession}
-                  disabled={coachingStreaming}
-                  className="w-full h-11 text-[14px] font-semibold bg-violet-600 hover:bg-violet-700 text-white"
-                  data-testid="button-start-inline-coaching"
-                >
-                  <GraduationCap className="h-4 w-4 mr-2" />
-                  Start Coaching Session
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-0">
-                <div ref={coachingChatRef} className="max-h-[50vh] overflow-y-auto space-y-4 pb-4" data-testid="inline-coaching-chat">
-                  {coachingMessages.map((msg, idx) => (
-                    <div key={idx} className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                      {msg.role === "assistant" && (
-                        <div className="flex-shrink-0 w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center mt-0.5">
-                          <Bot className="h-4 w-4 text-violet-600" />
-                        </div>
-                      )}
-                      <div className={`max-w-[80%] rounded-xl px-4 py-3 ${
-                        msg.role === "user"
-                          ? "bg-indigo-600 text-white"
-                          : "bg-muted/50 border border-border/40"
-                      }`}>
-                        {msg.role === "user" ? (
-                          <p className="text-[13px] leading-relaxed">{msg.content}</p>
-                        ) : (
-                          <div className="space-y-0.5">{renderChatMarkdown(msg.content)}</div>
-                        )}
-                      </div>
-                      {msg.role === "user" && (
-                        <div className="flex-shrink-0 w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center mt-0.5">
-                          <User className="h-4 w-4 text-indigo-600" />
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                  {coachingStreaming && coachingMessages.length > 0 && coachingMessages[coachingMessages.length - 1].content === "" && (
-                    <div className="flex gap-3">
-                      <div className="flex-shrink-0 w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center">
-                        <Bot className="h-4 w-4 text-violet-600" />
-                      </div>
-                      <div className="bg-muted/50 border border-border/40 rounded-xl px-4 py-3">
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          <span className="text-[13px]">Thinking...</span>
-                        </div>
-                      </div>
-                    </div>
+      <div className="flex gap-4">
+        <div className={`${panelMode ? "flex-1 min-w-0" : "w-full"} transition-all duration-300`}>
+          <Card className="apple-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full" data-testid="opps-table">
+                <thead>
+                  <tr className="border-b border-border/40">
+                    <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Opportunity</th>
+                    <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account</th>
+                    <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">iARR</th>
+                    <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Stage</th>
+                    <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Forecast</th>
+                    <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Close Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.length === 0 ? (
+                    <tr><td colSpan={6} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No opportunities match</td></tr>
+                  ) : (
+                    filtered.sort((a, b) => b.iArr - a.iArr).map(opp => (
+                      <tr key={opp.opportunityId} className="border-b border-border/20 hover:bg-muted/40 transition-colors" data-testid={`row-opp-${opp.opportunityId}`}>
+                        <td className="px-4 py-3">
+                          <span className="text-[14px] font-medium text-foreground">{opp.name}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-[13px] text-muted-foreground">{opp.accountName || opp.ultimateParentName}</span>
+                        </td>
+                        <td className="px-4 py-3 text-right text-[14px] tabular-nums font-medium">{formatCompact(opp.iArr)}</td>
+                        <td className="px-4 py-3">
+                          <Badge variant="outline" className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(opp.stage)}`}>{opp.stage}</Badge>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-[13px] text-muted-foreground">{opp.forecastCategory}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="text-[13px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "—"}</span>
+                        </td>
+                      </tr>
+                    ))
                   )}
-                </div>
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
 
-                <div className="border-t border-border/40 pt-3">
-                  <div className="flex gap-2">
-                    <Input
-                      ref={coachingInputRef}
-                      placeholder={coachingStreaming ? "Waiting for response..." : "Type your response..."}
-                      value={coachingInput}
-                      onChange={(e) => setCoachingInput(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendCoachingMessage(); } }}
-                      disabled={coachingStreaming}
-                      className="flex-1 h-10 text-[14px]"
-                      data-testid="input-inline-coaching-message"
-                    />
-                    <Button
-                      onClick={sendCoachingMessage}
-                      disabled={coachingStreaming || !coachingInput.trim()}
-                      size="sm"
-                      className="h-10 px-4 bg-violet-600 hover:bg-violet-700 text-white"
-                      data-testid="button-send-inline-coaching"
-                    >
-                      <Send className="h-4 w-4" />
+        {panelMode && (
+          <div className="w-[420px] shrink-0 animate-in slide-in-from-right-4 duration-300" data-testid="side-panel">
+            <Card className={`apple-card sticky top-4 ${panelMode === "coach" ? "border-violet-200" : "border-indigo-200"}`}>
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-[15px] font-bold flex items-center gap-2">
+                    {panelMode === "coach" ? (
+                      <><GraduationCap className="h-4.5 w-4.5 text-violet-600" /> Coach Deal</>
+                    ) : (
+                      <><Target className="h-4.5 w-4.5 text-indigo-600" /> Create Deal</>
+                    )}
+                  </CardTitle>
+                  <Button variant="ghost" size="sm" onClick={closePanel} className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground" data-testid="button-close-panel">
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+                <p className="text-[12px] text-muted-foreground mt-0.5">
+                  {panelMode === "coach" ? "Select opportunities to coach" : "Select opportunities to group into a deal"}
+                </p>
+              </CardHeader>
+
+              {panelMode === "coach" && coachingStarted ? (
+                <CardContent className="p-0">
+                  <div className="px-4 pb-2 flex items-center justify-between">
+                    <span className="text-[12px] text-muted-foreground">{selectedOpps.length} opp(s) — ${selectedTotal.toLocaleString()}</span>
+                    <Button variant="ghost" size="sm" onClick={() => { setCoachingStarted(false); setCoachingMessages([]); setCoachingSessionId(null); setCoachingInput(""); }} className="text-[11px] text-muted-foreground hover:text-foreground h-7 px-2" data-testid="button-restart-inline-coaching">
+                      <RotateCcw className="h-3 w-3 mr-1" /> New
                     </Button>
                   </div>
-                  <div className="flex gap-2 mt-2">
-                    <button
-                      onClick={() => setCoachingInput("Generate scorecard")}
-                      className="text-[11px] px-2.5 py-1 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                      data-testid="button-inline-quick-scorecard"
-                    >
-                      Generate Scorecard
-                    </button>
-                    <button
-                      onClick={() => setCoachingInput("Wrap up and summarize")}
-                      className="text-[11px] px-2.5 py-1 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-                      data-testid="button-inline-quick-wrapup"
-                    >
-                      Wrap Up
-                    </button>
+                  <div ref={coachingChatRef} className="max-h-[45vh] overflow-y-auto px-4 space-y-3 pb-3" data-testid="inline-coaching-chat">
+                    {coachingMessages.map((msg, idx) => (
+                      <div key={idx} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                        {msg.role === "assistant" && (
+                          <div className="flex-shrink-0 w-6 h-6 rounded-full bg-violet-100 flex items-center justify-center mt-0.5">
+                            <Bot className="h-3.5 w-3.5 text-violet-600" />
+                          </div>
+                        )}
+                        <div className={`max-w-[85%] rounded-xl px-3 py-2 ${
+                          msg.role === "user"
+                            ? "bg-indigo-600 text-white"
+                            : "bg-muted/50 border border-border/40"
+                        }`}>
+                          {msg.role === "user" ? (
+                            <p className="text-[12px] leading-relaxed">{msg.content}</p>
+                          ) : (
+                            <div className="space-y-0.5 text-[12px]">{renderChatMarkdown(msg.content)}</div>
+                          )}
+                        </div>
+                        {msg.role === "user" && (
+                          <div className="flex-shrink-0 w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center mt-0.5">
+                            <User className="h-3.5 w-3.5 text-indigo-600" />
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                    {coachingStreaming && coachingMessages.length > 0 && coachingMessages[coachingMessages.length - 1].content === "" && (
+                      <div className="flex gap-2">
+                        <div className="flex-shrink-0 w-6 h-6 rounded-full bg-violet-100 flex items-center justify-center">
+                          <Bot className="h-3.5 w-3.5 text-violet-600" />
+                        </div>
+                        <div className="bg-muted/50 border border-border/40 rounded-xl px-3 py-2">
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span className="text-[12px]">Thinking...</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      <Card className="apple-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full" data-testid="opps-table">
-            <thead>
-              <tr className="border-b border-border/40">
-                <th className="text-left px-3 py-3 w-10">
-                  <input type="checkbox" checked={selectedIds.size === filtered.length && filtered.length > 0} onChange={toggleAll} className="rounded border-border" data-testid="checkbox-select-all" />
-                </th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Opportunity</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account</th>
-                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">iARR</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Stage</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Forecast</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Close Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr><td colSpan={7} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No opportunities match</td></tr>
+                  <div className="border-t border-border/40 px-4 py-3 space-y-2">
+                    <div className="flex gap-2">
+                      <Input
+                        ref={coachingInputRef}
+                        placeholder={coachingStreaming ? "Waiting..." : "Type your response..."}
+                        value={coachingInput}
+                        onChange={(e) => setCoachingInput(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendCoachingMessage(); } }}
+                        disabled={coachingStreaming}
+                        className="flex-1 h-9 text-[13px]"
+                        data-testid="input-inline-coaching-message"
+                      />
+                      <Button onClick={sendCoachingMessage} disabled={coachingStreaming || !coachingInput.trim()} size="sm" className="h-9 px-3 bg-violet-600 hover:bg-violet-700 text-white" data-testid="button-send-inline-coaching">
+                        <Send className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button onClick={() => setCoachingInput("Generate scorecard")} className="text-[10px] px-2 py-0.5 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer" data-testid="button-inline-quick-scorecard">Scorecard</button>
+                      <button onClick={() => setCoachingInput("Wrap up and summarize")} className="text-[10px] px-2 py-0.5 rounded-md bg-muted/50 border border-border/40 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer" data-testid="button-inline-quick-wrapup">Wrap Up</button>
+                    </div>
+                  </div>
+                </CardContent>
               ) : (
-                filtered.sort((a, b) => b.iArr - a.iArr).map(opp => (
-                  <tr key={opp.opportunityId} className={`border-b border-border/20 hover:bg-muted/40 transition-colors ${selectedIds.has(opp.opportunityId) ? "bg-indigo-50/50" : ""}`} data-testid={`row-opp-${opp.opportunityId}`}>
-                    <td className="px-3 py-3">
-                      <input type="checkbox" checked={selectedIds.has(opp.opportunityId)} onChange={() => toggleSelect(opp.opportunityId)} className="rounded border-border" data-testid={`checkbox-opp-${opp.opportunityId}`} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-[14px] font-medium text-foreground">{opp.name}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-[13px] text-muted-foreground">{opp.accountName || opp.ultimateParentName}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right text-[14px] tabular-nums font-medium">{formatCompact(opp.iArr)}</td>
-                    <td className="px-4 py-3">
-                      <Badge variant="outline" className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(opp.stage)}`}>{opp.stage}</Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-[13px] text-muted-foreground">{opp.forecastCategory}</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-[13px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "—"}</span>
-                    </td>
-                  </tr>
-                ))
+                <CardContent className="space-y-3 pt-0">
+                  <div className="relative">
+                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input
+                      placeholder="Search opportunities..."
+                      value={panelSearch}
+                      onChange={(e) => setPanelSearch(e.target.value)}
+                      className="pl-8 h-9 text-[13px] rounded-lg"
+                      data-testid="input-panel-search"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span>{selectedIds.size} selected</span>
+                    {panelFilteredOpps.length > 0 && (
+                      <button onClick={() => { if (selectedIds.size === panelFilteredOpps.length) { setSelectedIds(new Set()); } else { setSelectedIds(new Set(panelFilteredOpps.map(o => o.opportunityId))); } }} className="text-indigo-600 hover:text-indigo-700 font-medium cursor-pointer" data-testid="button-panel-select-all">
+                        {selectedIds.size === panelFilteredOpps.length ? "Deselect all" : "Select all"}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-[40vh] overflow-y-auto space-y-1 -mx-1 px-1">
+                    {panelFilteredOpps.sort((a, b) => b.iArr - a.iArr).map(opp => (
+                      <label key={opp.opportunityId} className={`flex items-center gap-2.5 p-2.5 rounded-lg cursor-pointer transition-colors ${selectedIds.has(opp.opportunityId) ? "bg-indigo-50 border border-indigo-200" : "hover:bg-muted/40 border border-transparent"}`} data-testid={`panel-opp-${opp.opportunityId}`}>
+                        <input type="checkbox" checked={selectedIds.has(opp.opportunityId)} onChange={() => toggleSelect(opp.opportunityId)} className="rounded border-border shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13px] font-medium text-foreground truncate">{opp.name}</div>
+                          <div className="text-[11px] text-muted-foreground truncate">{opp.accountName || opp.ultimateParentName}</div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="text-[12px] font-semibold text-foreground">${opp.iArr.toLocaleString()}</div>
+                          <div className="text-[10px] text-muted-foreground">{opp.stage}</div>
+                        </div>
+                      </label>
+                    ))}
+                    {panelFilteredOpps.length === 0 && (
+                      <div className="text-center py-8 text-[13px] text-muted-foreground">No opportunities found</div>
+                    )}
+                  </div>
+
+                  {selectedIds.size > 0 && (
+                    <div className="border-t border-border/30 pt-3 space-y-3">
+                      <div className="flex items-center justify-between text-[13px] px-1">
+                        <span className="text-muted-foreground">Total Value</span>
+                        <span className="font-bold text-foreground">${selectedTotal.toLocaleString()}</span>
+                      </div>
+
+                      {panelMode === "create" && (
+                        <div className="space-y-2">
+                          <div>
+                            <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-1 block">Deal Name *</label>
+                            <Input value={dealForm.name} onChange={(e) => setDealForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Enterprise Bundle" className="h-9 text-[13px]" data-testid="input-deal-name" />
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-1 block">Amount</label>
+                              <Input type="number" value={dealForm.iArr} onChange={(e) => setDealForm(p => ({ ...p, iArr: e.target.value }))} placeholder={formatCompact(selectedTotal)} className="h-9 text-[13px]" data-testid="input-deal-amount" />
+                            </div>
+                            <div>
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-1 block">Close Date</label>
+                              <Input type="date" value={dealForm.closeDate} onChange={(e) => setDealForm(p => ({ ...p, closeDate: e.target.value }))} className="h-9 text-[13px]" data-testid="input-deal-close-date" />
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2">
+                            <div>
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-1 block">Stage</label>
+                              <select value={dealForm.stage} onChange={(e) => setDealForm(p => ({ ...p, stage: e.target.value }))} className="h-9 w-full rounded-md border border-border bg-background px-2 text-[12px]" data-testid="select-deal-stage">
+                                <option value="Pipeline">Pipeline</option>
+                                <option value="Discovery">Discovery</option>
+                                <option value="Qualification">Qualification</option>
+                                <option value="Proposal">Proposal</option>
+                                <option value="Negotiation">Negotiation</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-1 block">Forecast</label>
+                              <select value={dealForm.forecastCategory} onChange={(e) => setDealForm(p => ({ ...p, forecastCategory: e.target.value }))} className="h-9 w-full rounded-md border border-border bg-background px-2 text-[12px]" data-testid="select-deal-forecast">
+                                <option value="Pipeline">Pipeline</option>
+                                <option value="Upside">Upside</option>
+                                <option value="Probable">Probable</option>
+                                <option value="Commit">Commit</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide mb-1 block">Type</label>
+                              <select value={dealForm.type} onChange={(e) => setDealForm(p => ({ ...p, type: e.target.value }))} className="h-9 w-full rounded-md border border-border bg-background px-2 text-[12px]" data-testid="select-deal-type">
+                                <option value="New Business">New Business</option>
+                                <option value="Expansion">Expansion</option>
+                                <option value="Renewal">Renewal</option>
+                                <option value="Upsell">Upsell</option>
+                              </select>
+                            </div>
+                          </div>
+                          <Button onClick={handleCreateDeal} disabled={!dealForm.name.trim() || createDealMutation.isPending} className="w-full h-10 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl gap-2 text-[13px] font-semibold" data-testid="button-submit-deal">
+                            {createDealMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                            Create Deal
+                          </Button>
+                        </div>
+                      )}
+
+                      {panelMode === "coach" && (
+                        <Button
+                          onClick={startCoachingSession}
+                          disabled={coachingStreaming}
+                          className="w-full h-10 text-[13px] font-semibold bg-violet-600 hover:bg-violet-700 text-white rounded-xl"
+                          data-testid="button-start-inline-coaching"
+                        >
+                          <GraduationCap className="h-4 w-4 mr-2" />
+                          Start Coaching Session
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
               )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+            </Card>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
