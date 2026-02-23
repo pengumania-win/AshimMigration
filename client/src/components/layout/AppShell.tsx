@@ -648,17 +648,27 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     );
   });
 
-  const navigation = [
-    { name: "AE Workspace", href: "/app/ae-workspace", icon: User, slug: "ae-workspace" },
-    { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard, slug: "dashboard" },
-    { name: "Forecast", href: "/app/forecast", icon: BarChart3, slug: "forecast" },
-    { name: "Accounts", href: "/app/ruby", icon: Gem, slug: "accounts" },
-    { name: "Mgr Workspace", href: "/app/mgr-workspace", icon: Rocket, slug: "mgr-workspace" },
-    { name: "My Actions", href: "/app/my-actions", icon: ClipboardList, slug: "my-actions" },
-    { name: "Alerts", href: "/app/alerts", icon: Bell, slug: "alerts" },
-  ];
-
   const allowedNav = user?.allowedNavItems;
+  const isAEPersona = allowedNav && allowedNav.includes("ae-workspace") && !allowedNav.includes("mgr-workspace");
+  const navigation = isAEPersona
+    ? [
+        { name: "AE Workspace", href: "/app/ae-workspace", icon: User, slug: "ae-workspace" },
+        { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard, slug: "dashboard" },
+        { name: "Forecast", href: "/app/forecast", icon: BarChart3, slug: "forecast" },
+        { name: "Accounts", href: "/app/ruby", icon: Gem, slug: "accounts" },
+        { name: "Mgr Workspace", href: "/app/mgr-workspace", icon: Rocket, slug: "mgr-workspace" },
+        { name: "My Actions", href: "/app/my-actions", icon: ClipboardList, slug: "my-actions" },
+        { name: "Alerts", href: "/app/alerts", icon: Bell, slug: "alerts" },
+      ]
+    : [
+        { name: "Dashboard", href: "/app/dashboard", icon: LayoutDashboard, slug: "dashboard" },
+        { name: "Forecast", href: "/app/forecast", icon: BarChart3, slug: "forecast" },
+        { name: "Accounts", href: "/app/ruby", icon: Gem, slug: "accounts" },
+        { name: "Mgr Workspace", href: "/app/mgr-workspace", icon: Rocket, slug: "mgr-workspace" },
+        { name: "AE Workspace", href: "/app/ae-workspace", icon: User, slug: "ae-workspace" },
+        { name: "My Actions", href: "/app/my-actions", icon: ClipboardList, slug: "my-actions" },
+        { name: "Alerts", href: "/app/alerts", icon: Bell, slug: "alerts" },
+      ];
   const filteredNavigation = (!allowedNav || allowedNav.length === 0)
     ? navigation
     : navigation.filter(item => allowedNav.includes(item.slug));
