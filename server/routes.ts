@@ -7290,8 +7290,8 @@ Return JSON only.`
         return res.status(400).json({ message: "command is required" });
       }
       const assigneeList = Array.isArray(assignees) ? assignees.filter((a: any) => typeof a === 'string' && a.length > 0) : [];
-      const validTypes = ["general", "sales_play", "outreach", "follow_up", "qbr", "pricing"];
-      const resolvedType = validTypes.includes(actionType) ? actionType : "general";
+      const validTypes = ["sales_play", "ops_and_data", "education", "feedback"];
+      const resolvedType = validTypes.includes(actionType) ? actionType : "sales_play";
 
       const campaign = await storage.createSellMoreCampaign({
         tenantId,

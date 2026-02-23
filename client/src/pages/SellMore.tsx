@@ -109,7 +109,7 @@ export default function SellMore() {
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [showAssigneePanel, setShowAssigneePanel] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<{ matchingAccounts: any[]; suggestedAssignees: any[]; summary: string; criteria: string } | null>(null);
-  const [actionType, setActionType] = useState("general");
+  const [actionType, setActionType] = useState("sales_play");
   const [gamifyToggle, setGamifyToggle] = useState(false);
   const [expandedCampaigns, setExpandedCampaigns] = useState<Set<number>>(new Set());
   const [gamifyOpen, setGamifyOpen] = useState(false);
@@ -399,17 +399,15 @@ export default function SellMore() {
     });
   };
 
-  const ACTION_TYPE_LABELS: Record<string, string> = { general: "General", sales_play: "Sales Play", outreach: "Outreach", follow_up: "Follow-up", qbr: "QBR", pricing: "Pricing" };
+  const ACTION_TYPE_LABELS: Record<string, string> = { sales_play: "Sales Play", ops_and_data: "Ops and Data", education: "Education", feedback: "Feedback" };
   const ACTION_TYPE_COLORS: Record<string, string> = {
-    general: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
     sales_play: "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300",
-    outreach: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
-    follow_up: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300",
-    qbr: "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300",
-    pricing: "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300",
+    ops_and_data: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
+    education: "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300",
+    feedback: "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300",
   };
   const actionTypeBadge = (type: string) => (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${ACTION_TYPE_COLORS[type] || ACTION_TYPE_COLORS.general}`}>
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${ACTION_TYPE_COLORS[type] || "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"}`}>
       {ACTION_TYPE_LABELS[type] || type}
     </span>
   );
@@ -474,23 +472,21 @@ export default function SellMore() {
         </TabsList>
 
         <TabsContent value="campaigns" className="mt-4 space-y-4">
-          <Card className="border-indigo-200 dark:border-indigo-800/40">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base flex items-center gap-2">
+          <Card className="border-indigo-200/60 dark:border-indigo-800/30">
+            <CardContent className="pt-5 pb-4 space-y-3">
+              <div className="flex items-center gap-2 mb-1">
                 <MessageSquare className="h-4 w-4 text-indigo-600" />
-                New Call to Action
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+                <span className="text-sm font-semibold">New Call to Action</span>
+              </div>
               <Textarea
                 value={commandText}
                 onChange={e => setCommandText(e.target.value)}
                 placeholder='Example: "Apply price increase for all accounts under $2000 ARR" or "Schedule QBRs for accounts with no AI adoption"'
-                className="min-h-[80px] text-sm"
+                className="min-h-[72px] text-sm"
                 data-testid="input-campaign-command"
               />
 
-              <div className="flex items-center gap-4 py-1 flex-wrap">
+              <div className="flex items-center gap-4 flex-wrap">
                 <div className="flex items-center gap-2">
                   <label className="text-xs font-medium text-muted-foreground whitespace-nowrap">Type:</label>
                   <select
@@ -499,12 +495,10 @@ export default function SellMore() {
                     className="h-8 text-sm rounded-md border border-input bg-background px-2 pr-6"
                     data-testid="select-action-type"
                   >
-                    <option value="general">General</option>
                     <option value="sales_play">Sales Play</option>
-                    <option value="outreach">Outreach</option>
-                    <option value="follow_up">Follow-up</option>
-                    <option value="qbr">QBR</option>
-                    <option value="pricing">Pricing</option>
+                    <option value="ops_and_data">Ops and Data</option>
+                    <option value="education">Education</option>
+                    <option value="feedback">Feedback</option>
                   </select>
                 </div>
                 <label className="flex items-center gap-2 cursor-pointer" data-testid="toggle-gamify">
@@ -519,25 +513,25 @@ export default function SellMore() {
                 </label>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5" />
-                    Send to by Persona {selectedAssignees.length > 0 && <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{selectedAssignees.length} selected</Badge>}
+                    <Users className="h-3 w-3" />
+                    Send to by Persona {selectedAssignees.length > 0 && <Badge variant="secondary" className="text-[10px] px-1.5 py-0 ml-1">{selectedAssignees.length}</Badge>}
                   </label>
                   {selectedAssignees.length > 0 && (
-                    <Button variant="ghost" size="sm" className="h-6 text-xs text-red-500 hover:text-red-700 px-2" onClick={() => setSelectedAssignees([])} data-testid="btn-clear-assignees">
-                      Clear all
-                    </Button>
+                    <button className="text-[11px] text-red-500 hover:text-red-700" onClick={() => setSelectedAssignees([])} data-testid="btn-clear-assignees">
+                      Clear
+                    </button>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1">
                   <button
                     onClick={() => {
                       const allEmails = allUsers.map(u => u.email);
                       setSelectedAssignees(allEmails);
                     }}
-                    className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                       allUsers.length > 0 && selectedAssignees.length === allUsers.length
                         ? "bg-indigo-600 text-white border-indigo-600"
                         : "border-border text-muted-foreground hover:bg-muted/50 hover:text-foreground"
@@ -564,7 +558,7 @@ export default function SellMore() {
                             });
                           }
                         }}
-                        className={`px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors cursor-pointer ${
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
                           allSelected
                             ? "bg-indigo-600 text-white border-indigo-600"
                             : someSelected
@@ -597,16 +591,16 @@ export default function SellMore() {
                 )}
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
-                    <UserPlus className="h-3.5 w-3.5" />
+                    <UserPlus className="h-3 w-3" />
                     Or Assign Individually
                   </label>
-                  <Button variant="ghost" size="sm" className="h-6 text-xs px-2" onClick={() => setShowAssigneePanel(!showAssigneePanel)} data-testid="btn-toggle-assignee-panel">
-                    {showAssigneePanel ? <ChevronUp className="h-3 w-3 mr-1" /> : <ChevronDown className="h-3 w-3 mr-1" />}
+                  <button className="text-[11px] text-muted-foreground hover:text-foreground flex items-center gap-0.5" onClick={() => setShowAssigneePanel(!showAssigneePanel)} data-testid="btn-toggle-assignee-panel">
+                    {showAssigneePanel ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                     {showAssigneePanel ? "Hide" : "Select people"}
-                  </Button>
+                  </button>
                 </div>
                 {showAssigneePanel && (
                   <div className="border rounded-lg p-2 space-y-2 bg-muted/20" data-testid="assignee-panel">
@@ -666,25 +660,23 @@ export default function SellMore() {
                 )}
               </div>
 
-              <div className="border-t pt-3 space-y-2">
+              <div className="border-t border-dashed pt-2.5 space-y-2">
                 <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
+                  <button
                     onClick={handleAiAnalyze}
                     disabled={!commandText.trim() || aiAnalyzeMutation.isPending}
-                    className="gap-1.5 border-purple-300 text-purple-700 hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300 dark:hover:bg-purple-900/20"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border border-purple-300/60 text-purple-600 hover:bg-purple-50 dark:border-purple-700/40 dark:text-purple-400 dark:hover:bg-purple-900/20 disabled:opacity-40 transition-colors"
                     data-testid="btn-ai-analyze"
                   >
                     {aiAnalyzeMutation.isPending ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-3 w-3 animate-spin" />
                     ) : (
-                      <Brain className="h-3.5 w-3.5" />
+                      <Brain className="h-3 w-3" />
                     )}
                     {aiAnalyzeMutation.isPending ? "Analyzing..." : "AI Identify & Assign"}
-                  </Button>
-                  <span className="text-xs text-muted-foreground">
-                    Optional: AI will analyze your command, find matching accounts, and suggest the right owners
+                  </button>
+                  <span className="text-[11px] text-muted-foreground/70">
+                    Optional — AI finds matching accounts and suggests owners
                   </span>
                 </div>
 
@@ -733,20 +725,18 @@ export default function SellMore() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-1">
-                <p className="text-xs text-muted-foreground">
-                  Describe the action you want your team to take, select recipients, then create.
-                </p>
+              <div className="flex items-center justify-end pt-1">
                 <Button
                   onClick={handleSubmitCommand}
                   disabled={!commandText.trim() || campaignMutation.isPending}
                   className="gap-2 bg-indigo-600 hover:bg-indigo-700"
+                  size="sm"
                   data-testid="btn-submit-command"
                 >
                   {campaignMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Rocket className="h-4 w-4" />
+                    <Rocket className="h-3.5 w-3.5" />
                   )}
                   {campaignMutation.isPending ? "Processing..." : "Create & Assign"}
                 </Button>
@@ -782,7 +772,7 @@ export default function SellMore() {
                             <span className="text-xs text-muted-foreground">
                               {new Date(c.createdAt).toLocaleDateString()} by {c.createdByName}
                             </span>
-                            {(c as any).actionType && (c as any).actionType !== "general" && actionTypeBadge((c as any).actionType)}
+                            {(c as any).actionType && actionTypeBadge((c as any).actionType)}
                             {c.gamify && (
                               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
                                 <Trophy className="h-3 w-3" /> Gamified
@@ -919,12 +909,10 @@ export default function SellMore() {
                 data-testid="select-type-filter"
               >
                 <option value="all">All Types</option>
-                <option value="general">General</option>
                 <option value="sales_play">Sales Play</option>
-                <option value="outreach">Outreach</option>
-                <option value="follow_up">Follow-up</option>
-                <option value="qbr">QBR</option>
-                <option value="pricing">Pricing</option>
+                <option value="ops_and_data">Ops and Data</option>
+                <option value="education">Education</option>
+                <option value="feedback">Feedback</option>
               </select>
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />

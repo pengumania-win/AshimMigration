@@ -1,0 +1,49 @@
+1) Competitive landscape + “replaceability” map
+Prompt:
+“Build a Competitive Replacement Assessment for this account. Identify incumbent platforms/tools by workflow area (RPA, IDP, process/task mining, workflow/orchestration, integration/iPaaS, low-code, testing, AI assistants). For each area: (a) why they’re there, (b) what job they’re hired for, (c) switching barriers, (d) likelihood to replace in next 6–18 months (High/Med/Low), and (e) UiPath wedge use-cases to displace.”
+2) Incumbent discovery questions (what to ask + why)
+Prompt:
+“Generate 15 discovery questions to uncover incumbents and replacement likelihood. Group by: technical (architecture/security), commercial (contract/renewal), operational (COE/ownership), value (KPIs), and political (sponsors/blockers). Include: why each question matters and what answer indicates ‘ripe for replacement’.”
+3) Replacement hypothesis and proof plan
+Prompt:
+“Based on what we know, propose 3 replacement hypotheses (e.g., ‘Incumbent fails on governance’, ‘Cost-to-scale too high’, ‘IDP accuracy/throughput issues’, etc.). For each: evidence we need, how to gather it in 2 weeks, who to involve, and the UiPath capability + demo/POC that best proves it.”
+4) Use-case wedge selection (where UiPath wins first)
+Prompt:
+“Recommend the top 3 ‘wedge’ automations most likely to unseat the incumbent. For each wedge: business pain, process candidates, data/doc types, integrations, expected ROI drivers, time-to-value, and the land-and-expand path to broader replacement.”
+5) Feature-by-feature is not enough (outcome-based battlecard)
+Prompt:
+“Create an outcome-based comparison vs each key competitor/incumbent: list the 5 outcomes the customer cares about (speed, governance, resiliency, change management, auditability, total cost, etc.). Score UiPath and incumbent 1–5 with a short justification and a ‘what to demonstrate’ section.”
+6) Switching barriers + how to dismantle them
+Prompt:
+“List the top switching barriers (technical lock-in, bot sprawl, training, compliance, procurement, COE politics, sunk cost). For each barrier: mitigation plan, assets needed, stakeholder owner, and a talking point that reframes switching as risk reduction.”
+7) Renewal / contract timing and “event triggers”
+Prompt:
+“Assess replacement timing. Identify likely contract/renewal dates, procurement cycles, and ‘trigger events’ (platform instability, audit, reorg, AI mandate, cost reduction, vendor consolidation). Provide a timeline with 3 recommended plays: now / 90 days / renewal window.”
+8) Competitive displacement plays (plays, not paragraphs)
+Prompt:
+“Give me 5 displacement plays tailored to the likely incumbent. Each play must include: target persona, message, proof (case study/metric type), demo flow, and next step ask. Keep each play to 6–8 bullets.”
+9) Technical teardown: integration + governance gaps
+Prompt:
+“Assume the incumbent is embedded. Produce a technical teardown checklist: orchestration, credentials/secrets, logging/monitoring, exception handling, SDLC, environment mgmt, governance, and audit needs. For each, state what evidence to collect and how UiPath addresses it.”
+10) Competitive risk register (account-plan ready)
+Prompt:
+“Create a Competitive Risk Register for this account plan: competitor, threat (why they could win), leading indicators, mitigation actions, owner, due date, and confidence level. Include at least 8 risks.”
+11) Pricing/TCO replacement narrative
+Prompt:
+“Build a replacement-oriented TCO story: where incumbent costs hide (maintenance, rework, infra, failure handling, COE overhead, change management, licenses). Provide a simple model framework and the inputs we must validate with the customer.”
+12) “If we lose” pre-mortem
+Prompt:
+“Run a pre-mortem: assume we lose the replacement. List the 10 most likely reasons, the early warning signals for each, and a specific action we can take this week to prevent it.”
+Output format you can require from the agent (so it’s consistent)
+Add this as a final instruction to any of the prompts above:
+“Return the assessment in this structure:
+Incumbents by domain (table)
+Replacement likelihood (High/Med/Low) + rationale
+Top 3 wedge plays + proof plan
+Barriers + mitigation
+Timeline to displacement
+Risks + next actions (owner/date)”
+Optional “inputs checklist” prompt (so reps feed the agent the right data)
+Prompt:
+“Before you assess replacement, ask me for missing inputs in one short list: incumbent vendors, current use-cases, volumes, critical apps, governance model, contract dates, sponsors, security constraints, and success metrics. Then proceed with best-effort assumptions clearly labeled.”
+If you tell me which competitors you most often see in your deals (and whether this is RPA-only vs Platform displacement), I can tailor these into incumbent-specific versions (e.g., “when the incumbent is a legacy RPA”, “when it’s an iPaaS/workflow tool”, “when it’s an IDP vendor”).
