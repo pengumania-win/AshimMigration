@@ -516,7 +516,7 @@ export default function SellMore() {
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+                  <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
                     <Users className="h-3 w-3" />
                     Send to by Persona {selectedAssignees.length > 0 && <Badge variant="secondary" className="text-[10px] px-1.5 py-0 ml-1">{selectedAssignees.length}</Badge>}
                   </label>
