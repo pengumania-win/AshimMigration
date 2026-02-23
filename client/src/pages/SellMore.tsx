@@ -1686,10 +1686,11 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
     const committedTotal = committed.reduce((s, o) => s + o.iArr, 0);
     const probableTotal = probable.reduce((s, o) => s + o.iArr, 0);
     const pipeline = qOpps.reduce((s, o) => s + o.iArr, 0);
-    return { closedWonTotal, committedTotal, probableTotal, mathForecast: closedWonTotal + committedTotal + probableTotal, pipeline, dealCount: qOpps.length };
+    const otherPipeline = pipeline - closedWonTotal - committedTotal - probableTotal;
+    return { closedWonTotal, committedTotal, probableTotal, otherPipeline: Math.max(0, otherPipeline), mathForecast: closedWonTotal + committedTotal + probableTotal, pipeline, dealCount: qOpps.length };
   };
 
-  const activeStats = activeQ ? getQuarterStats(activeQ) : { closedWonTotal: 0, committedTotal: 0, probableTotal: 0, mathForecast: 0, pipeline: 0, dealCount: 0 };
+  const activeStats = activeQ ? getQuarterStats(activeQ) : { closedWonTotal: 0, committedTotal: 0, probableTotal: 0, otherPipeline: 0, mathForecast: 0, pipeline: 0, dealCount: 0 };
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) setSortDir(d => d === "asc" ? "desc" : "asc");
@@ -1779,29 +1780,49 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
               </div>
             </div>
 
-            <div className="space-y-4 flex flex-col justify-center">
-              {[
-                { label: "Call (Forecast)", value: activeStats.mathForecast, color: "bg-indigo-500", bgColor: "bg-indigo-100", textColor: "text-indigo-700" },
-                { label: "Pipeline", value: activeStats.pipeline, color: "bg-blue-500", bgColor: "bg-blue-100", textColor: "text-blue-700" },
-                { label: "Quota", value: quota, color: "bg-amber-500", bgColor: "bg-amber-100", textColor: "text-amber-700" },
-              ].map(bar => (
-                <div key={bar.label} className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-bold uppercase tracking-wide text-muted-foreground">{bar.label}</span>
-                    <span className={`text-[14px] font-extrabold tabular-nums ${bar.textColor}`}>{fc(bar.value)}</span>
-                  </div>
-                  <div className={`w-full h-5 ${bar.bgColor} rounded-full overflow-hidden`}>
-                    <div
-                      className={`h-full ${bar.color} rounded-full transition-all duration-700 ease-out`}
-                      style={{ width: `${barMax > 0 ? Math.min((bar.value / barMax) * 100, 100) : 0}%` }}
-                    />
-                  </div>
+            <div className="space-y-5 flex flex-col justify-center">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-bold uppercase tracking-wide text-muted-foreground">Call (Forecast)</span>
+                  <span className="text-[14px] font-extrabold tabular-nums text-indigo-700">{fc(activeStats.mathForecast)}</span>
                 </div>
-              ))}
-              <div className="flex items-center gap-4 pt-2">
-                <div className="flex items-center gap-2 text-[11px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-indigo-500 inline-block" />Call</div>
-                <div className="flex items-center gap-2 text-[11px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" />Pipeline</div>
-                <div className="flex items-center gap-2 text-[11px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-amber-500 inline-block" />Quota</div>
+                <div className="w-full h-5 bg-indigo-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-indigo-500 rounded-full transition-all duration-700 ease-out" style={{ width: `${barMax > 0 ? Math.min((activeStats.mathForecast / barMax) * 100, 100) : 0}%` }} />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-bold uppercase tracking-wide text-muted-foreground">Pipeline</span>
+                  <span className="text-[14px] font-extrabold tabular-nums text-blue-700">{fc(activeStats.pipeline)}</span>
+                </div>
+                <div className="w-full h-5 bg-slate-100 rounded-full overflow-hidden flex">
+                  {activeStats.pipeline > 0 && (
+                    <>
+                      {activeStats.closedWonTotal > 0 && <div className="h-full bg-emerald-500 transition-all duration-700 ease-out" style={{ width: `${(activeStats.closedWonTotal / barMax) * 100}%` }} title={`Closed Won: ${fc(activeStats.closedWonTotal)}`} />}
+                      {activeStats.committedTotal > 0 && <div className="h-full bg-blue-500 transition-all duration-700 ease-out" style={{ width: `${(activeStats.committedTotal / barMax) * 100}%` }} title={`Committed: ${fc(activeStats.committedTotal)}`} />}
+                      {activeStats.probableTotal > 0 && <div className="h-full bg-violet-500 transition-all duration-700 ease-out" style={{ width: `${(activeStats.probableTotal / barMax) * 100}%` }} title={`Probable: ${fc(activeStats.probableTotal)}`} />}
+                      {activeStats.otherPipeline > 0 && <div className="h-full bg-slate-400 transition-all duration-700 ease-out" style={{ width: `${(activeStats.otherPipeline / barMax) * 100}%` }} title={`Other: ${fc(activeStats.otherPipeline)}`} />}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-bold uppercase tracking-wide text-muted-foreground">Quota</span>
+                  <span className="text-[14px] font-extrabold tabular-nums text-amber-700">{fc(quota)}</span>
+                </div>
+                <div className="w-full h-5 bg-amber-100 rounded-full overflow-hidden">
+                  <div className="h-full bg-amber-500 rounded-full transition-all duration-700 ease-out" style={{ width: `${barMax > 0 ? Math.min((quota / barMax) * 100, 100) : 0}%` }} />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 pt-1 flex-wrap">
+                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-emerald-500 inline-block" />Closed Won</div>
+                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" />Committed</div>
+                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-violet-500 inline-block" />Probable</div>
+                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-slate-400 inline-block" />Other</div>
                 <div className="ml-auto text-[12px] font-bold text-muted-foreground">{activeStats.dealCount} deals</div>
               </div>
             </div>
@@ -1819,20 +1840,15 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
           {quarterCardOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
         </button>
         {quarterCardOpen && (
-          <div className="px-6 pb-4">
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div className="px-6 pb-5">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               {quarters.map(q => { const stats = getQuarterStats(q); return (
-                <div key={q.key} className={`rounded-lg border px-3 py-2.5 cursor-pointer transition-all hover:shadow-sm ${q.key === activeQKey ? "bg-indigo-50/50 border-indigo-200 shadow-sm" : "bg-muted/20 border-border/40"}`} onClick={() => setSelectedQuarter(q.key)}>
-                  <div className="flex items-center justify-between mb-1"><span className="text-[11px] font-semibold text-muted-foreground uppercase">{q.label}</span>{q.isCurrent && <span className="text-[9px] bg-indigo-600 text-white px-1 py-0.5 rounded font-semibold">NOW</span>}</div>
-                  <div className="text-[11px] text-muted-foreground">Math: <span className="font-semibold text-foreground">{fc(stats.mathForecast)}</span></div>
-                  <div className="text-[11px] text-muted-foreground">Pipeline: <span className="font-semibold text-blue-700">{fc(stats.pipeline)}</span></div>
+                <div key={q.key} className={`rounded-xl border px-5 py-4 cursor-pointer transition-all hover:shadow-md ${q.key === activeQKey ? "bg-indigo-50/60 border-indigo-300 shadow-sm ring-1 ring-indigo-200" : "bg-muted/20 border-border/40 hover:border-border/60"}`} onClick={() => setSelectedQuarter(q.key)}>
+                  <div className="flex items-center justify-between mb-2"><span className="text-[12px] font-bold text-muted-foreground uppercase tracking-wide">{q.label}</span>{q.isCurrent && <span className="text-[9px] bg-indigo-600 text-white px-1.5 py-0.5 rounded-full font-semibold">NOW</span>}</div>
+                  <div className="text-[28px] font-extrabold tabular-nums text-foreground leading-none tracking-tight" style={{ letterSpacing: "-0.02em" }}>{fc(stats.mathForecast)}</div>
+                  <div className="text-[11px] text-muted-foreground mt-1.5">Call</div>
                 </div>
               ); })}
-              <div className="rounded-lg border bg-muted/10 border-border/40 px-3 py-2.5">
-                <div className="text-[11px] font-semibold text-muted-foreground uppercase mb-1">{quarterViewMode === "fy" ? "Full Year" : "Total"}</div>
-                <div className="text-[11px] text-muted-foreground">Math: <span className="font-semibold text-foreground">{fc(quarters.reduce((s, q) => s + getQuarterStats(q).mathForecast, 0))}</span></div>
-                <div className="text-[11px] text-muted-foreground">Pipeline: <span className="font-semibold text-blue-700">{fc(quarters.reduce((s, q) => s + getQuarterStats(q).pipeline, 0))}</span></div>
-              </div>
             </div>
           </div>
         )}
