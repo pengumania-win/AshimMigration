@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
@@ -3058,12 +3059,13 @@ export default function AEWorkspace() {
 
       {activeTab === "my-owned" ? <MyOwnedAccountsTab search={search} /> : activeTab === "my-opps" ? <MyOpportunitiesTab onInspectOpp={setInspectingOpp} launchCoaching={launchCoaching} /> : activeTab === "forecast-calendar" ? <ForecastCalendarTab /> : activeTab === "deal-coaching" ? <DealCoachingTab /> : <VoiceOfFieldTab />}
 
-      {coachingOverlayDeal && coachingOverlayAgentType && (
+      {coachingOverlayDeal && coachingOverlayAgentType && createPortal(
         <CoachingOverlayFromRow
           deal={coachingOverlayDeal}
           agentType={coachingOverlayAgentType}
           onClose={() => { setCoachingOverlayDeal(null); setCoachingOverlayAgentType(null); }}
-        />
+        />,
+        document.body
       )}
     </div>
   );
