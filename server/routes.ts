@@ -3397,6 +3397,78 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     }
   });
 
+  app.get("/api/ae/territory-ae-summary", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      const aeMap = new Map<string, {
+        name: string; email: string; oppCount: number; accountCount: number;
+        totalIarr: number; closedWon: number; pipeline: number;
+        committed: number; probable: number; upside: number; dealCount: number;
+      }>();
+      const aeAccountSets = new Map<string, Set<string>>();
+      for (const o of allOpps) {
+        const email = (o.opportunityOwnerEmail || "").toLowerCase();
+        const name = o.opportunityOwnerFullName || o.ownerName || "";
+        if (!name && !email) continue;
+        const key = email || name.toLowerCase();
+        const iarr = getOppIarr(o);
+        const stage = (o.stage || "").toLowerCase();
+        const fc2 = (o.forecastCategory || "").toLowerCase();
+        const closed = stage.includes("closed won") || stage.includes("closed-won");
+        const open = !stage.includes("closed") && !stage.includes("lost") && !stage.includes("churn");
+        if (!aeMap.has(key)) {
+          aeMap.set(key, { name, email, oppCount: 0, accountCount: 0, totalIarr: 0, closedWon: 0, pipeline: 0, committed: 0, probable: 0, upside: 0, dealCount: 0 });
+          aeAccountSets.set(key, new Set());
+        }
+        const ae = aeMap.get(key)!;
+        ae.oppCount++;
+        ae.totalIarr += iarr;
+        if (closed) ae.closedWon += iarr;
+        if (open) ae.pipeline += iarr;
+        if (fc2 === "committed" || fc2 === "commit") ae.committed += iarr;
+        if (fc2 === "probable") ae.probable += iarr;
+        if (fc2 === "upside") ae.upside += iarr;
+        if ((o as any).isDeal) ae.dealCount++;
+        const acctKey = o.ultimateParentIdLong || o.accountIdLong || o.accountName || "";
+        if (acctKey) aeAccountSets.get(key)!.add(acctKey);
+      }
+      const result = Array.from(aeMap.entries()).map(([key, ae]) => ({
+        ...ae,
+        accountCount: aeAccountSets.get(key)?.size || 0,
+        mathForecast: ae.closedWon + ae.committed + ae.probable,
+      })).sort((a, b) => b.totalIarr - a.totalIarr);
+      res.json(result);
+    } catch (err: any) {
+      console.error("[ae/territory-ae-summary]", err);
+      res.status(500).json({ message: "Failed to load AE summary" });
+    }
+  });
+
+  app.post("/api/ae/territory-team-summary", requireAuth, async (req, res) => {
+    try {
+      const { aeSummaries } = req.body;
+      if (!aeSummaries || !Array.isArray(aeSummaries)) return res.status(400).json({ message: "aeSummaries required" });
+      const openai = new OpenAI();
+      const teamData = aeSummaries.map((ae: any) => `${ae.name}: ${ae.oppCount} opps, ${ae.accountCount} accounts, Closed Won $${(ae.closedWon/1000).toFixed(0)}K, Pipeline $${(ae.pipeline/1000).toFixed(0)}K, Committed $${(ae.committed/1000).toFixed(0)}K, Probable $${(ae.probable/1000).toFixed(0)}K, Upside $${(ae.upside/1000).toFixed(0)}K`).join("\n");
+      const response = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: "You are an RVP's executive briefing analyst. Given per-AE pipeline metrics, provide a concise team assessment (3-5 sentences). Highlight top performers, identify who needs support, flag pipeline concentration risks, and note forecast coverage gaps. Use specific names and numbers. Be direct and actionable — no fluff." },
+          { role: "user", content: `Team Pipeline Summary:\n${teamData}\n\nProvide a brief executive assessment of this team.` },
+        ],
+        temperature: 0.7,
+        max_tokens: 400,
+      });
+      res.json({ summary: response.choices[0]?.message?.content || "Unable to generate summary." });
+    } catch (err: any) {
+      console.error("[ae/territory-team-summary]", err);
+      res.status(500).json({ message: "Failed to generate team summary" });
+    }
+  });
+
   app.get("/api/ae/view-as", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;

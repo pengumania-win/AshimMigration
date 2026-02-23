@@ -1989,17 +1989,71 @@ function TerritoryForecastTab() {
   return <ForecastCalendarView opps={opps} showOwner={true} testIdPrefix="territory-forecast" isLoading={isLoading} />;
 }
 
+type AESummary = {
+  name: string; email: string; oppCount: number; accountCount: number;
+  totalIarr: number; closedWon: number; pipeline: number;
+  committed: number; probable: number; upside: number;
+  dealCount: number; mathForecast: number;
+};
+
 function AEViewTab() {
   const [selectedAE, setSelectedAE] = useState<string>("");
   const [aeSubTab, setAeSubTab] = useState<"accounts" | "deals" | "forecast">("accounts");
   const [search, setSearch] = useState("");
   const [dealFilter, setDealFilter] = useState("All");
+  const [summarySearch, setSummarySearch] = useState("");
+  const [sortField, setSortField] = useState<keyof AESummary>("totalIarr");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [teamSummary, setTeamSummary] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
 
   const { data: aes = [], isLoading: aesLoading } = useQuery<AEInfo[]>({
     queryKey: ["/api/ae/territory-aes"],
     queryFn: async () => { const res = await authFetch("/api/ae/territory-aes"); if (!res.ok) return []; return res.json(); },
     staleTime: 60_000,
   });
+
+  const { data: aeSummaries = [], isLoading: summariesLoading } = useQuery<AESummary[]>({
+    queryKey: ["/api/ae/territory-ae-summary"],
+    queryFn: async () => { const res = await authFetch("/api/ae/territory-ae-summary"); if (!res.ok) return []; return res.json(); },
+    staleTime: 60_000,
+  });
+
+  const generateTeamSummary = async () => {
+    if (aeSummaries.length === 0) return;
+    setSummaryLoading(true);
+    try {
+      const res = await authFetch("/api/ae/territory-team-summary", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ aeSummaries }) });
+      if (res.ok) { const data = await res.json(); setTeamSummary(data.summary); }
+    } catch {} finally { setSummaryLoading(false); }
+  };
+
+  const filteredSummaries = useMemo(() => {
+    let list = [...aeSummaries];
+    if (summarySearch) { const s = summarySearch.toLowerCase(); list = list.filter(ae => ae.name.toLowerCase().includes(s) || ae.email.toLowerCase().includes(s)); }
+    list.sort((a, b) => {
+      const aVal = a[sortField] as number, bVal = b[sortField] as number;
+      return sortDir === "desc" ? bVal - aVal : aVal - bVal;
+    });
+    return list;
+  }, [aeSummaries, summarySearch, sortField, sortDir]);
+
+  const handleSort = (field: keyof AESummary) => {
+    if (sortField === field) setSortDir(d => d === "desc" ? "asc" : "desc");
+    else { setSortField(field); setSortDir("desc"); }
+  };
+
+  const teamTotals = useMemo(() => {
+    return aeSummaries.reduce((t, ae) => ({
+      totalIarr: t.totalIarr + ae.totalIarr,
+      closedWon: t.closedWon + ae.closedWon,
+      pipeline: t.pipeline + ae.pipeline,
+      committed: t.committed + ae.committed,
+      probable: t.probable + ae.probable,
+      upside: t.upside + ae.upside,
+      mathForecast: t.mathForecast + ae.mathForecast,
+    }), { totalIarr: 0, closedWon: 0, pipeline: 0, committed: 0, probable: 0, upside: 0, mathForecast: 0 });
+  }, [aeSummaries]);
 
   const selectedAEInfo = aes.find(a => (a.email || a.name) === selectedAE);
 
@@ -2084,21 +2138,135 @@ function AEViewTab() {
       </div>
 
       {!selectedAE && (
-        <Card className="apple-card">
-          <CardContent className="py-16 text-center">
-            <Users className="h-12 w-12 mx-auto mb-4 text-muted-foreground/30" />
-            <p className="text-[16px] font-semibold text-muted-foreground">Select an AE to view their workspace</p>
-            <p className="text-[13px] text-muted-foreground/70 mt-1">{aes.length} Account Executives in your territory</p>
-          </CardContent>
-        </Card>
+        <div className="space-y-5" data-testid="ae-summary-view">
+          <div className="grid gap-4 md:grid-cols-5">
+            <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">AEs</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{aeSummaries.length}</div></CardContent></Card>
+            <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Closed Won</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-emerald-600" style={{ letterSpacing: "-0.02em" }}>{fc(teamTotals.closedWon)}</div></CardContent></Card>
+            <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Pipeline</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-blue-600" style={{ letterSpacing: "-0.02em" }}>{fc(teamTotals.pipeline)}</div></CardContent></Card>
+            <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Math Forecast</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight text-violet-600" style={{ letterSpacing: "-0.02em" }}>{fc(teamTotals.mathForecast)}</div></CardContent></Card>
+            <Card className="apple-card"><CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">Total iARR</CardTitle></CardHeader><CardContent><div className="text-[28px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{fc(teamTotals.totalIarr)}</div></CardContent></Card>
+          </div>
+
+          <Card className="apple-card">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-[15px]">
+                  <Sparkles className="h-4 w-4 text-violet-500" />
+                  AI Team Assessment
+                </CardTitle>
+                <Button variant="outline" size="sm" className="h-8 text-[12px] gap-1.5" onClick={generateTeamSummary} disabled={summaryLoading || aeSummaries.length === 0} data-testid="btn-generate-team-summary">
+                  {summaryLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Brain className="h-3.5 w-3.5" />}
+                  {summaryLoading ? "Analyzing..." : teamSummary ? "Refresh" : "Generate"}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {teamSummary ? (
+                <p className="text-[13px] leading-relaxed text-foreground/90" data-testid="text-team-summary">{teamSummary}</p>
+              ) : (
+                <p className="text-[13px] text-muted-foreground/60 italic">Click Generate to get an AI-powered executive assessment of your team's pipeline health, top performers, and areas needing attention.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="apple-card overflow-hidden">
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-[15px]">AE Scorecard</CardTitle>
+                <div className="relative w-[240px]">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                  <Input placeholder="Search AEs..." value={summarySearch} onChange={e => setSummarySearch(e.target.value)} className="pl-9 h-8 text-[13px]" data-testid="input-ae-summary-search" />
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {summariesLoading ? (
+                <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-indigo-500" /></div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full" data-testid="ae-scorecard-table">
+                    <thead><tr className="border-b border-border/40 bg-muted/20">
+                      <th className="text-left px-5 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">AE Name</th>
+                      {([
+                        { key: "accountCount" as const, label: "Accounts" },
+                        { key: "oppCount" as const, label: "Opps" },
+                        { key: "closedWon" as const, label: "Closed Won" },
+                        { key: "committed" as const, label: "Committed" },
+                        { key: "probable" as const, label: "Probable" },
+                        { key: "upside" as const, label: "Upside" },
+                        { key: "pipeline" as const, label: "Pipeline" },
+                        { key: "mathForecast" as const, label: "Math Forecast" },
+                        { key: "totalIarr" as const, label: "Total iARR" },
+                      ]).map(col => (
+                        <th key={col.key} className="text-right px-4 py-3 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer hover:text-foreground select-none" onClick={() => handleSort(col.key)} data-testid={`sort-${col.key}`}>
+                          <span className="inline-flex items-center gap-1 justify-end">
+                            {col.label}
+                            {sortField === col.key && (sortDir === "desc" ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}
+                          </span>
+                        </th>
+                      ))}
+                    </tr></thead>
+                    <tbody>
+                      {filteredSummaries.length === 0 ? (
+                        <tr><td colSpan={10} className="text-center py-16 text-muted-foreground text-[14px]">No AEs found</td></tr>
+                      ) : filteredSummaries.map((ae, idx) => (
+                        <tr key={ae.email || ae.name} className="border-b border-border/15 hover:bg-indigo-50/30 dark:hover:bg-indigo-950/10 transition-colors cursor-pointer" onClick={() => { setSelectedAE(ae.email || ae.name); setAeSubTab("accounts"); setSearch(""); setDealFilter("All"); }} data-testid={`ae-row-${idx}`}>
+                          <td className="px-5 py-3.5">
+                            <div className="flex items-center gap-3">
+                              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-indigo-100 dark:bg-indigo-900/30">
+                                <User className="h-4 w-4 text-indigo-600" />
+                              </div>
+                              <div>
+                                <div className="text-[13px] font-semibold">{ae.name}</div>
+                                {ae.email && <div className="text-[11px] text-muted-foreground">{ae.email}</div>}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums text-muted-foreground">{ae.accountCount}</td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums text-muted-foreground">{ae.oppCount}</td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-emerald-600">{fc(ae.closedWon)}</td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium">{fc(ae.committed)}</td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium">{fc(ae.probable)}</td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-amber-600">{fc(ae.upside)}</td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-medium text-blue-600">{fc(ae.pipeline)}</td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-semibold text-violet-600">{fc(ae.mathForecast)}</td>
+                          <td className="px-4 py-3.5 text-right text-[13px] tabular-nums font-bold">{fc(ae.totalIarr)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    {filteredSummaries.length > 0 && (
+                      <tfoot><tr className="bg-muted/30 border-t-2 border-border/40">
+                        <td className="px-5 py-3 text-[12px] font-bold uppercase tracking-wide text-muted-foreground">Team Totals</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums text-muted-foreground">—</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums text-muted-foreground">—</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-emerald-600">{fc(teamTotals.closedWon)}</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(teamTotals.committed)}</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(teamTotals.probable)}</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-amber-600">{fc(teamTotals.upside)}</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-blue-600">{fc(teamTotals.pipeline)}</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold text-violet-600">{fc(teamTotals.mathForecast)}</td>
+                        <td className="px-4 py-3 text-right text-[12px] tabular-nums font-bold">{fc(teamTotals.totalIarr)}</td>
+                      </tr></tfoot>
+                    )}
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {selectedAE && selectedAEInfo && (
         <>
           <div className="flex items-center justify-between gap-4">
-            <div>
-              <h2 className="text-[20px] font-bold tracking-tight">{selectedAEInfo.name}'s Workspace</h2>
-              <p className="text-[13px] text-muted-foreground">{selectedAEInfo.email}</p>
+            <div className="flex items-center gap-3">
+              <Button variant="ghost" size="sm" className="h-8 px-2 text-muted-foreground hover:text-foreground" onClick={() => { setSelectedAE(""); setSearch(""); setDealFilter("All"); }} data-testid="btn-back-to-summary">
+                <ChevronDown className="h-4 w-4 rotate-90" />
+              </Button>
+              <div>
+                <h2 className="text-[20px] font-bold tracking-tight">{selectedAEInfo.name}'s Workspace</h2>
+                <p className="text-[13px] text-muted-foreground">{selectedAEInfo.email}</p>
+              </div>
             </div>
             {(aeSubTab === "accounts" || aeSubTab === "deals") && (
               <div className="relative w-[280px]">
