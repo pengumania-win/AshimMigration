@@ -31,7 +31,7 @@ import {
   AlertTriangle, Eye,
 } from "lucide-react";
 import { ChallengesContent } from "./Challenges";
-import { generateFiscalQuartersWithDates, formatCurrency } from "@shared/constants";
+import { generateFiscalQuartersWithDates, formatCurrency, parseCloseDate } from "@shared/constants";
 
 type SellMoreItem = {
   id: number;
@@ -1632,7 +1632,7 @@ function TerritoryDealsTab() {
                   <td className="px-4 py-3 text-right text-[13px] tabular-nums font-semibold">{fc(o.iArr)}</td>
                   <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadgeClass(o.stage)}`}>{o.stage}</Badge></td>
                   <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.forecastCategory || "—"}</span></td>
-                  <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? new Date(o.closeDate).toLocaleDateString() : "—"}</span></td>
+                  <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? (parseCloseDate(o.closeDate)?.toLocaleDateString() ?? "—") : "—"}</span></td>
                   <td className="px-4 py-3"><span className="text-[11px] text-muted-foreground/50 italic">—</span></td>
                 </tr>
               ))}
@@ -1676,7 +1676,7 @@ function TerritoryForecastTab() {
   const topLevel = opps.filter(o => !o.parentDealOppId);
 
   const getQuarterStats = (q: typeof quarters[0]) => {
-    const qOpps = topLevel.filter(o => { if (!o.closeDate) return false; const d = new Date(o.closeDate); return d >= q.start && d <= q.end; });
+    const qOpps = topLevel.filter(o => { const d = parseCloseDate(o.closeDate); if (!d) return false; return d >= q.start && d <= q.end; });
     const closedWon = qOpps.filter(o => o.stage.toLowerCase().includes("closed won"));
     const open = qOpps.filter(o => !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost"));
     const committed = open.filter(o => o.forecastCategory === "Committed" || o.forecastCategory === "Commit");
@@ -1693,7 +1693,7 @@ function TerritoryForecastTab() {
 
   const getFilteredOpps = () => {
     if (!activeQ) return [];
-    let qOpps = topLevel.filter(o => { if (!o.closeDate) return false; const d = new Date(o.closeDate); return d >= activeQ.start && d <= activeQ.end; });
+    let qOpps = topLevel.filter(o => { const d = parseCloseDate(o.closeDate); if (!d) return false; return d >= activeQ.start && d <= activeQ.end; });
     if (calendarFilter !== "All") {
       qOpps = qOpps.filter(o => {
         if (calendarFilter === "Closed Won") return o.stage.toLowerCase().includes("closed won");
@@ -1785,7 +1785,7 @@ function TerritoryForecastTab() {
                   <td className="px-4 py-3 text-right text-[13px] tabular-nums font-semibold">{fc(o.iArr)}</td>
                   <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadgeClass(o.stage)}`}>{o.stage}</Badge></td>
                   <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.forecastCategory}</span></td>
-                  <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? new Date(o.closeDate).toLocaleDateString() : "—"}</span></td>
+                  <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? (parseCloseDate(o.closeDate)?.toLocaleDateString() ?? "—") : "—"}</span></td>
                   <td className="px-4 py-3"><span className="text-[11px] text-muted-foreground/50 italic">—</span></td>
                 </tr>
               ))}
@@ -1887,7 +1887,7 @@ function AEViewTab() {
   const activeQ = quarters.find(q => q.key === activeQKey) || quarters[0];
 
   const getQuarterStats = (q: typeof quarters[0]) => {
-    const qOpps = topLevel.filter(o => { if (!o.closeDate) return false; const d = new Date(o.closeDate); return d >= q.start && d <= q.end; });
+    const qOpps = topLevel.filter(o => { const d = parseCloseDate(o.closeDate); if (!d) return false; return d >= q.start && d <= q.end; });
     const closedWon = qOpps.filter(o => o.stage.toLowerCase().includes("closed won"));
     const open = qOpps.filter(o => !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost"));
     const committed = open.filter(o => o.forecastCategory === "Committed" || o.forecastCategory === "Commit");
@@ -1904,7 +1904,7 @@ function AEViewTab() {
 
   const getForecastFilteredOpps = () => {
     if (!activeQ) return [];
-    let qOpps = topLevel.filter(o => { if (!o.closeDate) return false; const d = new Date(o.closeDate); return d >= activeQ.start && d <= activeQ.end; });
+    let qOpps = topLevel.filter(o => { const d = parseCloseDate(o.closeDate); if (!d) return false; return d >= activeQ.start && d <= activeQ.end; });
     if (calendarFilter !== "All") {
       qOpps = qOpps.filter(o => {
         if (calendarFilter === "Closed Won") return o.stage.toLowerCase().includes("closed won");
@@ -2052,7 +2052,7 @@ function AEViewTab() {
                           <td className="px-4 py-3 text-right text-[13px] font-semibold">{fc(o.iArr)}</td>
                           <td className="px-4 py-3"><Badge variant="outline" className={`text-[11px] ${stageBadgeClass(o.stage)}`}>{o.stage}</Badge></td>
                           <td className="px-4 py-3"><Badge variant="outline" className="text-[11px]">{o.forecastCategory || "—"}</Badge></td>
-                          <td className="px-4 py-3 text-[13px] text-muted-foreground">{o.closeDate ? new Date(o.closeDate).toLocaleDateString() : "—"}</td>
+                          <td className="px-4 py-3 text-[13px] text-muted-foreground">{o.closeDate ? (parseCloseDate(o.closeDate)?.toLocaleDateString() ?? "—") : "—"}</td>
                           <td className="px-4 py-3"><span className="text-[11px] text-muted-foreground/50 italic">—</span></td>
                         </tr>
                       ))}
@@ -2136,7 +2136,7 @@ function AEViewTab() {
                           <td className="px-4 py-3 text-right text-[13px] tabular-nums font-semibold">{fc(o.iArr)}</td>
                           <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadgeClass(o.stage)}`}>{o.stage}</Badge></td>
                           <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.forecastCategory}</span></td>
-                          <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? new Date(o.closeDate).toLocaleDateString() : "—"}</span></td>
+                          <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? (parseCloseDate(o.closeDate)?.toLocaleDateString() ?? "—") : "—"}</span></td>
                           <td className="px-4 py-3"><span className="text-[11px] text-muted-foreground/50 italic">—</span></td>
                         </tr>
                       ))}
