@@ -3450,6 +3450,93 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     }
   });
 
+  app.get("/api/ae/territory-opps", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      const result = allOpps.map(o => ({
+        id: o.id,
+        opportunityId: o.opportunityId,
+        name: o.name,
+        accountName: o.accountName,
+        accountIdLong: o.accountIdLong,
+        ultimateParentIdLong: o.ultimateParentIdLong,
+        ultimateParentName: o.ultimateParentName,
+        stage: o.stage,
+        forecastCategory: o.forecastCategory,
+        type: o.type,
+        dealType: o.dealType,
+        iArr: getOppIarr(o),
+        closeDate: o.closeDate,
+        territoryUltimateGeo: o.territoryUltimateGeo,
+        territoryArea: o.territoryArea,
+        territoryRegion: o.territoryRegion,
+        parentDealOppId: (o as any).parentDealOppId || null,
+        isDeal: (o as any).isDeal || false,
+        ownerName: o.opportunityOwnerFullName || o.ownerName || "",
+        ownerEmail: o.opportunityOwnerEmail || "",
+      }));
+      res.json(result);
+    } catch (err: any) {
+      console.error("[ae/territory-opps]", err);
+      res.status(500).json({ message: "Failed to load territory opportunities" });
+    }
+  });
+
+  app.get("/api/ae/territory-accounts", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      const accountMap = new Map<string, any>();
+      for (const o of allOpps) {
+        const key = o.ultimateParentIdLong || o.accountIdLong || o.accountName;
+        if (!key) continue;
+        if (!accountMap.has(key)) {
+          accountMap.set(key, {
+            accountKey: key,
+            accountName: o.ultimateParentName || o.accountName,
+            totalIarr: 0,
+            oppCount: 0,
+            openOppCount: 0,
+            closedWonIarr: 0,
+            committed: 0,
+            probable: 0,
+            upside: 0,
+            pipeline: 0,
+          });
+        }
+        const acct = accountMap.get(key)!;
+        const iarr = getOppIarr(o);
+        const isParentDeal = (o as any).parentDealOppId;
+        if (!isParentDeal) {
+          acct.totalIarr += iarr;
+          acct.oppCount++;
+          const isOpen = o.stage && !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost");
+          if (isOpen) {
+            acct.openOppCount++;
+            acct.pipeline += iarr;
+            const fc = o.forecastCategory;
+            if (fc === "Committed" || fc === "Commit") acct.committed += iarr;
+            else if (fc === "Probable") acct.probable += iarr;
+            else if (fc === "Upside") acct.upside += iarr;
+          }
+          if (o.stage && o.stage.toLowerCase().includes("closed won")) {
+            acct.closedWonIarr += iarr;
+          }
+        }
+      }
+      const accounts = Array.from(accountMap.values()).sort((a, b) => b.totalIarr - a.totalIarr);
+      res.json(accounts);
+    } catch (err: any) {
+      console.error("[ae/territory-accounts]", err);
+      res.status(500).json({ message: "Failed to load territory accounts" });
+    }
+  });
+
   app.get("/api/ruby/accounts", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
