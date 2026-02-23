@@ -3143,6 +3143,7 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
                (fullName && ownerName === fullName.toLowerCase());
       });
       const result = myOpps.map(o => ({
+        id: o.id,
         opportunityId: o.opportunityId,
         name: o.name,
         accountName: o.accountName,
