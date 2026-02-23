@@ -2574,25 +2574,30 @@ function ForecastCalendarTab() {
 
   return (
     <div className="space-y-6" data-testid="forecast-calendar-tab">
-      <div className="inline-flex items-center rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
-        {quarters.map((q, i) => (
-          <button
-            key={q.key}
-            onClick={() => setSelectedQuarter(q.key)}
-            className={`px-5 py-2 text-[13px] font-semibold transition-colors cursor-pointer ${
-              activeQKey === q.key
-                ? "bg-indigo-600 text-white"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-            } ${i > 0 ? "border-l border-border/40" : ""}`}
-            data-testid={`tab-quarter-${q.label}`}
-          >
-            {q.label}
-            {q.isCurrent && <span className="ml-1.5 text-[10px] opacity-70">(Current)</span>}
-          </button>
-        ))}
+      <div className="flex items-center gap-4">
+        <div className="flex items-center gap-1.5 bg-muted/40 rounded-xl p-1 border border-border/50">
+          {quarters.map((q) => (
+            <button
+              key={q.key}
+              onClick={() => setSelectedQuarter(q.key)}
+              className={`px-4 py-2 text-[13px] font-bold rounded-lg transition-all cursor-pointer ${
+                activeQKey === q.key
+                  ? "bg-indigo-600 text-white shadow-md"
+                  : "text-muted-foreground hover:text-foreground hover:bg-background/80"
+              }`}
+              data-testid={`tab-quarter-${q.label}`}
+            >
+              {q.label}
+              {q.isCurrent && <span className="ml-1 text-[9px] opacity-80 font-semibold">(Now)</span>}
+            </button>
+          ))}
+        </div>
+        <span className="text-[13px] text-muted-foreground">
+          {activeQ && `${activeQ.start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} — ${activeQ.end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
+        </span>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-4">
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
         <Card className="apple-card border-indigo-200">
           <CardHeader className="pb-2">
             <CardTitle className="text-[13px] font-semibold text-muted-foreground flex items-center gap-2"><BarChart3 className="h-4 w-4 text-indigo-500" />Math Forecast</CardTitle>
@@ -2661,16 +2666,11 @@ function ForecastCalendarTab() {
 
       <Card className="apple-card overflow-hidden">
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-[15px] font-bold">{activeQ?.fullLabel || "Deals"}</CardTitle>
-            <span className="text-[13px] text-muted-foreground">
-              {activeQ && `${activeQ.start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} — ${activeQ.end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
-            </span>
-          </div>
+          <CardTitle className="text-[15px] font-bold">iARR Calls by Quarter</CardTitle>
         </CardHeader>
 
         <div className="px-6 pb-4">
-          <div className="grid grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             {quarters.map(q => {
               const stats = getQuarterStats(q);
               const qCall = quarterCalls[q.key] ?? stats.mathForecast;
