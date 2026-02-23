@@ -2459,6 +2459,7 @@ function ForecastCalendarTab() {
   const [selectedQuarter, setSelectedQuarter] = useState<string | null>(null);
   const [quarterCalls, setQuarterCalls] = useState<Record<string, number>>({});
   const [editingQuarter, setEditingQuarter] = useState<string | null>(null);
+  const [quarterViewMode, setQuarterViewMode] = useState<"fy" | "next4">("fy");
   const [editCallValue, setEditCallValue] = useState("");
   const [calendarFilter, setCalendarFilter] = useState("All");
   const [calendarSearch, setCalendarSearch] = useState("");
@@ -2485,12 +2486,15 @@ function ForecastCalendarTab() {
   });
 
   const fiscalYearStart = tenantSettings?.fiscalYearStart || "Feb";
-  const allQuarters = generateFiscalQuartersWithDates(fiscalYearStart, 6);
+  const allQuarters = generateFiscalQuartersWithDates(fiscalYearStart, 8);
   const currentIdx = allQuarters.findIndex(q => q.isCurrent);
   const fyPrefix = currentIdx >= 0 ? allQuarters[currentIdx].value.split("-")[0] : allQuarters[0]?.value.split("-")[0] || "FY";
-  const fyQuarters = allQuarters.filter(q => q.value.startsWith(fyPrefix)).slice(0, 4);
 
-  const quarters = fyQuarters.map(q => ({
+  const fyQuartersRaw = allQuarters.filter(q => q.value.startsWith(fyPrefix)).slice(0, 4);
+  const next4Raw = currentIdx >= 0 ? allQuarters.slice(currentIdx, currentIdx + 4) : fyQuartersRaw;
+  const selectedRaw = quarterViewMode === "next4" ? next4Raw : fyQuartersRaw;
+
+  const quarters = selectedRaw.map(q => ({
     key: q.value,
     label: q.value.split("-")[1],
     fullLabel: q.label,
@@ -2498,6 +2502,8 @@ function ForecastCalendarTab() {
     end: new Date(q.end),
     isCurrent: q.isCurrent,
   }));
+
+  const fyLabel = fyPrefix.replace("FY", "FY ");
 
   const activeQKey = selectedQuarter || quarters.find(q => q.isCurrent)?.key || quarters[0]?.key;
   const activeQ = quarters.find(q => q.key === activeQKey) || quarters[0];
@@ -2574,7 +2580,32 @@ function ForecastCalendarTab() {
 
   return (
     <div className="space-y-6" data-testid="forecast-calendar-tab">
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 flex-wrap">
+        <div className="flex items-center gap-1 bg-muted/30 rounded-lg p-0.5 border border-border/40 text-[12px]">
+          <button
+            onClick={() => { setQuarterViewMode("fy"); setSelectedQuarter(null); }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-all cursor-pointer ${
+              quarterViewMode === "fy"
+                ? "bg-white text-indigo-700 shadow-sm border border-indigo-200"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+            data-testid="toggle-fy-view"
+          >
+            {fyLabel}
+          </button>
+          <button
+            onClick={() => { setQuarterViewMode("next4"); setSelectedQuarter(null); }}
+            className={`px-3 py-1.5 rounded-md font-semibold transition-all cursor-pointer ${
+              quarterViewMode === "next4"
+                ? "bg-white text-indigo-700 shadow-sm border border-indigo-200"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+            data-testid="toggle-next4-view"
+          >
+            Next 4 Quarters
+          </button>
+        </div>
+
         <div className="flex items-center gap-1.5 bg-muted/40 rounded-xl p-1 border border-border/50">
           {quarters.map((q) => (
             <button
@@ -2702,7 +2733,7 @@ function ForecastCalendarTab() {
               );
             })}
             <div className="rounded-lg border bg-muted/10 border-border/40 px-3 py-2.5">
-              <div className="text-[11px] font-semibold text-muted-foreground uppercase mb-1">Full Year</div>
+              <div className="text-[11px] font-semibold text-muted-foreground uppercase mb-1">{quarterViewMode === "fy" ? "Full Year" : "Total"}</div>
               <div className="text-[11px] text-muted-foreground">Math: <span className="font-semibold text-foreground">{formatCompact(quarters.reduce((s, q) => s + getQuarterStats(q).mathForecast, 0))}</span></div>
               <div className="text-[11px] text-muted-foreground">Call: <span className="font-semibold text-violet-700">{formatCompact(quarters.reduce((s, q) => s + (quarterCalls[q.key] ?? getQuarterStats(q).mathForecast), 0))}</span></div>
             </div>
