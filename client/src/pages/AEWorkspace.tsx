@@ -939,7 +939,7 @@ function MyOpportunitiesTab() {
         </div>
 
         {panelMode && (
-          <div className="w-[420px] shrink-0 animate-in slide-in-from-right-4 duration-300" data-testid="side-panel">
+          <div className={`${panelMode === "coach" && coachingStarted ? "w-[600px]" : "w-[420px]"} shrink-0 animate-in slide-in-from-right-4 duration-300 transition-all`} data-testid="side-panel">
             <Card className={`apple-card sticky top-4 ${panelMode === "coach" ? "border-violet-200" : "border-indigo-200"}`}>
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
@@ -967,7 +967,7 @@ function MyOpportunitiesTab() {
                       <RotateCcw className="h-3 w-3 mr-1" /> New
                     </Button>
                   </div>
-                  <div ref={coachingChatRef} className="max-h-[45vh] overflow-y-auto px-4 space-y-3 pb-3" data-testid="inline-coaching-chat">
+                  <div ref={coachingChatRef} className="max-h-[65vh] overflow-y-auto px-4 space-y-3 pb-3" data-testid="inline-coaching-chat">
                     {coachingMessages.map((msg, idx) => (
                       <div key={idx} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                         {msg.role === "assistant" && (
