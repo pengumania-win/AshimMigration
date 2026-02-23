@@ -1177,6 +1177,7 @@ export const dealCoachingSessions = pgTable("deal_coaching_sessions", {
   opportunityName: text("opportunity_name"),
   accountName: text("account_name"),
   dealAmount: real("deal_amount"),
+  agentType: text("agent_type").notNull().default("deal_coach"),
   status: text("status").notNull().default("in_progress"),
   scorecard: jsonb("scorecard"),
   likelihoodScore: integer("likelihood_score"),

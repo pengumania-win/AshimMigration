@@ -43,6 +43,8 @@ import {
   TrendingUp,
   Edit3,
   Save,
+  Swords,
+  Shield,
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 import { generateFiscalQuartersWithDates } from "@shared/constants";
@@ -2026,6 +2028,7 @@ interface CoachingSessionSummary {
   opportunityName: string;
   accountName: string;
   dealAmount: number;
+  agentType?: string;
   status: string;
   likelihoodScore: number | null;
   coachingTheme: string | null;
@@ -2043,6 +2046,7 @@ function DealCoachingTab() {
   const [sessionStarted, setSessionStarted] = useState(false);
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [viewingPastSession, setViewingPastSession] = useState(false);
+  const [agentType, setAgentType] = useState<"deal_coach" | "competitive_analysis">("deal_coach");
   const chatRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -2104,6 +2108,7 @@ function DealCoachingTab() {
           opportunityId: selectedDeal.id,
           messages: chatHistory,
           sessionId: sessId || activeSessionId,
+          agentType,
         }),
       });
 
@@ -2151,7 +2156,7 @@ function DealCoachingTab() {
     } finally {
       setIsStreaming(false);
     }
-  }, [selectedDeal, activeSessionId, queryClient]);
+  }, [selectedDeal, activeSessionId, queryClient, agentType]);
 
   const startSession = useCallback(async () => {
     if (!selectedDeal) return;
@@ -2199,16 +2204,45 @@ function DealCoachingTab() {
     <div className="space-y-4" data-testid="deal-coaching-tab">
       {!sessionStarted ? (
         <Card className="border-border/40 shadow-sm">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-[16px] flex items-center gap-2">
-              <GraduationCap className="h-5 w-5 text-violet-500" />
-              Deal Coaching Agent
-            </CardTitle>
-            <p className="text-[13px] text-muted-foreground mt-1">
-              Run a structured deal review conversation that captures reality, diagnoses strengths/risks, and coaches you on next steps.
-            </p>
-          </CardHeader>
-          <CardContent>
+          <CardContent className="pt-5">
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <button
+                onClick={() => setAgentType("deal_coach")}
+                className={`relative flex flex-col items-start gap-1.5 p-4 rounded-xl border-2 transition-all cursor-pointer text-left ${
+                  agentType === "deal_coach"
+                    ? "border-violet-500 bg-violet-50/50 dark:bg-violet-950/20 shadow-sm"
+                    : "border-border/40 hover:border-border hover:bg-muted/30"
+                }`}
+                data-testid="btn-agent-deal-coach"
+              >
+                {agentType === "deal_coach" && <div className="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-violet-500" />}
+                <div className="flex items-center gap-2">
+                  <GraduationCap className={`h-5 w-5 ${agentType === "deal_coach" ? "text-violet-600" : "text-muted-foreground"}`} />
+                  <span className={`text-[14px] font-semibold ${agentType === "deal_coach" ? "text-violet-700 dark:text-violet-300" : "text-foreground"}`}>Deal Coach</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Structured deal review — validates fundamentals, diagnoses risks, and produces a coaching scorecard.
+                </p>
+              </button>
+              <button
+                onClick={() => setAgentType("competitive_analysis")}
+                className={`relative flex flex-col items-start gap-1.5 p-4 rounded-xl border-2 transition-all cursor-pointer text-left ${
+                  agentType === "competitive_analysis"
+                    ? "border-orange-500 bg-orange-50/50 dark:bg-orange-950/20 shadow-sm"
+                    : "border-border/40 hover:border-border hover:bg-muted/30"
+                }`}
+                data-testid="btn-agent-competitive"
+              >
+                {agentType === "competitive_analysis" && <div className="absolute top-2.5 right-2.5 h-2 w-2 rounded-full bg-orange-500" />}
+                <div className="flex items-center gap-2">
+                  <Swords className={`h-5 w-5 ${agentType === "competitive_analysis" ? "text-orange-600" : "text-muted-foreground"}`} />
+                  <span className={`text-[14px] font-semibold ${agentType === "competitive_analysis" ? "text-orange-700 dark:text-orange-300" : "text-foreground"}`}>Competitive Analysis</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  Maps incumbent landscape, identifies displacement opportunities, and builds competitive proof plans.
+                </p>
+              </button>
+            </div>
             <div className="relative" ref={dropdownRef}>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -2291,11 +2325,19 @@ function DealCoachingTab() {
                 <Button
                   onClick={startSession}
                   disabled={isStreaming}
-                  className="w-full h-11 text-[14px] font-semibold bg-violet-600 hover:bg-violet-700 text-white"
+                  className={`w-full h-11 text-[14px] font-semibold text-white ${
+                    agentType === "competitive_analysis"
+                      ? "bg-orange-600 hover:bg-orange-700"
+                      : "bg-violet-600 hover:bg-violet-700"
+                  }`}
                   data-testid="button-start-coaching"
                 >
-                  <GraduationCap className="h-4 w-4 mr-2" />
-                  Start New Coaching Session
+                  {agentType === "competitive_analysis" ? (
+                    <Swords className="h-4 w-4 mr-2" />
+                  ) : (
+                    <GraduationCap className="h-4 w-4 mr-2" />
+                  )}
+                  {agentType === "competitive_analysis" ? "Start Competitive Analysis" : "Start Deal Coaching Session"}
                 </Button>
 
                 {pastSessions && pastSessions.length > 0 && (
@@ -2305,11 +2347,20 @@ function DealCoachingTab() {
                       <button
                         key={s.id}
                         onClick={() => loadPastSession(s.id)}
-                        className="w-full text-left p-3 rounded-lg bg-background border border-border/30 hover:border-violet-300 transition-colors cursor-pointer"
+                        className={`w-full text-left p-3 rounded-lg bg-background border border-border/30 transition-colors cursor-pointer ${
+                          s.agentType === "competitive_analysis" ? "hover:border-orange-300" : "hover:border-violet-300"
+                        }`}
                         data-testid={`coaching-session-${s.id}`}
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
+                            <Badge variant="outline" className={`text-[10px] px-1.5 ${
+                              s.agentType === "competitive_analysis"
+                                ? "bg-orange-50 text-orange-600 border-orange-200 dark:bg-orange-950/30 dark:text-orange-400 dark:border-orange-800"
+                                : "bg-violet-50 text-violet-600 border-violet-200 dark:bg-violet-950/30 dark:text-violet-400 dark:border-violet-800"
+                            }`}>
+                              {s.agentType === "competitive_analysis" ? "Competitive" : "Deal Coach"}
+                            </Badge>
                             <Badge variant="outline" className={`text-[10px] px-1.5 ${s.status === "completed" ? "bg-emerald-50 text-emerald-600 border-emerald-200" : "bg-amber-50 text-amber-600 border-amber-200"}`}>
                               {s.status === "completed" ? "Completed" : "In Progress"}
                             </Badge>
@@ -2317,7 +2368,7 @@ function DealCoachingTab() {
                           </div>
                           {s.likelihoodScore != null && (
                             <Badge variant="outline" className="text-[10px] px-1.5">
-                              Likelihood: {s.likelihoodScore}%
+                              Score: {s.likelihoodScore}
                             </Badge>
                           )}
                         </div>
@@ -2337,8 +2388,12 @@ function DealCoachingTab() {
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-[16px] flex items-center gap-2">
-                <GraduationCap className="h-5 w-5 text-violet-500" />
-                Deal Coaching — {selectedDeal?.name}
+                {agentType === "competitive_analysis" ? (
+                  <Swords className="h-5 w-5 text-orange-500" />
+                ) : (
+                  <GraduationCap className="h-5 w-5 text-violet-500" />
+                )}
+                {agentType === "competitive_analysis" ? "Competitive Analysis" : "Deal Coaching"} — {selectedDeal?.name}
               </CardTitle>
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className="text-[11px]">${dealAmount.toLocaleString()}</Badge>
