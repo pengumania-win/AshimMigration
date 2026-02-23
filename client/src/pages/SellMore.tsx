@@ -1490,7 +1490,7 @@ function DealSummaryTab() {
 }
 
 type AEInfo = { name: string; email: string; oppCount: number; totalIarr: number };
-type TerritoryOpp = {
+export type TerritoryOpp = {
   id: number; opportunityId: string; name: string; accountName: string;
   accountIdLong: string; ultimateParentIdLong: string; ultimateParentName: string;
   stage: string; forecastCategory: string; type: string; dealType: string;
@@ -1648,7 +1648,7 @@ function TerritoryDealsTab() {
 type SortField = "name" | "account" | "owner" | "iArr" | "stage" | "forecast" | "closeDate";
 type SortDir = "asc" | "desc";
 
-function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast", isLoading = false }: { opps: TerritoryOpp[]; showOwner?: boolean; testIdPrefix?: string; isLoading?: boolean }) {
+export function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast", isLoading = false }: { opps: TerritoryOpp[]; showOwner?: boolean; testIdPrefix?: string; isLoading?: boolean }) {
   const [selectedQuarter, setSelectedQuarter] = useState<string | null>(null);
   const [quarterViewMode, setQuarterViewMode] = useState<"fy" | "next4">("fy");
   const [calendarFilter, setCalendarFilter] = useState("All");
@@ -1657,11 +1657,18 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
   const [sortField, setSortField] = useState<SortField>("iArr");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [callInputs, setCallInputs] = useState<Record<string, string>>({});
+  const [callsLoaded, setCallsLoaded] = useState(false);
 
   const { data: tenantSettings } = useQuery<{ fiscalYearStart?: string }>({
     queryKey: ["/api/tenant/settings"],
     queryFn: async () => { const res = await authFetch("/api/tenant/settings"); if (!res.ok) return {}; return res.json(); },
     staleTime: 300_000,
+  });
+
+  const { data: callHistory = [] } = useQuery<Array<{ quarter: string; callAmount: number; submittedAt: string }>>({
+    queryKey: ["/api/forecast-builder/call-history"],
+    queryFn: async () => { const res = await authFetch("/api/forecast-builder/call-history"); if (!res.ok) return []; return res.json(); },
+    staleTime: 60_000,
   });
 
   const fiscalYearStart = tenantSettings?.fiscalYearStart || "Feb";
@@ -1677,21 +1684,52 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
   const activeQ = quarters.find(q => q.key === activeQKey) || quarters[0];
   const topLevel = opps.filter(o => !o.parentDealOppId);
 
+  const currentQ = quarters.find(q => q.isCurrent);
+  const currentQIdx = quarters.findIndex(q => q.isCurrent);
+  const nextQ = currentQIdx >= 0 && currentQIdx < quarters.length - 1 ? quarters[currentQIdx + 1] : null;
+  const lockedQuarterKeys = new Set([currentQ?.key, nextQ?.key].filter(Boolean) as string[]);
+
+  useEffect(() => {
+    if (callHistory.length > 0 && quarters.length > 0 && !callsLoaded) {
+      const latestByQ: Record<string, { amount: number; at: string }> = {};
+      for (const h of callHistory) {
+        const qMatch = quarters.find(q => q.key === h.quarter);
+        if (qMatch && lockedQuarterKeys.has(qMatch.key)) {
+          const prev = latestByQ[h.quarter];
+          if (!prev || new Date(h.submittedAt) > new Date(prev.at)) {
+            latestByQ[h.quarter] = { amount: h.callAmount, at: h.submittedAt };
+          }
+        }
+      }
+      const newInputs: Record<string, string> = {};
+      for (const [qKey, entry] of Object.entries(latestByQ)) {
+        newInputs[qKey] = entry.amount.toLocaleString("en-US");
+      }
+      if (Object.keys(newInputs).length > 0) {
+        setCallInputs(prev => ({ ...newInputs, ...prev }));
+      }
+      setCallsLoaded(true);
+    }
+  }, [callHistory, quarters.length, callsLoaded, lockedQuarterKeys.size]);
+
   const getQuarterStats = (q: typeof quarters[0]) => {
     const qOpps = topLevel.filter(o => { const d = parseCloseDate(o.closeDate); if (!d) return false; return d >= q.start && d <= q.end; });
-    const closedWon = qOpps.filter(o => o.stage.toLowerCase().includes("closed won"));
+    const cwb = qOpps.filter(o => o.stage === "Closed Won Booked" || (o.stage.toLowerCase().includes("closed won") && !o.stage.toLowerCase().includes("pending")));
+    const cwp = qOpps.filter(o => o.stage === "Closed Won Pending");
     const open = qOpps.filter(o => !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost"));
     const committed = open.filter(o => o.forecastCategory === "Committed" || o.forecastCategory === "Commit");
     const probable = open.filter(o => o.forecastCategory === "Probable");
-    const closedWonTotal = closedWon.reduce((s, o) => s + o.iArr, 0);
+    const cwbTotal = cwb.reduce((s, o) => s + o.iArr, 0);
+    const cwpTotal = cwp.reduce((s, o) => s + o.iArr, 0);
+    const closedWonTotal = cwbTotal + cwpTotal;
     const committedTotal = committed.reduce((s, o) => s + o.iArr, 0);
     const probableTotal = probable.reduce((s, o) => s + o.iArr, 0);
     const pipeline = qOpps.reduce((s, o) => s + o.iArr, 0);
     const otherPipeline = pipeline - closedWonTotal - committedTotal - probableTotal;
-    return { closedWonTotal, committedTotal, probableTotal, otherPipeline: Math.max(0, otherPipeline), mathForecast: closedWonTotal + committedTotal + probableTotal, pipeline, dealCount: qOpps.length };
+    return { cwbTotal, cwpTotal, closedWonTotal, committedTotal, probableTotal, otherPipeline: Math.max(0, otherPipeline), mathForecast: closedWonTotal + committedTotal + probableTotal, pipeline, dealCount: qOpps.length };
   };
 
-  const activeStats = activeQ ? getQuarterStats(activeQ) : { closedWonTotal: 0, committedTotal: 0, probableTotal: 0, otherPipeline: 0, mathForecast: 0, pipeline: 0, dealCount: 0 };
+  const activeStats = activeQ ? getQuarterStats(activeQ) : { cwbTotal: 0, cwpTotal: 0, closedWonTotal: 0, committedTotal: 0, probableTotal: 0, otherPipeline: 0, mathForecast: 0, pipeline: 0, dealCount: 0 };
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) setSortDir(d => d === "asc" ? "desc" : "asc");
@@ -1800,7 +1838,8 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
                 <div className="w-full h-5 bg-slate-100 rounded-full overflow-hidden flex">
                   {activeStats.pipeline > 0 && (
                     <>
-                      {activeStats.closedWonTotal > 0 && <div className="h-full bg-emerald-500 transition-all duration-700 ease-out" style={{ width: `${(activeStats.closedWonTotal / barMax) * 100}%` }} title={`Closed Won: ${fc(activeStats.closedWonTotal)}`} />}
+                      {activeStats.cwbTotal > 0 && <div className="h-full bg-emerald-600 transition-all duration-700 ease-out" style={{ width: `${(activeStats.cwbTotal / barMax) * 100}%` }} title={`CWB: ${fc(activeStats.cwbTotal)}`} />}
+                      {activeStats.cwpTotal > 0 && <div className="h-full bg-emerald-400 transition-all duration-700 ease-out" style={{ width: `${(activeStats.cwpTotal / barMax) * 100}%` }} title={`CWP: ${fc(activeStats.cwpTotal)}`} />}
                       {activeStats.committedTotal > 0 && <div className="h-full bg-blue-500 transition-all duration-700 ease-out" style={{ width: `${(activeStats.committedTotal / barMax) * 100}%` }} title={`Committed: ${fc(activeStats.committedTotal)}`} />}
                       {activeStats.probableTotal > 0 && <div className="h-full bg-violet-500 transition-all duration-700 ease-out" style={{ width: `${(activeStats.probableTotal / barMax) * 100}%` }} title={`Probable: ${fc(activeStats.probableTotal)}`} />}
                       {activeStats.otherPipeline > 0 && <div className="h-full bg-slate-400 transition-all duration-700 ease-out" style={{ width: `${(activeStats.otherPipeline / barMax) * 100}%` }} title={`Other: ${fc(activeStats.otherPipeline)}`} />}
@@ -1820,8 +1859,9 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
               </div>
 
               <div className="flex items-center gap-3 pt-1 flex-wrap">
-                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-emerald-500 inline-block" />Closed Won</div>
-                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" />Committed</div>
+                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-emerald-600 inline-block" />CWB</div>
+                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-emerald-400 inline-block" />CWP</div>
+                <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-blue-500 inline-block" />Commit</div>
                 <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-violet-500 inline-block" />Probable</div>
                 <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground"><span className="w-3 h-3 rounded-sm bg-slate-400 inline-block" />Other</div>
                 <div className="ml-auto text-[12px] font-bold text-muted-foreground">{activeStats.dealCount} deals</div>
@@ -1843,9 +1883,15 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
         {quarterCardOpen && (
           <div className="px-6 pb-5">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              {quarters.map(q => { const stats = getQuarterStats(q); return (
+              {quarters.map(q => { const stats = getQuarterStats(q); const isLocked = lockedQuarterKeys.has(q.key); return (
                 <div key={q.key} className={`rounded-xl border px-5 py-4 cursor-pointer transition-all ${q.key === activeQKey ? "bg-background border-indigo-200/60 shadow-sm" : "bg-background border-border/30 hover:border-border/50"}`} onClick={() => setSelectedQuarter(q.key)}>
-                  <div className="flex items-center justify-between mb-2"><span className="text-[12px] font-bold text-muted-foreground uppercase tracking-wide">{q.label}</span>{q.isCurrent && <span className="text-[9px] bg-indigo-600 text-white px-1.5 py-0.5 rounded-full font-semibold">NOW</span>}</div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[12px] font-bold text-muted-foreground uppercase tracking-wide">{q.label}</span>
+                    <div className="flex items-center gap-1">
+                      {isLocked && <span className="text-[9px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded-full font-semibold">Submitted</span>}
+                      {q.isCurrent && <span className="text-[9px] bg-indigo-600 text-white px-1.5 py-0.5 rounded-full font-semibold">NOW</span>}
+                    </div>
+                  </div>
                   <div className="text-[11px] text-muted-foreground mb-1">Math Forecast</div>
                   <div className="text-[24px] font-extrabold tabular-nums text-foreground leading-none tracking-tight mb-3" style={{ letterSpacing: "-0.02em" }}>{fc(stats.mathForecast)}</div>
                   <div className="text-[11px] font-semibold text-muted-foreground mb-1">My Call</div>
@@ -1855,9 +1901,10 @@ function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "forecast
                       type="text"
                       inputMode="numeric"
                       value={callInputs[q.key] ?? ""}
-                      onChange={e => setCallInputs(prev => ({ ...prev, [q.key]: e.target.value.replace(/[^0-9.,]/g, "") }))}
+                      onChange={e => { if (!isLocked) setCallInputs(prev => ({ ...prev, [q.key]: e.target.value.replace(/[^0-9.,]/g, "") })); }}
+                      readOnly={isLocked}
                       placeholder={fc(stats.mathForecast).replace("$", "")}
-                      className="w-full h-9 pl-6 pr-2 text-[16px] font-bold tabular-nums border border-border/50 rounded-lg bg-muted/20 focus:bg-white focus:border-indigo-300 focus:ring-1 focus:ring-indigo-200 outline-none transition-all"
+                      className={`w-full h-9 pl-6 pr-2 text-[16px] font-bold tabular-nums border rounded-lg outline-none transition-all ${isLocked ? "border-border/30 bg-muted/40 text-muted-foreground cursor-default" : "border-border/50 bg-muted/20 focus:bg-white focus:border-indigo-300 focus:ring-1 focus:ring-indigo-200"}`}
                       data-testid={`${testIdPrefix}-call-input-${q.label}`}
                     />
                   </div>

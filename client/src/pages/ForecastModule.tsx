@@ -1,14 +1,18 @@
 import { useState, useEffect, useCallback, createContext, useContext, useRef } from "react";
 import { useLocation } from "wouter";
-import { BarChart3, Hammer, GitCompareArrows } from "lucide-react";
+import { BarChart3, Hammer, GitCompareArrows, CalendarDays } from "lucide-react";
 import { createPortal } from "react-dom";
+import { useQuery } from "@tanstack/react-query";
+import { authFetch } from "@/lib/queryClient";
 import Forecast from "./Forecast";
 import ForecastBridge from "./ForecastBridge";
 import ForecastBuilder from "./ForecastBuilder";
+import { ForecastCalendarView, type TerritoryOpp } from "./SellMore";
 
 const tabs = [
   { key: "forecast" as const, label: "Forecast", icon: BarChart3, path: "/app/forecast" },
   { key: "builder" as const, label: "Builder", icon: Hammer, path: "/app/forecast/builder" },
+  { key: "calendar" as const, label: "Forecast & Calendar", icon: CalendarDays, path: "/app/forecast/calendar" },
   { key: "bridge" as const, label: "Bridge", icon: GitCompareArrows, path: "/app/forecast/bridge" },
 ] as const;
 
@@ -17,6 +21,7 @@ type TabKey = (typeof tabs)[number]["key"];
 function getActiveTab(): TabKey {
   const path = window.location.pathname;
   if (path.includes("/forecast/builder")) return "builder";
+  if (path.includes("/forecast/calendar")) return "calendar";
   if (path.includes("/forecast/bridge")) return "bridge";
   return "forecast";
 }
@@ -49,6 +54,16 @@ export function ActionsSlot({ children }: { children: React.ReactNode }) {
   const { actions } = usePortals();
   if (!actions) return null;
   return createPortal(children, actions);
+}
+
+function ForecastCalendarTab() {
+  const { data: opps = [], isLoading } = useQuery<TerritoryOpp[]>({
+    queryKey: ["/api/ae/territory-opps"],
+    queryFn: async () => { const res = await authFetch("/api/ae/territory-opps"); if (!res.ok) return []; return res.json(); },
+    staleTime: 60_000,
+  });
+
+  return <ForecastCalendarView opps={opps} showOwner={true} testIdPrefix="forecast-calendar" isLoading={isLoading} />;
 }
 
 export default function ForecastModule() {
@@ -112,6 +127,7 @@ export default function ForecastModule() {
 
         {activeTab === "forecast" && <Forecast />}
         {activeTab === "builder" && <ForecastBuilder />}
+        {activeTab === "calendar" && <ForecastCalendarTab />}
         {activeTab === "bridge" && <ForecastBridge />}
       </div>
     </PortalContext.Provider>

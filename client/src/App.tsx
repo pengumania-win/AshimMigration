@@ -93,6 +93,18 @@ function Router() {
         )}
       </Route>
 
+      <Route path="/app/forecast/calendar">
+        {() => (
+          <ProtectedRoute>
+            <RouteGuard>
+              <AppShell>
+                <ForecastModule />
+              </AppShell>
+            </RouteGuard>
+          </ProtectedRoute>
+        )}
+      </Route>
+
       <Route path="/app/forecast/builder">
         {() => (
           <ProtectedRoute>
