@@ -3369,6 +3369,32 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     }
   });
 
+  app.post("/api/ae/dissolve-deal", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { dealOpportunityId } = req.body;
+      if (!dealOpportunityId) return res.status(400).json({ message: "dealOpportunityId required" });
+
+      let allOpps = await storage.getOpportunities(tenantId);
+      const scope = await getTerritoryScope(req);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+
+      const dealOpp = allOpps.find(o => o.opportunityId === dealOpportunityId && (o as any).isDeal);
+      if (!dealOpp) return res.status(404).json({ message: "Deal not found" });
+
+      const children = allOpps.filter(o => (o as any).parentDealOppId === dealOpportunityId);
+      for (const child of children) {
+        await storage.updateOpportunity(child.id, { parentDealOppId: null } as any);
+      }
+      await storage.updateOpportunity(dealOpp.id, { isDeal: false, iArr: getOppIarr(dealOpp) } as any);
+
+      res.json({ success: true, removedCount: children.length });
+    } catch (err: any) {
+      console.error("[ae/dissolve-deal]", err);
+      res.status(500).json({ message: "Failed to dissolve deal" });
+    }
+  });
+
   app.get("/api/ae/territory-aes", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;

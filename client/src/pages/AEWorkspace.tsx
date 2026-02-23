@@ -48,6 +48,7 @@ import {
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 import { generateFiscalQuartersWithDates } from "@shared/constants";
+import { ForecastCalendarView, type TerritoryOpp } from "./SellMore";
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -570,7 +571,7 @@ function MyOpportunitiesTab() {
   const [activitySummary, setActivitySummary] = useState<string | null>(null);
   const [activityLoading, setActivityLoading] = useState(false);
   const activityFiredRef = useRef(false);
-  const [activityCollapsed, setActivityCollapsed] = useState(true);
+  const [activityCollapsed, setActivityCollapsed] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -605,6 +606,22 @@ function MyOpportunitiesTab() {
 
   const [expandedDeals, setExpandedDeals] = useState<Set<string>>(new Set());
   const [inspectingOpp, setInspectingOpp] = useState<MyOpp | null>(null);
+
+  const dissolveDealMutation = useMutation({
+    mutationFn: async (dealOpportunityId: string) => {
+      const res = await apiRequest("POST", "/api/ae/dissolve-deal", { dealOpportunityId });
+      if (!res.ok) throw new Error("Failed to dissolve deal");
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Deal dissolved", description: "All opportunities ungrouped." });
+      queryClient.invalidateQueries({ queryKey: ["/api/ae/my-opportunities"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/ae/my-accounts"] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to dissolve deal", variant: "destructive" });
+    },
+  });
 
   const removeFromDealMutation = useMutation({
     mutationFn: async (opportunityId: string) => {
@@ -1124,7 +1141,19 @@ function MyOpportunitiesTab() {
                               <span className="text-[13px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "—"}</span>
                             </td>
                             <td className="w-10 px-2">
-                              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground/40 group-hover:text-indigo-500 transition-colors" />
+                              {isDealRow ? (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); if (confirm(`Dissolve "${opp.name}" and ungroup all ${children.length} opportunities?`)) dissolveDealMutation.mutate(opp.opportunityId); }}
+                                  disabled={dissolveDealMutation.isPending}
+                                  className="p-1 rounded hover:bg-red-100 text-muted-foreground hover:text-red-600 transition-colors cursor-pointer"
+                                  title="Ungroup all opportunities"
+                                  data-testid={`dissolve-deal-${opp.opportunityId}`}
+                                >
+                                  <Unlink className="h-3.5 w-3.5" />
+                                </button>
+                              ) : (
+                                <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground/40 group-hover:text-indigo-500 transition-colors" />
+                              )}
                             </td>
                           </tr>
                           {isDealRow && isExpanded && children.sort((a, b) => b.iArr - a.iArr).map(child => (
@@ -1366,6 +1395,9 @@ function MyOpportunitiesTab() {
 }
 
 function DealInspectionPanel({ opp, onClose }: { opp: MyOpp; onClose: () => void }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
   const { data: dealDetail } = useQuery<any>({
     queryKey: [`/api/opportunities/${opp.opportunityId}`],
     queryFn: async () => {
@@ -1384,7 +1416,7 @@ function DealInspectionPanel({ opp, onClose }: { opp: MyOpp; onClose: () => void
     },
   });
 
-  const { data: notes = [] } = useQuery<any[]>({
+  const { data: notes = [], refetch: refetchNotes } = useQuery<any[]>({
     queryKey: [`/api/opportunities/${opp.opportunityId}/notes`],
     queryFn: async () => {
       const res = await authFetch(`/api/opportunities/${opp.opportunityId}/notes`);
@@ -1402,7 +1434,20 @@ function DealInspectionPanel({ opp, onClose }: { opp: MyOpp; onClose: () => void
     },
   });
 
-  const [activeSection, setActiveSection] = useState<"overview" | "activity" | "notes" | "history">("overview");
+  const { data: coachingSessions = [] } = useQuery<any[]>({
+    queryKey: [`/api/deal-coaching/sessions`, opp.opportunityId],
+    queryFn: async () => {
+      const res = await authFetch(`/api/deal-coaching/sessions?opportunityId=${opp.opportunityId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const [newNote, setNewNote] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const [coachLogEdit, setCoachLogEdit] = useState("");
+  const [editingCoachLog, setEditingCoachLog] = useState(false);
+
   const deal = dealDetail || opp;
 
   const stageBadge = (stage: string) => {
@@ -1411,10 +1456,30 @@ function DealInspectionPanel({ opp, onClose }: { opp: MyOpp; onClose: () => void
     return "bg-blue-100 text-blue-700 border-blue-200";
   };
 
+  const saveNote = async () => {
+    if (!newNote.trim()) return;
+    setSavingNote(true);
+    try {
+      const res = await authFetch(`/api/opportunities/${opp.opportunityId}/notes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: newNote.trim() }),
+      });
+      if (res.ok) {
+        setNewNote("");
+        refetchNotes();
+        toast({ title: "Note saved" });
+      }
+    } catch {} finally { setSavingNote(false); }
+  };
+
+  const latestCoaching = coachingSessions.length > 0 ? coachingSessions[0] : null;
+  const coachLogContent = coachLogEdit || latestCoaching?.coachingTheme || "";
+
   return (
     <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm flex items-end justify-center" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid="deal-inspection-overlay">
       <p className="absolute top-6 left-1/2 -translate-x-1/2 text-white/60 text-[12px] font-medium pointer-events-none">Click outside to close</p>
-      <div className="w-full max-w-5xl bg-background rounded-t-2xl shadow-2xl border border-border/60 animate-in slide-in-from-bottom-8 duration-300 delay-75 h-[80vh] flex flex-col" data-testid="deal-inspection-panel">
+      <div className="w-full max-w-5xl bg-background rounded-t-2xl shadow-2xl border border-border/60 animate-in slide-in-from-bottom-8 duration-300 delay-75 h-[85vh] flex flex-col" data-testid="deal-inspection-panel">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border/40 shrink-0">
           <div className="flex items-center gap-3">
             <div className="flex flex-col">
@@ -1439,107 +1504,183 @@ function DealInspectionPanel({ opp, onClose }: { opp: MyOpp; onClose: () => void
           </div>
         </div>
 
-        <div className="flex border-b border-border/30 px-6 shrink-0">
-          {(["overview", "activity", "notes", "history"] as const).map(tab => (
-            <button key={tab} onClick={() => setActiveSection(tab)} className={`px-4 py-2.5 text-[13px] font-semibold capitalize border-b-2 transition-colors cursor-pointer ${activeSection === tab ? "border-indigo-600 text-indigo-700" : "border-transparent text-muted-foreground hover:text-foreground"}`} data-testid={`tab-inspect-${tab}`}>
-              {tab}
-            </button>
-          ))}
-        </div>
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-6">
+          <div className="grid gap-5 md:grid-cols-2">
+            <Card className="apple-card">
+              <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold text-muted-foreground">Deal Details</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {[
+                  ["Stage", deal.stage],
+                  ["Forecast Category", deal.forecastCategory || deal.forecastCategoryName || "—"],
+                  ["Close Date", deal.closeDate ? new Date(deal.closeDate).toLocaleDateString() : "—"],
+                  ["Type", deal.type || "—"],
+                  ["Owner", deal.opportunityOwnerName || deal.ownerName || "—"],
+                  ["Account", deal.accountName || deal.ultimateParentName || "—"],
+                ].map(([label, value]) => (
+                  <div key={label as string} className="flex items-center justify-between">
+                    <span className="text-[12px] text-muted-foreground">{label}</span>
+                    <span className="text-[13px] font-medium text-foreground">{value}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+            <Card className="apple-card">
+              <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold text-muted-foreground">Financial Summary</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {[
+                  ["iARR", formatCompact(deal.iArr || 0)],
+                  ["Net New ARR", deal.netNewArr ? formatCompact(deal.netNewArr) : "—"],
+                  ["Prior Year ARR", deal.priorYearArr ? formatCompact(deal.priorYearArr) : "—"],
+                  ["Services Budget", deal.servicesBudget ? formatCompact(deal.servicesBudget) : "—"],
+                ].map(([label, value]) => (
+                  <div key={label as string} className="flex items-center justify-between">
+                    <span className="text-[12px] text-muted-foreground">{label}</span>
+                    <span className="text-[13px] font-bold text-foreground tabular-nums">{value}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5">
-          {activeSection === "overview" && (
-            <div className="grid gap-5 md:grid-cols-2">
-              <Card className="apple-card">
-                <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold text-muted-foreground">Deal Details</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                  {[
-                    ["Stage", deal.stage],
-                    ["Forecast Category", deal.forecastCategory || deal.forecastCategoryName || "—"],
-                    ["Close Date", deal.closeDate ? new Date(deal.closeDate).toLocaleDateString() : "—"],
-                    ["Type", deal.type || "—"],
-                    ["Owner", deal.opportunityOwnerName || deal.ownerName || "—"],
-                    ["Account", deal.accountName || deal.ultimateParentName || "—"],
-                  ].map(([label, value]) => (
-                    <div key={label as string} className="flex items-center justify-between">
-                      <span className="text-[12px] text-muted-foreground">{label}</span>
-                      <span className="text-[13px] font-medium text-foreground">{value}</span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
-              <Card className="apple-card">
-                <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold text-muted-foreground">Financial Summary</CardTitle></CardHeader>
-                <CardContent className="space-y-3">
-                  {[
-                    ["iARR", formatCompact(deal.iArr || 0)],
-                    ["Net New ARR", deal.netNewArr ? formatCompact(deal.netNewArr) : "—"],
-                    ["Prior Year ARR", deal.priorYearArr ? formatCompact(deal.priorYearArr) : "—"],
-                    ["Services Budget", deal.servicesBudget ? formatCompact(deal.servicesBudget) : "—"],
-                  ].map(([label, value]) => (
-                    <div key={label as string} className="flex items-center justify-between">
-                      <span className="text-[12px] text-muted-foreground">{label}</span>
-                      <span className="text-[13px] font-bold text-foreground tabular-nums">{value}</span>
-                    </div>
-                  ))}
-                </CardContent>
-              </Card>
+          <div className="border-t border-border/30 pt-5">
+            <div className="flex items-center gap-2 mb-3">
+              <GraduationCap className="h-4 w-4 text-violet-600" />
+              <h3 className="text-[15px] font-bold text-foreground">Deal Coach Log</h3>
+              {coachingSessions.length > 0 && (
+                <Badge variant="outline" className="text-[10px] bg-violet-50 text-violet-600 border-violet-200">{coachingSessions.length} session{coachingSessions.length !== 1 ? "s" : ""}</Badge>
+              )}
+              {!editingCoachLog && (
+                <Button variant="ghost" size="sm" className="h-7 px-2 ml-auto text-muted-foreground hover:text-foreground" onClick={() => { setEditingCoachLog(true); setCoachLogEdit(coachLogContent); }} data-testid="btn-edit-coach-log">
+                  <Edit3 className="h-3 w-3 mr-1" /> Edit
+                </Button>
+              )}
             </div>
-          )}
+            {editingCoachLog ? (
+              <div className="space-y-2">
+                <textarea
+                  value={coachLogEdit}
+                  onChange={(e) => setCoachLogEdit(e.target.value)}
+                  className="w-full min-h-[100px] p-3 text-[13px] leading-relaxed rounded-lg border border-border/60 bg-background resize-y focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                  placeholder="Add coaching insights, key findings, risk factors..."
+                  data-testid="textarea-coach-log"
+                />
+                <div className="flex items-center gap-2 justify-end">
+                  <Button variant="ghost" size="sm" className="h-7 text-[12px]" onClick={() => setEditingCoachLog(false)}>Cancel</Button>
+                  <Button size="sm" className="h-7 text-[12px] bg-violet-600 hover:bg-violet-700 text-white" onClick={() => { setEditingCoachLog(false); toast({ title: "Coach log saved" }); }} data-testid="btn-save-coach-log">
+                    <Save className="h-3 w-3 mr-1" /> Save
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {coachingSessions.length === 0 && !coachLogEdit ? (
+                  <p className="text-[13px] text-muted-foreground/60 italic py-3">No coaching sessions yet. Start a Deal Coach or Competitive Analysis session to populate this area.</p>
+                ) : (
+                  coachingSessions.slice(0, 5).map((s: any) => {
+                    const isComp = s.agentType === "competitive_analysis";
+                    return (
+                      <div key={s.id} className={`p-3 rounded-lg border ${isComp ? "border-orange-200 bg-orange-50/30" : "border-violet-200 bg-violet-50/30"}`}>
+                        <div className="flex items-center gap-2 mb-1">
+                          <Badge variant="outline" className={`text-[10px] px-1.5 ${isComp ? "bg-orange-50 text-orange-600 border-orange-200" : "bg-violet-50 text-violet-600 border-violet-200"}`}>
+                            {isComp ? "Competitive Analysis" : "Deal Coach"}
+                          </Badge>
+                          <span className="text-[11px] text-muted-foreground">{new Date(s.createdAt).toLocaleDateString()}</span>
+                          {s.likelihoodScore != null && <Badge variant="outline" className="text-[10px] px-1.5">Score: {s.likelihoodScore}</Badge>}
+                        </div>
+                        {s.coachingTheme && <p className="text-[12px] text-foreground/80 leading-relaxed">{s.coachingTheme}</p>}
+                      </div>
+                    );
+                  })
+                )}
+                {coachLogEdit && !coachingSessions.length && (
+                  <div className="p-3 rounded-lg border border-violet-200 bg-violet-50/30">
+                    <p className="text-[12px] text-foreground/80 leading-relaxed whitespace-pre-wrap">{coachLogEdit}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
-          {activeSection === "activity" && (
-            <div className="space-y-3">
-              {activities.length === 0 ? (
-                <p className="text-center text-muted-foreground text-[13px] py-8">No activities logged yet</p>
-              ) : (
-                activities.map((act: any, idx: number) => (
-                  <div key={idx} className="flex gap-3 items-start py-2 border-b border-border/20 last:border-0">
-                    <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
-                      <Clock className="h-4 w-4 text-indigo-600" />
+          <div className="border-t border-border/30 pt-5">
+            <div className="flex items-center gap-2 mb-3">
+              <MessageSquare className="h-4 w-4 text-indigo-600" />
+              <h3 className="text-[15px] font-bold text-foreground">Notes</h3>
+              <span className="text-[12px] text-muted-foreground">{notes.length}</span>
+            </div>
+            <div className="space-y-2 mb-3">
+              <textarea
+                value={newNote}
+                onChange={(e) => setNewNote(e.target.value)}
+                className="w-full min-h-[80px] p-3 text-[13px] leading-relaxed rounded-lg border border-border/60 bg-background resize-y focus:outline-none focus:ring-2 focus:ring-indigo-500/30"
+                placeholder="Add a note about this deal..."
+                data-testid="textarea-deal-note"
+              />
+              <div className="flex justify-end">
+                <Button size="sm" className="h-7 text-[12px] bg-indigo-600 hover:bg-indigo-700 text-white" onClick={saveNote} disabled={savingNote || !newNote.trim()} data-testid="btn-save-note">
+                  {savingNote ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Send className="h-3 w-3 mr-1" />} Save Note
+                </Button>
+              </div>
+            </div>
+            {notes.length > 0 && (
+              <div className="space-y-2">
+                {notes.map((note: any, idx: number) => (
+                  <div key={idx} className="p-3 rounded-lg bg-muted/30 border border-border/20">
+                    <p className="text-[13px] text-foreground leading-relaxed">{note.content}</p>
+                    <p className="text-[11px] text-muted-foreground/60 mt-1.5">{note.authorName && `${note.authorName} · `}{note.createdAt ? new Date(note.createdAt).toLocaleDateString() : ""}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="border-t border-border/30 pt-5">
+            <div className="flex items-center gap-2 mb-3">
+              <Clock className="h-4 w-4 text-blue-600" />
+              <h3 className="text-[15px] font-bold text-foreground">Activity</h3>
+              <span className="text-[12px] text-muted-foreground">{activities.length}</span>
+            </div>
+            {activities.length === 0 ? (
+              <p className="text-[13px] text-muted-foreground/60 italic py-3">No activities logged yet</p>
+            ) : (
+              <div className="space-y-2">
+                {activities.map((act: any, idx: number) => (
+                  <div key={idx} className="flex gap-3 items-start py-2 border-b border-border/10 last:border-0">
+                    <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center shrink-0 mt-0.5">
+                      <Clock className="h-3.5 w-3.5 text-blue-600" />
                     </div>
                     <div>
                       <p className="text-[13px] font-medium text-foreground">{act.type || act.activityType || "Activity"}</p>
                       <p className="text-[12px] text-muted-foreground mt-0.5">{act.description || act.notes || ""}</p>
-                      <p className="text-[11px] text-muted-foreground/60 mt-1">{act.createdAt ? new Date(act.createdAt).toLocaleDateString() : ""}</p>
+                      <p className="text-[11px] text-muted-foreground/60 mt-0.5">{act.createdAt ? new Date(act.createdAt).toLocaleDateString() : ""}</p>
                     </div>
                   </div>
-                ))
-              )}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
 
-          {activeSection === "notes" && (
-            <div className="space-y-3">
-              {notes.length === 0 ? (
-                <p className="text-center text-muted-foreground text-[13px] py-8">No notes yet</p>
-              ) : (
-                notes.map((note: any, idx: number) => (
-                  <div key={idx} className="py-2 border-b border-border/20 last:border-0">
-                    <p className="text-[13px] text-foreground">{note.content}</p>
-                    <p className="text-[11px] text-muted-foreground/60 mt-1">{note.createdAt ? new Date(note.createdAt).toLocaleDateString() : ""}</p>
-                  </div>
-                ))
-              )}
+          <div className="border-t border-border/30 pt-5">
+            <div className="flex items-center gap-2 mb-3">
+              <BarChart3 className="h-4 w-4 text-slate-600" />
+              <h3 className="text-[15px] font-bold text-foreground">Change History</h3>
+              <span className="text-[12px] text-muted-foreground">{history.length}</span>
             </div>
-          )}
-
-          {activeSection === "history" && (
-            <div className="space-y-3">
-              {history.length === 0 ? (
-                <p className="text-center text-muted-foreground text-[13px] py-8">No change history available</p>
-              ) : (
-                history.map((h: any, idx: number) => (
-                  <div key={idx} className="flex gap-3 items-start py-2 border-b border-border/20 last:border-0">
-                    <div className="w-2 h-2 rounded-full bg-indigo-300 mt-2 shrink-0" />
+            {history.length === 0 ? (
+              <p className="text-[13px] text-muted-foreground/60 italic py-3">No change history available</p>
+            ) : (
+              <div className="space-y-2">
+                {history.map((h: any, idx: number) => (
+                  <div key={idx} className="flex gap-3 items-start py-2 border-b border-border/10 last:border-0">
+                    <div className="w-2 h-2 rounded-full bg-slate-300 mt-2 shrink-0" />
                     <div>
                       <p className="text-[13px] text-foreground"><span className="font-medium">{h.field || h.fieldName || "Field"}</span> changed from <span className="text-muted-foreground">{h.oldValue || "—"}</span> to <span className="font-medium">{h.newValue || "—"}</span></p>
                       <p className="text-[11px] text-muted-foreground/60 mt-0.5">{h.changedAt || h.createdAt ? new Date(h.changedAt || h.createdAt).toLocaleDateString() : ""}</p>
                     </div>
                   </div>
-                ))
-              )}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
@@ -2383,20 +2524,30 @@ function DealCoachingTab() {
             )}
           </CardContent>
         </Card>
-      ) : (
-        <Card className="border-border/40 shadow-sm">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-[16px] flex items-center gap-2">
+      ) : null}
+
+      {sessionStarted && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center" data-testid="coaching-overlay">
+          <div className={`w-full max-w-4xl bg-background rounded-2xl shadow-2xl border ${agentType === "competitive_analysis" ? "border-orange-200" : "border-violet-200"} animate-in fade-in zoom-in-95 duration-300 h-[85vh] flex flex-col`}>
+            <div className={`flex items-center justify-between px-6 py-4 border-b ${agentType === "competitive_analysis" ? "border-orange-100 bg-orange-50/30" : "border-violet-100 bg-violet-50/30"} rounded-t-2xl shrink-0`}>
+              <div className="flex items-center gap-3">
                 {agentType === "competitive_analysis" ? (
-                  <Swords className="h-5 w-5 text-orange-500" />
+                  <div className="w-9 h-9 rounded-full bg-orange-100 flex items-center justify-center">
+                    <Swords className="h-5 w-5 text-orange-600" />
+                  </div>
                 ) : (
-                  <GraduationCap className="h-5 w-5 text-violet-500" />
+                  <div className="w-9 h-9 rounded-full bg-violet-100 flex items-center justify-center">
+                    <GraduationCap className="h-5 w-5 text-violet-600" />
+                  </div>
                 )}
-                {agentType === "competitive_analysis" ? "Competitive Analysis" : "Deal Coaching"} — {selectedDeal?.name}
-              </CardTitle>
+                <div>
+                  <h2 className="text-[16px] font-bold text-foreground">
+                    {agentType === "competitive_analysis" ? "Competitive Analysis" : "Deal Coaching"} — {selectedDeal?.name}
+                  </h2>
+                  <p className="text-[12px] text-muted-foreground">{selectedDeal?.accountName} · ${dealAmount.toLocaleString()}</p>
+                </div>
+              </div>
               <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-[11px]">${dealAmount.toLocaleString()}</Badge>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -2407,16 +2558,18 @@ function DealCoachingTab() {
                   <RotateCcw className="h-3.5 w-3.5 mr-1" />
                   New Session
                 </Button>
+                <Button variant="ghost" size="sm" onClick={resetSession} className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" data-testid="button-close-coaching">
+                  <X className="h-4 w-4" />
+                </Button>
               </div>
             </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div ref={chatRef} className="max-h-[60vh] overflow-y-auto px-6 py-4 space-y-4" data-testid="coaching-chat-area">
+
+            <div ref={chatRef} className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-4" data-testid="coaching-chat-area">
               {messages.map((msg, idx) => (
                 <div key={idx} className={`flex gap-3 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                   {msg.role === "assistant" && (
-                    <div className="flex-shrink-0 w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center mt-0.5">
-                      <Bot className="h-4 w-4 text-violet-600" />
+                    <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center mt-0.5 ${agentType === "competitive_analysis" ? "bg-orange-100" : "bg-violet-100"}`}>
+                      <Bot className={`h-4 w-4 ${agentType === "competitive_analysis" ? "text-orange-600" : "text-violet-600"}`} />
                     </div>
                   )}
                   <div className={`max-w-[80%] rounded-xl px-4 py-3 ${
@@ -2431,7 +2584,7 @@ function DealCoachingTab() {
                     )}
                   </div>
                   {msg.role === "user" && (
-                    <div className="flex-shrink-0 w-7 h-7 rounded-full bg-indigo-100 flex items-center justify-center mt-0.5">
+                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center mt-0.5">
                       <User className="h-4 w-4 text-indigo-600" />
                     </div>
                   )}
@@ -2439,8 +2592,8 @@ function DealCoachingTab() {
               ))}
               {isStreaming && messages.length > 0 && messages[messages.length - 1].content === "" && (
                 <div className="flex gap-3">
-                  <div className="flex-shrink-0 w-7 h-7 rounded-full bg-violet-100 flex items-center justify-center">
-                    <Bot className="h-4 w-4 text-violet-600" />
+                  <div className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${agentType === "competitive_analysis" ? "bg-orange-100" : "bg-violet-100"}`}>
+                    <Bot className={`h-4 w-4 ${agentType === "competitive_analysis" ? "text-orange-600" : "text-violet-600"}`} />
                   </div>
                   <div className="bg-muted/50 border border-border/40 rounded-xl px-4 py-3">
                     <div className="flex items-center gap-2 text-muted-foreground">
@@ -2452,10 +2605,10 @@ function DealCoachingTab() {
               )}
             </div>
 
-            <div className="border-t border-border/40 px-4 py-3">
+            <div className="border-t border-border/40 px-5 py-3 shrink-0 rounded-b-2xl">
               {viewingPastSession ? (
                 <div className="text-center py-2">
-                  <p className="text-[12px] text-muted-foreground mb-2">This session is completed. You can review the conversation and scorecard above.</p>
+                  <p className="text-[12px] text-muted-foreground mb-2">This session is completed. You can review the conversation above.</p>
                   <Button variant="outline" size="sm" onClick={startSession} className="text-[12px]" data-testid="button-new-session-from-past">
                     Start New Session
                   </Button>
@@ -2470,14 +2623,14 @@ function DealCoachingTab() {
                       onChange={(e) => setInput(e.target.value)}
                       onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
                       disabled={isStreaming}
-                      className="flex-1 h-10 text-[14px]"
+                      className="flex-1 h-11 text-[14px]"
                       data-testid="input-coaching-message"
                     />
                     <Button
                       onClick={sendMessage}
                       disabled={isStreaming || !input.trim()}
                       size="sm"
-                      className="h-10 px-4 bg-violet-600 hover:bg-violet-700 text-white"
+                      className={`h-11 px-5 text-white ${agentType === "competitive_analysis" ? "bg-orange-600 hover:bg-orange-700" : "bg-violet-600 hover:bg-violet-700"}`}
                       data-testid="button-send-coaching"
                     >
                       <Send className="h-4 w-4" />
@@ -2502,24 +2655,14 @@ function DealCoachingTab() {
                 </>
               )}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
     </div>
   );
 }
 
 function ForecastCalendarTab() {
-  const [inspectingOpp, setInspectingOpp] = useState<MyOpp | null>(null);
-  const [selectedQuarter, setSelectedQuarter] = useState<string | null>(null);
-  const [quarterCalls, setQuarterCalls] = useState<Record<string, number>>({});
-  const [editingQuarter, setEditingQuarter] = useState<string | null>(null);
-  const [quarterViewMode, setQuarterViewMode] = useState<"fy" | "next4">("fy");
-  const [editCallValue, setEditCallValue] = useState("");
-  const [calendarFilter, setCalendarFilter] = useState("All");
-  const [calendarSearch, setCalendarSearch] = useState("");
-  const { toast } = useToast();
-
   const { data: opps = [], isLoading } = useQuery<MyOpp[]>({
     queryKey: ["/api/ae/my-opportunities"],
     queryFn: async () => {
@@ -2530,354 +2673,30 @@ function ForecastCalendarTab() {
     staleTime: 60_000,
   });
 
-  const { data: tenantSettings } = useQuery<{ fiscalYearStart?: string }>({
-    queryKey: ["/api/tenant/settings"],
-    queryFn: async () => {
-      const res = await authFetch("/api/tenant/settings");
-      if (!res.ok) return {};
-      return res.json();
-    },
-    staleTime: 300_000,
-  });
-
-  const fiscalYearStart = tenantSettings?.fiscalYearStart || "Feb";
-  const allQuarters = generateFiscalQuartersWithDates(fiscalYearStart, 8);
-  const currentIdx = allQuarters.findIndex(q => q.isCurrent);
-  const fyPrefix = currentIdx >= 0 ? allQuarters[currentIdx].value.split("-")[0] : allQuarters[0]?.value.split("-")[0] || "FY";
-
-  const fyQuartersRaw = allQuarters.filter(q => q.value.startsWith(fyPrefix)).slice(0, 4);
-  const next4Raw = currentIdx >= 0 ? allQuarters.slice(currentIdx, currentIdx + 4) : fyQuartersRaw;
-  const selectedRaw = quarterViewMode === "next4" ? next4Raw : fyQuartersRaw;
-
-  const quarters = selectedRaw.map(q => ({
-    key: q.value,
-    label: q.value.split("-")[1],
-    fullLabel: q.label,
-    start: new Date(q.start),
-    end: new Date(q.end),
-    isCurrent: q.isCurrent,
+  const territoryOpps: TerritoryOpp[] = opps.map(o => ({
+    id: o.id,
+    opportunityId: o.opportunityId,
+    name: o.name,
+    accountName: o.accountName,
+    accountIdLong: o.accountIdLong,
+    ultimateParentIdLong: o.ultimateParentIdLong,
+    ultimateParentName: o.ultimateParentName,
+    stage: o.stage,
+    forecastCategory: o.forecastCategory,
+    type: o.type,
+    dealType: o.dealType,
+    iArr: o.iArr,
+    closeDate: o.closeDate,
+    territoryRegion: o.territoryRegion,
+    parentDealOppId: o.parentDealOppId,
+    isDeal: o.isDeal,
   }));
 
-  const fyLabel = fyPrefix.replace("FY", "FY ");
-
-  const activeQKey = selectedQuarter || quarters.find(q => q.isCurrent)?.key || quarters[0]?.key;
-  const activeQ = quarters.find(q => q.key === activeQKey) || quarters[0];
-
-  const topLevel = opps.filter(o => !o.parentDealOppId);
-
-  const getQuarterStats = (q: typeof quarters[0]) => {
-    const qOpps = topLevel.filter(o => {
-      if (!o.closeDate) return false;
-      const d = new Date(o.closeDate);
-      return d >= q.start && d <= q.end;
-    });
-    const closedWon = qOpps.filter(o => o.stage.toLowerCase().includes("closed won"));
-    const open = qOpps.filter(o => !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost"));
-    const committed = open.filter(o => o.forecastCategory === "Committed" || o.forecastCategory === "Commit");
-    const probable = open.filter(o => o.forecastCategory === "Probable");
-    const closedWonTotal = closedWon.reduce((s, o) => s + o.iArr, 0);
-    const committedTotal = committed.reduce((s, o) => s + o.iArr, 0);
-    const probableTotal = probable.reduce((s, o) => s + o.iArr, 0);
-    const pipeline = qOpps.reduce((s, o) => s + o.iArr, 0);
-    const mathForecast = closedWonTotal + committedTotal + probableTotal;
-    return { closedWonTotal, committedTotal, probableTotal, mathForecast, pipeline, dealCount: qOpps.length };
-  };
-
-  const activeStats = activeQ ? getQuarterStats(activeQ) : { closedWonTotal: 0, committedTotal: 0, probableTotal: 0, mathForecast: 0, pipeline: 0, dealCount: 0 };
-  const myCall = quarterCalls[activeQKey] ?? activeStats.mathForecast;
-  const variance = myCall - activeStats.mathForecast;
-  const dealCoverage = activeStats.mathForecast > 0 ? activeStats.pipeline / activeStats.mathForecast : 0;
-
-  const handleSaveQuarterCall = () => {
-    const val = parseFloat(editCallValue);
-    if (!isNaN(val) && editingQuarter) {
-      setQuarterCalls(prev => ({ ...prev, [editingQuarter]: val }));
-      toast({ title: `${editingQuarter} call saved` });
-    }
-    setEditingQuarter(null);
-  };
-
-  const filterCategories = ["All", "Closed Won", "Committed", "Probable", "Upside", "Pipeline"];
-
-  const getFilteredOpps = () => {
-    if (!activeQ) return [];
-    let qOpps = topLevel.filter(o => {
-      if (!o.closeDate) return false;
-      const d = new Date(o.closeDate);
-      return d >= activeQ.start && d <= activeQ.end;
-    });
-    if (calendarFilter !== "All") {
-      qOpps = qOpps.filter(o => {
-        if (calendarFilter === "Closed Won") return o.stage.toLowerCase().includes("closed won");
-        if (calendarFilter === "Committed") return o.forecastCategory === "Committed" || o.forecastCategory === "Commit";
-        if (calendarFilter === "Pipeline") return !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost");
-        return o.forecastCategory === calendarFilter;
-      });
-    }
-    if (calendarSearch) {
-      const s = calendarSearch.toLowerCase();
-      qOpps = qOpps.filter(o => o.name.toLowerCase().includes(s) || (o.accountName || o.ultimateParentName || "").toLowerCase().includes(s));
-    }
-    return qOpps.sort((a, b) => b.iArr - a.iArr);
-  };
-
-  const filteredOpps = getFilteredOpps();
-
-  const stageBadge = (stage: string) => {
-    if (stage === "Closed Won Booked" || stage === "Closed Won Pending") return "bg-emerald-100 text-emerald-700 border-emerald-200";
-    if (stage.toLowerCase().includes("closed") || stage.toLowerCase().includes("lost")) return "bg-red-100 text-red-700 border-red-200";
-    return "bg-blue-100 text-blue-700 border-blue-200";
-  };
-
-  if (isLoading) {
-    return <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-blue-500" /></div>;
-  }
-
-  return (
-    <div className="space-y-6" data-testid="forecast-calendar-tab">
-      <div className="flex items-center gap-4 flex-wrap">
-        <div className="flex items-center gap-1 bg-muted/30 rounded-lg p-0.5 border border-border/40 text-[12px]">
-          <button
-            onClick={() => { setQuarterViewMode("fy"); setSelectedQuarter(null); }}
-            className={`px-3 py-1.5 rounded-md font-semibold transition-all cursor-pointer ${
-              quarterViewMode === "fy"
-                ? "bg-white text-indigo-700 shadow-sm border border-indigo-200"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-            data-testid="toggle-fy-view"
-          >
-            {fyLabel}
-          </button>
-          <button
-            onClick={() => { setQuarterViewMode("next4"); setSelectedQuarter(null); }}
-            className={`px-3 py-1.5 rounded-md font-semibold transition-all cursor-pointer ${
-              quarterViewMode === "next4"
-                ? "bg-white text-indigo-700 shadow-sm border border-indigo-200"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-            data-testid="toggle-next4-view"
-          >
-            Next 4 Quarters
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5 bg-muted/40 rounded-xl p-1 border border-border/50">
-          {quarters.map((q) => (
-            <button
-              key={q.key}
-              onClick={() => setSelectedQuarter(q.key)}
-              className={`px-4 py-2 text-[13px] font-bold rounded-lg transition-all cursor-pointer ${
-                activeQKey === q.key
-                  ? "bg-indigo-600 text-white shadow-md"
-                  : "text-muted-foreground hover:text-foreground hover:bg-background/80"
-              }`}
-              data-testid={`tab-quarter-${q.label}`}
-            >
-              {q.label}
-              {q.isCurrent && <span className="ml-1 text-[9px] opacity-80 font-semibold">(Now)</span>}
-            </button>
-          ))}
-        </div>
-        <span className="text-[13px] text-muted-foreground">
-          {activeQ && `${activeQ.start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} — ${activeQ.end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
-        </span>
-      </div>
-
-      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-        <Card className="apple-card border-indigo-200">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-semibold text-muted-foreground flex items-center gap-2"><BarChart3 className="h-4 w-4 text-indigo-500" />Math Forecast</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-[26px] font-bold text-foreground tabular-nums" style={{ letterSpacing: "-0.02em" }}>{formatCompact(activeStats.mathForecast)}</div>
-            <p className="text-[11px] text-muted-foreground mt-1">Won + Committed + Probable</p>
-          </CardContent>
-        </Card>
-
-        <Card className={`apple-card ${editingQuarter === activeQKey ? "border-indigo-400 ring-1 ring-indigo-200" : "border-violet-200"}`}>
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-[13px] font-semibold text-muted-foreground flex items-center gap-2"><DollarSign className="h-4 w-4 text-violet-500" />My Call</CardTitle>
-              {editingQuarter !== activeQKey && (
-                <Button variant="ghost" size="sm" onClick={() => { setEditingQuarter(activeQKey); setEditCallValue(myCall.toString()); }} className="h-7 px-2 text-muted-foreground hover:text-foreground" data-testid="button-edit-call">
-                  <Edit3 className="h-3 w-3" />
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent>
-            {editingQuarter === activeQKey ? (
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <DollarSign className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input type="number" value={editCallValue} onChange={(e) => setEditCallValue(e.target.value)} className="pl-8 h-9 text-[15px] font-bold" autoFocus onKeyDown={(e) => { if (e.key === "Enter") handleSaveQuarterCall(); if (e.key === "Escape") setEditingQuarter(null); }} data-testid="input-my-call" />
-                </div>
-                <Button onClick={handleSaveQuarterCall} size="sm" className="h-9 px-3 bg-violet-600 hover:bg-violet-700 text-white" data-testid="button-save-call">
-                  <Save className="h-4 w-4" />
-                </Button>
-              </div>
-            ) : (
-              <>
-                <div className="text-[26px] font-bold text-violet-700 tabular-nums" style={{ letterSpacing: "-0.02em" }}>{formatCompact(myCall)}</div>
-                <p className="text-[11px] text-muted-foreground mt-1">{quarterCalls[activeQKey] != null ? "Your submitted call" : "Defaults to math forecast"}</p>
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className={`apple-card ${variance > 0 ? "border-emerald-200" : variance < 0 ? "border-red-200" : "border-border"}`}>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-semibold text-muted-foreground flex items-center gap-2"><TrendingUp className="h-4 w-4 text-foreground/60" />Variance</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className={`text-[26px] font-bold tabular-nums ${variance > 0 ? "text-emerald-600" : variance < 0 ? "text-red-600" : "text-foreground"}`} style={{ letterSpacing: "-0.02em" }}>
-              {variance >= 0 ? "+" : ""}{formatCompact(variance)}
-            </div>
-            <p className="text-[11px] text-muted-foreground mt-1">My Call vs Math Forecast</p>
-          </CardContent>
-        </Card>
-
-        <Card className={`apple-card ${dealCoverage >= 3 ? "border-emerald-200" : dealCoverage >= 2 ? "border-amber-200" : "border-red-200"}`}>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-[13px] font-semibold text-muted-foreground flex items-center gap-2"><Target className="h-4 w-4 text-amber-500" />Deal Coverage</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className={`text-[26px] font-bold tabular-nums ${dealCoverage >= 3 ? "text-emerald-600" : dealCoverage >= 2 ? "text-amber-600" : "text-red-600"}`} style={{ letterSpacing: "-0.02em" }}>
-              {dealCoverage.toFixed(1)}x
-            </div>
-            <p className="text-[11px] text-muted-foreground mt-1">Pipeline / Forecast ({activeStats.dealCount} deals)</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="apple-card overflow-hidden">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-[15px] font-bold">iARR Calls by Quarter</CardTitle>
-        </CardHeader>
-
-        <div className="px-6 pb-4">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            {quarters.map(q => {
-              const stats = getQuarterStats(q);
-              const qCall = quarterCalls[q.key] ?? stats.mathForecast;
-              const isEditing = editingQuarter === q.key && q.key !== activeQKey;
-              return (
-                <div key={q.key} className={`rounded-lg border px-3 py-2.5 ${q.key === activeQKey ? "bg-indigo-50/50 border-indigo-200" : "bg-muted/20 border-border/40"}`}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-[11px] font-semibold text-muted-foreground uppercase">{q.label}</span>
-                    {q.isCurrent && <span className="text-[9px] bg-indigo-600 text-white px-1 py-0.5 rounded font-semibold">NOW</span>}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">Math: <span className="font-semibold text-foreground">{formatCompact(stats.mathForecast)}</span></div>
-                  <div className="text-[11px] text-muted-foreground flex items-center gap-1">
-                    Call:
-                    {isEditing ? (
-                      <div className="flex items-center gap-1">
-                        <Input type="number" value={editCallValue} onChange={(e) => setEditCallValue(e.target.value)} className="h-5 w-20 text-[11px] px-1" autoFocus onKeyDown={(e) => { if (e.key === "Enter") handleSaveQuarterCall(); if (e.key === "Escape") setEditingQuarter(null); }} />
-                        <button onClick={handleSaveQuarterCall} className="text-violet-600 hover:text-violet-700 cursor-pointer"><Save className="h-3 w-3" /></button>
-                      </div>
-                    ) : (
-                      <>
-                        <span className="font-semibold text-violet-700">{formatCompact(qCall)}</span>
-                        {q.key !== activeQKey && (
-                          <button onClick={() => { setEditingQuarter(q.key); setEditCallValue(qCall.toString()); }} className="text-muted-foreground hover:text-foreground cursor-pointer"><Edit3 className="h-2.5 w-2.5" /></button>
-                        )}
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-            <div className="rounded-lg border bg-muted/10 border-border/40 px-3 py-2.5">
-              <div className="text-[11px] font-semibold text-muted-foreground uppercase mb-1">{quarterViewMode === "fy" ? "Full Year" : "Total"}</div>
-              <div className="text-[11px] text-muted-foreground">Math: <span className="font-semibold text-foreground">{formatCompact(quarters.reduce((s, q) => s + getQuarterStats(q).mathForecast, 0))}</span></div>
-              <div className="text-[11px] text-muted-foreground">Call: <span className="font-semibold text-violet-700">{formatCompact(quarters.reduce((s, q) => s + (quarterCalls[q.key] ?? getQuarterStats(q).mathForecast), 0))}</span></div>
-            </div>
-          </div>
-        </div>
-
-        <div className="px-6 pb-3 flex items-center gap-3 flex-wrap">
-          <div className="inline-flex items-center rounded-lg border border-border/60 overflow-hidden bg-muted/30">
-            {filterCategories.map(cat => (
-              <button
-                key={cat}
-                onClick={() => setCalendarFilter(cat)}
-                className={`px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${calendarFilter === cat ? "bg-indigo-600 text-white" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
-                data-testid={`filter-forecast-${cat.toLowerCase().replace(/\s/g, "-")}`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-          <div className="relative flex-1 min-w-[200px] max-w-[320px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input placeholder="Search deals..." value={calendarSearch} onChange={(e) => setCalendarSearch(e.target.value)} className="pl-9 h-8 rounded-lg border-border/60 bg-background text-[13px]" data-testid="input-forecast-search" />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full" data-testid="forecast-deals-table">
-            <thead>
-              <tr className="border-b border-border/40 border-t border-border/20">
-                <th className="text-left px-6 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Opportunity</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account</th>
-                <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">iARR</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Stage</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Forecast</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Close Date</th>
-                <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-                  <span className="flex items-center gap-1">AI Risk <AlertTriangle className="h-3 w-3 text-amber-400" /></span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredOpps.length === 0 ? (
-                <tr><td colSpan={7} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No deals match your filters</td></tr>
-              ) : filteredOpps.map(o => (
-                <tr key={o.opportunityId} className="border-b border-border/20 hover:bg-indigo-50/30 transition-colors cursor-pointer" onClick={() => setInspectingOpp(o)} data-testid={`forecast-row-${o.opportunityId}`}>
-                  <td className="px-6 py-3">
-                    <div className="flex items-center gap-2">
-                      {o.isDeal && <Layers className="h-3.5 w-3.5 text-indigo-500 shrink-0" />}
-                      <span className="text-[13px] font-medium text-foreground truncate max-w-[220px]">{o.name}</span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-[12px] text-muted-foreground truncate block max-w-[160px]">{o.accountName || o.ultimateParentName}</span>
-                  </td>
-                  <td className="px-4 py-3 text-right text-[13px] tabular-nums font-semibold">{formatCompact(o.iArr)}</td>
-                  <td className="px-4 py-3">
-                    <Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(o.stage)}`}>{o.isDeal ? "Deal" : o.stage}</Badge>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-[12px] text-muted-foreground">{o.forecastCategory}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? new Date(o.closeDate).toLocaleDateString() : "—"}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-[11px] text-muted-foreground/50 italic">Coming soon</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {filteredOpps.length > 0 && (
-          <div className="px-6 py-3 border-t border-border/30 flex items-center justify-between">
-            <span className="text-[12px] text-muted-foreground">{filteredOpps.length} deal{filteredOpps.length !== 1 ? "s" : ""}</span>
-            <span className="text-[13px] font-bold tabular-nums">{formatCompact(filteredOpps.reduce((s, o) => s + o.iArr, 0))}</span>
-          </div>
-        )}
-      </Card>
-
-      {inspectingOpp && (
-        <DealInspectionPanel opp={inspectingOpp} onClose={() => setInspectingOpp(null)} />
-      )}
-    </div>
-  );
+  return <ForecastCalendarView opps={territoryOpps} showOwner={false} testIdPrefix="ae-forecast" isLoading={isLoading} />;
 }
 
 export default function AEWorkspace() {
-  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "forecast-calendar">("my-owned");
+  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "forecast-calendar" | "deal-coaching">("my-owned");
   const [search, setSearch] = useState("");
 
   const subtitles: Record<string, string> = {
@@ -2885,6 +2704,7 @@ export default function AEWorkspace() {
     "my-opps": "Your deals — select, coach, and create deal groups",
     "forecast-calendar": "Your forecast and fiscal calendar view",
     voice: "Voice of the Field — QMI Interviews",
+    "deal-coaching": "AI-powered deal coaching and competitive analysis",
   };
 
   return (
@@ -2921,6 +2741,7 @@ export default function AEWorkspace() {
           { key: "my-owned" as const, label: "My Accounts", icon: Building2 },
           { key: "my-opps" as const, label: "My Deals", icon: FileText },
           { key: "forecast-calendar" as const, label: "Forecast & Calendar", icon: CalendarDays },
+          { key: "deal-coaching" as const, label: "Deal Coaching", icon: GraduationCap },
           { key: "voice" as const, label: "Voice of the Field", icon: Mic },
         ]).map((tab, i) => (
           <button
@@ -2943,7 +2764,7 @@ export default function AEWorkspace() {
         ))}
       </div>
 
-      {activeTab === "my-owned" ? <MyOwnedAccountsTab search={search} /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "forecast-calendar" ? <ForecastCalendarTab /> : <VoiceOfFieldTab />}
+      {activeTab === "my-owned" ? <MyOwnedAccountsTab search={search} /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "forecast-calendar" ? <ForecastCalendarTab /> : activeTab === "deal-coaching" ? <DealCoachingTab /> : <VoiceOfFieldTab />}
     </div>
   );
 }
