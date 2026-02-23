@@ -9,6 +9,7 @@ RevPulse is a multi-tenant SaaS revenue intelligence platform designed to provid
 - Dashboard KPI cards are draggable (dnd-kit)
 - Forecast page shows territory hierarchy with quota, closed won, committed/probable/upside pipeline, mathematical forecast (closed won + committed + probable), manual "My Call" entry with variance
 - Opportunities are the lowest level entity: each has opportunityId, name, customerName, customerNumber, status (open/closed), iArr (dollars), forecastTag (committed/probable/upside)
+- Deals group opportunities: parentDealOppId links child opps to a deal (isDeal=true). Nested group rendering in AE Workspace with expand/collapse. Removing an opp from a deal recalculates deal total. KPI totals exclude child opps to prevent double-counting. Default login password: betatest321
 - All open opportunities = pipeline, closed = closed won
 - Mathematical forecast = closed won + committed + probable
 - Design: Inter for UI, Outfit for headings, deep indigo/slate professional palette

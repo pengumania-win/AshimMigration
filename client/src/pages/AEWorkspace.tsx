@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import {
@@ -34,6 +34,9 @@ import {
   RotateCcw,
   SlidersHorizontal,
   X,
+  ChevronRight,
+  Unlink,
+  Layers,
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 
@@ -293,6 +296,8 @@ interface MyOpp {
   territoryUltimateGeo: string;
   territoryArea: string;
   territoryRegion: string;
+  parentDealOppId: string | null;
+  isDeal: boolean;
 }
 
 interface MyAccount {
@@ -465,6 +470,32 @@ function MyOpportunitiesTab() {
     },
   });
 
+  const [expandedDeals, setExpandedDeals] = useState<Set<string>>(new Set());
+
+  const removeFromDealMutation = useMutation({
+    mutationFn: async (opportunityId: string) => {
+      const res = await apiRequest("POST", "/api/ae/remove-from-deal", { opportunityId });
+      if (!res.ok) throw new Error("Failed to remove from deal");
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Removed", description: "Opportunity removed from deal." });
+      queryClient.invalidateQueries({ queryKey: ["/api/ae/my-opportunities"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/ae/my-accounts"] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to remove from deal", variant: "destructive" });
+    },
+  });
+
+  const toggleDealExpand = (dealOppId: string) => {
+    setExpandedDeals(prev => {
+      const next = new Set(prev);
+      if (next.has(dealOppId)) next.delete(dealOppId); else next.add(dealOppId);
+      return next;
+    });
+  };
+
   const uniqueStages = Array.from(new Set(opps.map(o => o.stage).filter(Boolean))).sort();
   const uniqueForecasts = Array.from(new Set(opps.map(o => o.forecastCategory).filter(Boolean))).sort();
   const uniqueTypes = Array.from(new Set(opps.map(o => o.type).filter(Boolean))).sort();
@@ -503,32 +534,36 @@ function MyOpportunitiesTab() {
     });
   };
 
+  const topLevelFiltered = filtered.filter(o => !o.parentDealOppId);
+
   const toggleAll = () => {
-    if (selectedIds.size === filtered.length) {
+    if (selectedIds.size === topLevelFiltered.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(filtered.map(o => o.opportunityId)));
+      setSelectedIds(new Set(topLevelFiltered.map(o => o.opportunityId)));
     }
   };
 
   const selectedOpps = opps.filter(o => selectedIds.has(o.opportunityId));
-  const selectedAccounts = Array.from(new Set(selectedOpps.map(o => o.ultimateParentName || o.accountName)));
+  const linkableSelected = selectedOpps.filter(o => !o.parentDealOppId && !o.isDeal);
+  const selectedAccounts = Array.from(new Set(linkableSelected.map(o => o.ultimateParentName || o.accountName)));
   const selectedTotal = selectedOpps.reduce((s, o) => s + o.iArr, 0);
 
   const handleCreateDeal = () => {
-    const firstSelected = selectedOpps[0];
+    const firstSelected = linkableSelected[0];
+    if (!firstSelected) return;
     createDealMutation.mutate({
       name: dealForm.name,
       accountName: selectedAccounts.join(" + "),
       accountIdLong: firstSelected?.accountIdLong,
       ultimateParentIdLong: firstSelected?.ultimateParentIdLong,
       ultimateParentName: selectedAccounts.join(" + "),
-      iArr: dealForm.iArr || selectedTotal,
+      iArr: dealForm.iArr || linkableSelected.reduce((s, o) => s + o.iArr, 0),
       closeDate: dealForm.closeDate,
       stage: dealForm.stage,
       forecastCategory: dealForm.forecastCategory,
       type: dealForm.type,
-      linkedOpportunityIds: Array.from(selectedIds),
+      linkedOpportunityIds: linkableSelected.map(o => o.opportunityId),
       territoryUltimateGeo: firstSelected?.territoryUltimateGeo,
       territoryArea: firstSelected?.territoryArea,
       territoryRegion: firstSelected?.territoryRegion,
@@ -661,18 +696,30 @@ function MyOpportunitiesTab() {
   return (
     <div className="space-y-6">
       <div className="grid gap-5 md:grid-cols-3" data-testid="opps-kpi-cards">
-        <Card className="apple-card">
-          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">My Opportunities</CardTitle></CardHeader>
-          <CardContent><div className="text-[32px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{opps.length}</div></CardContent>
-        </Card>
-        <Card className="apple-card">
-          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Total Value</CardTitle></CardHeader>
-          <CardContent><div className="text-[32px] font-bold tracking-tight text-blue-600" style={{ letterSpacing: "-0.02em" }}>{formatCompact(opps.reduce((s, o) => s + o.iArr, 0))}</div></CardContent>
-        </Card>
-        <Card className="apple-card">
-          <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Unique Accounts</CardTitle></CardHeader>
-          <CardContent><div className="text-[32px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{new Set(opps.map(o => o.ultimateParentIdLong || o.accountIdLong)).size}</div></CardContent>
-        </Card>
+        {(() => {
+          const topLevel = opps.filter(o => !o.parentDealOppId);
+          const totalValue = topLevel.reduce((s, o) => s + o.iArr, 0);
+          const deals = opps.filter(o => o.isDeal);
+          return (
+            <>
+              <Card className="apple-card">
+                <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">My Opportunities</CardTitle></CardHeader>
+                <CardContent>
+                  <div className="text-[32px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{topLevel.length}</div>
+                  {deals.length > 0 && <p className="text-[12px] text-muted-foreground mt-1">{deals.length} deal{deals.length > 1 ? "s" : ""} grouping {opps.filter(o => o.parentDealOppId).length} opps</p>}
+                </CardContent>
+              </Card>
+              <Card className="apple-card">
+                <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Total Value</CardTitle></CardHeader>
+                <CardContent><div className="text-[32px] font-bold tracking-tight text-blue-600" style={{ letterSpacing: "-0.02em" }}>{formatCompact(totalValue)}</div></CardContent>
+              </Card>
+              <Card className="apple-card">
+                <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">Unique Accounts</CardTitle></CardHeader>
+                <CardContent><div className="text-[32px] font-bold tracking-tight" style={{ letterSpacing: "-0.02em" }}>{new Set(topLevel.map(o => o.ultimateParentIdLong || o.accountIdLong)).size}</div></CardContent>
+              </Card>
+            </>
+          );
+        })()}
       </div>
 
       <div className="space-y-3">
@@ -776,7 +823,7 @@ function MyOpportunitiesTab() {
                 <thead>
                   <tr className="border-b border-border/40">
                     <th className="w-10 px-4 py-3">
-                      <input type="checkbox" checked={filtered.length > 0 && selectedIds.size === filtered.length} onChange={toggleAll} className="rounded border-border" data-testid="checkbox-select-all" />
+                      <input type="checkbox" checked={filtered.filter(o => !o.parentDealOppId).length > 0 && selectedIds.size === filtered.filter(o => !o.parentDealOppId).length} onChange={toggleAll} className="rounded border-border" data-testid="checkbox-select-all" />
                     </th>
                     <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Opportunity</th>
                     <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account</th>
@@ -784,36 +831,107 @@ function MyOpportunitiesTab() {
                     <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Stage</th>
                     <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Forecast</th>
                     <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Close Date</th>
+                    <th className="w-10"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.length === 0 ? (
-                    <tr><td colSpan={7} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No opportunities match</td></tr>
-                  ) : (
-                    filtered.sort((a, b) => b.iArr - a.iArr).map(opp => (
-                      <tr key={opp.opportunityId} className={`border-b border-border/20 hover:bg-muted/40 transition-colors ${selectedIds.has(opp.opportunityId) ? "bg-indigo-50/50" : ""}`} data-testid={`row-opp-${opp.opportunityId}`}>
-                        <td className="w-10 px-4 py-3">
-                          <input type="checkbox" checked={selectedIds.has(opp.opportunityId)} onChange={() => toggleSelect(opp.opportunityId)} className="rounded border-border" />
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="text-[14px] font-medium text-foreground">{opp.name}</span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="text-[13px] text-muted-foreground">{opp.accountName || opp.ultimateParentName}</span>
-                        </td>
-                        <td className="px-4 py-3 text-right text-[14px] tabular-nums font-medium">{formatCompact(opp.iArr)}</td>
-                        <td className="px-4 py-3">
-                          <Badge variant="outline" className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(opp.stage)}`}>{opp.stage}</Badge>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="text-[13px] text-muted-foreground">{opp.forecastCategory}</span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="text-[13px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "—"}</span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                  {(() => {
+                    const parentIds = new Set(filtered.filter(o => o.isDeal).map(o => o.opportunityId));
+                    const childrenMap = new Map<string, MyOpp[]>();
+                    const orphans: MyOpp[] = [];
+                    filtered.filter(o => o.parentDealOppId).forEach(o => {
+                      if (parentIds.has(o.parentDealOppId!)) {
+                        const children = childrenMap.get(o.parentDealOppId!) || [];
+                        children.push(o);
+                        childrenMap.set(o.parentDealOppId!, children);
+                      } else {
+                        orphans.push(o);
+                      }
+                    });
+                    const topLevel = [...filtered.filter(o => !o.parentDealOppId), ...orphans].sort((a, b) => b.iArr - a.iArr);
+
+                    if (topLevel.length === 0) {
+                      return <tr><td colSpan={8} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No opportunities match</td></tr>;
+                    }
+
+                    return topLevel.map(opp => {
+                      const children = childrenMap.get(opp.opportunityId) || [];
+                      const isExpanded = expandedDeals.has(opp.opportunityId);
+                      const isDealRow = opp.isDeal && children.length > 0;
+
+                      return (
+                        <React.Fragment key={opp.opportunityId}>
+                          <tr className={`border-b border-border/20 hover:bg-muted/40 transition-colors ${selectedIds.has(opp.opportunityId) ? "bg-indigo-50/50" : ""} ${isDealRow ? "bg-gradient-to-r from-indigo-50/30 to-transparent" : ""}`} data-testid={`row-opp-${opp.opportunityId}`}>
+                            <td className="w-10 px-4 py-3">
+                              <input type="checkbox" checked={selectedIds.has(opp.opportunityId)} onChange={() => toggleSelect(opp.opportunityId)} className="rounded border-border" />
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-2">
+                                {isDealRow && (
+                                  <button onClick={() => toggleDealExpand(opp.opportunityId)} className="p-0.5 rounded hover:bg-muted transition-colors cursor-pointer" data-testid={`toggle-deal-${opp.opportunityId}`}>
+                                    <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                                  </button>
+                                )}
+                                {isDealRow && <Layers className="h-4 w-4 text-indigo-500 shrink-0" />}
+                                <div>
+                                  <span className={`text-[14px] font-medium text-foreground ${isDealRow ? "text-indigo-700" : ""}`}>{opp.name}</span>
+                                  {isDealRow && <span className="text-[11px] text-muted-foreground ml-2">({children.length} opps)</span>}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="text-[13px] text-muted-foreground">{opp.accountName || opp.ultimateParentName}</span>
+                            </td>
+                            <td className="px-4 py-3 text-right text-[14px] tabular-nums font-medium">{formatCompact(opp.iArr)}</td>
+                            <td className="px-4 py-3">
+                              <Badge variant="outline" className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(opp.stage)}`}>{isDealRow ? "Deal" : opp.stage}</Badge>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="text-[13px] text-muted-foreground">{opp.forecastCategory}</span>
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="text-[13px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "—"}</span>
+                            </td>
+                            <td className="w-10"></td>
+                          </tr>
+                          {isDealRow && isExpanded && children.sort((a, b) => b.iArr - a.iArr).map(child => (
+                            <tr key={child.opportunityId} className="border-b border-border/10 bg-muted/20 hover:bg-muted/40 transition-colors" data-testid={`row-child-${child.opportunityId}`}>
+                              <td className="w-10 px-4 py-2.5">
+                                <input type="checkbox" checked={selectedIds.has(child.opportunityId)} onChange={() => toggleSelect(child.opportunityId)} className="rounded border-border" />
+                              </td>
+                              <td className="px-4 py-2.5 pl-14">
+                                <span className="text-[13px] text-foreground/80">{child.name}</span>
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <span className="text-[12px] text-muted-foreground">{child.accountName || child.ultimateParentName}</span>
+                              </td>
+                              <td className="px-4 py-2.5 text-right text-[13px] tabular-nums text-foreground/80">{formatCompact(child.iArr)}</td>
+                              <td className="px-4 py-2.5">
+                                <Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(child.stage)}`}>{child.stage}</Badge>
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <span className="text-[12px] text-muted-foreground">{child.forecastCategory}</span>
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <span className="text-[12px] text-muted-foreground tabular-nums">{child.closeDate ? new Date(child.closeDate).toLocaleDateString() : "—"}</span>
+                              </td>
+                              <td className="w-10 px-2 py-2.5">
+                                <button
+                                  onClick={() => removeFromDealMutation.mutate(child.opportunityId)}
+                                  disabled={removeFromDealMutation.isPending}
+                                  className="p-1 rounded hover:bg-red-100 text-muted-foreground hover:text-red-600 transition-colors cursor-pointer"
+                                  title="Remove from deal"
+                                  data-testid={`remove-from-deal-${child.opportunityId}`}
+                                >
+                                  <Unlink className="h-3.5 w-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </React.Fragment>
+                      );
+                    });
+                  })()}
                 </tbody>
               </table>
             </div>
@@ -974,7 +1092,8 @@ function MyOpportunitiesTab() {
                               </select>
                             </div>
                           </div>
-                          <Button onClick={handleCreateDeal} disabled={!dealForm.name.trim() || createDealMutation.isPending} className="w-full h-10 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl gap-2 text-[13px] font-semibold" data-testid="button-submit-deal">
+                          {linkableSelected.length === 0 && <p className="text-[11px] text-amber-600">Select regular opportunities (not deals or grouped items) to create a deal.</p>}
+                          <Button onClick={handleCreateDeal} disabled={!dealForm.name.trim() || createDealMutation.isPending || linkableSelected.length === 0} className="w-full h-10 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl gap-2 text-[13px] font-semibold" data-testid="button-submit-deal">
                             {createDealMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                             Create Deal
                           </Button>

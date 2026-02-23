@@ -3159,6 +3159,8 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
         territoryUltimateGeo: o.territoryUltimateGeo,
         territoryArea: o.territoryArea,
         territoryRegion: o.territoryRegion,
+        parentDealOppId: (o as any).parentDealOppId || null,
+        isDeal: (o as any).isDeal || false,
       }));
       res.json(result);
     } catch (err: any) {
@@ -3223,9 +3225,9 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
       const fullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim().toLowerCase() : "";
       const { name, accountName, accountIdLong, ultimateParentIdLong, ultimateParentName, iArr, closeDate, stage, forecastCategory, type, dealType, linkedOpportunityIds, territoryUltimateGeo, territoryArea, territoryRegion } = req.body;
       if (!name || typeof name !== "string" || !name.trim()) return res.status(400).json({ message: "Deal name is required" });
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
       if (linkedOpportunityIds && Array.isArray(linkedOpportunityIds) && linkedOpportunityIds.length > 0) {
-        let allOpps = await storage.getOpportunities(tenantId);
-        allOpps = applyTerritoryScopeToOpps(allOpps, scope);
         const ownedOppIds = new Set(allOpps.filter(o => {
           const oe = (o.opportunityOwnerEmail || "").toLowerCase();
           const on = (o.opportunityOwnerFullName || o.ownerName || "").toLowerCase();
@@ -3258,13 +3260,68 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
         opportunityOwnerFullName: user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() : null,
         opportunityOwnerEmail: user?.email || null,
         riskScore: 0,
+        isDeal: true,
         forecastNotes: linkedOpportunityIds?.length ? `Grouped from: ${linkedOpportunityIds.join(", ")}` : null,
       };
       await storage.createOpportunity(newOpp as any);
+
+      if (linkedOpportunityIds && Array.isArray(linkedOpportunityIds) && linkedOpportunityIds.length > 0) {
+        for (const linkedId of linkedOpportunityIds) {
+          const linkedOpp = allOpps.find(o => o.opportunityId === linkedId);
+          if (linkedOpp) {
+            await storage.updateOpportunity(linkedOpp.id, { parentDealOppId: oppId } as any);
+          }
+        }
+      }
+
       res.json({ success: true, opportunityId: oppId, ...newOpp });
     } catch (err: any) {
       console.error("[ae/create-deal]", err);
       res.status(500).json({ message: "Failed to create deal" });
+    }
+  });
+
+  app.post("/api/ae/remove-from-deal", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const { opportunityId } = req.body;
+      if (!opportunityId) return res.status(400).json({ message: "opportunityId required" });
+
+      const scope = await getTerritoryScope(req);
+      const user = await storage.getUser(req.session.userId!);
+      const userEmail = user?.email?.toLowerCase() || "";
+      const fullName = user ? `${user.firstName || ""} ${user.lastName || ""}`.trim().toLowerCase() : "";
+
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+
+      const opp = allOpps.find(o => o.opportunityId === opportunityId);
+      if (!opp) return res.status(404).json({ message: "Opportunity not found" });
+
+      const oe = (opp.opportunityOwnerEmail || "").toLowerCase();
+      const on = (opp.opportunityOwnerFullName || opp.ownerName || "").toLowerCase();
+      if (!((oe && oe === userEmail) || (fullName && on === fullName))) {
+        return res.status(403).json({ message: "Not authorized" });
+      }
+
+      const parentDealOppId = (opp as any).parentDealOppId;
+      if (!parentDealOppId) return res.status(400).json({ message: "Opportunity is not part of a deal" });
+
+      await storage.updateOpportunity(opp.id, { parentDealOppId: null } as any);
+
+      const dealOpp = allOpps.find(o => o.opportunityId === parentDealOppId);
+      if (dealOpp) {
+        const remainingChildren = allOpps.filter(o =>
+          (o as any).parentDealOppId === parentDealOppId && o.opportunityId !== opportunityId
+        );
+        const newTotal = remainingChildren.reduce((s, o) => s + getOppIarr(o), 0);
+        await storage.updateOpportunity(dealOpp.id, { iArr: newTotal } as any);
+      }
+
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error("[ae/remove-from-deal]", err);
+      res.status(500).json({ message: "Failed to remove from deal" });
     }
   });
 
