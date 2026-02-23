@@ -68,6 +68,8 @@ import { useTicker } from "@/lib/ticker";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 
+type ChatMessage = { role: "user" | "assistant"; content: string };
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
   const { theme, setTheme, resolved } = useTheme();
@@ -75,6 +77,124 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const { tickerVisible, toggleTicker } = useTicker();
   const { user, logout } = useAuth();
   const queryClient = useQueryClient();
+
+  const [assistOpen, setAssistOpen] = useState(false);
+  const [assistMessages, setAssistMessages] = useState<ChatMessage[]>([]);
+  const [assistInput, setAssistInput] = useState("");
+  const [assistStreaming, setAssistStreaming] = useState(false);
+  const assistScrollRef = useRef<HTMLDivElement>(null);
+  const assistInputRef = useRef<HTMLInputElement>(null);
+
+  const scrollAssistToBottom = () => {
+    setTimeout(() => { assistScrollRef.current?.scrollTo({ top: assistScrollRef.current.scrollHeight, behavior: "smooth" }); }, 50);
+  };
+
+  const sendAssistMessage = async () => {
+    const msg = assistInput.trim();
+    if (!msg || assistStreaming) return;
+    const newMessages: ChatMessage[] = [...assistMessages, { role: "user", content: msg }];
+    setAssistMessages(newMessages);
+    setAssistInput("");
+    setAssistStreaming(true);
+    scrollAssistToBottom();
+
+    try {
+      const res = await authFetch("/api/assistant/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg, history: newMessages.slice(-10) }),
+      });
+
+      if (!res.ok) {
+        setAssistMessages(prev => [...prev, { role: "assistant", content: "Sorry, I couldn't process that request. Please try again." }]);
+        setAssistStreaming(false);
+        scrollAssistToBottom();
+        return;
+      }
+
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      let assistantContent = "";
+      setAssistMessages(prev => [...prev, { role: "assistant", content: "" }]);
+
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const text = decoder.decode(value, { stream: true });
+          const lines = text.split("\n").filter(l => l.startsWith("data: "));
+          for (const line of lines) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (data.content) {
+                assistantContent += data.content;
+                setAssistMessages(prev => {
+                  const updated = [...prev];
+                  updated[updated.length - 1] = { role: "assistant", content: assistantContent };
+                  return updated;
+                });
+                scrollAssistToBottom();
+              }
+              if (data.done || data.error) break;
+            } catch {}
+          }
+        }
+      }
+    } catch {
+      setAssistMessages(prev => [...prev, { role: "assistant", content: "Connection error. Please try again." }]);
+    } finally {
+      setAssistStreaming(false);
+      scrollAssistToBottom();
+    }
+  };
+
+  const sendAssistSuggestion = async (q: string) => {
+    if (assistStreaming) return;
+    const newMessages: ChatMessage[] = [{ role: "user", content: q }];
+    setAssistMessages(newMessages);
+    setAssistInput("");
+    setAssistStreaming(true);
+    scrollAssistToBottom();
+    try {
+      const res = await authFetch("/api/assistant/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: q, history: [] }),
+      });
+      if (!res.ok) {
+        setAssistMessages(prev => [...prev, { role: "assistant", content: "Sorry, I couldn't process that request." }]);
+        setAssistStreaming(false);
+        return;
+      }
+      const reader = res.body?.getReader();
+      const decoder = new TextDecoder();
+      let content = "";
+      setAssistMessages(prev => [...prev, { role: "assistant", content: "" }]);
+      if (reader) {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const text = decoder.decode(value, { stream: true });
+          for (const line of text.split("\n").filter(l => l.startsWith("data: "))) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (data.content) {
+                content += data.content;
+                setAssistMessages(prev => { const u = [...prev]; u[u.length - 1] = { role: "assistant", content }; return u; });
+                scrollAssistToBottom();
+              }
+              if (data.done || data.error) break;
+            } catch {}
+          }
+        }
+      }
+    } catch {
+      setAssistMessages(prev => [...prev, { role: "assistant", content: "Connection error." }]);
+    } finally {
+      setAssistStreaming(false);
+      scrollAssistToBottom();
+    }
+  };
 
   useEffect(() => {
     if (user) {
@@ -796,6 +916,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Button
               variant="ghost"
               size="icon"
+              className={`h-8 w-8 ${assistOpen ? "text-indigo-600" : "text-muted-foreground hover:text-foreground"}`}
+              onClick={() => { setAssistOpen(o => !o); setTimeout(() => assistInputRef.current?.focus(), 200); }}
+              title="AI Assistant"
+              data-testid="btn-header-ai-assistant"
+            >
+              <MessageCircle className="size-[15px]" />
+            </Button>
+
+            <Button
+              variant="ghost"
+              size="icon"
               className={`h-8 w-8 relative ${briefingState === "generating" ? "text-blue-500" : briefingResult ? "text-blue-600" : "text-muted-foreground hover:text-foreground"}`}
               disabled={briefingState === "generating"}
               onClick={() => {
@@ -1471,6 +1602,73 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       {tickerVisible && <div className="h-[68px] shrink-0" />}
       {tickerVisible && <ClosedDealTicker />}
+
+      {assistOpen && (
+        <div className="fixed top-0 right-0 bottom-0 w-[380px] z-[60] flex flex-col bg-background border-l border-border/60 shadow-2xl" data-testid="ai-assistant-panel">
+          <div className="flex items-center justify-between px-4 h-12 border-b border-border/60 shrink-0">
+            <div className="flex items-center gap-2">
+              <Sparkles className="size-4 text-indigo-500" />
+              <span className="text-[14px] font-bold tracking-tight">RevPulse AI</span>
+            </div>
+            <div className="flex items-center gap-1">
+              {assistMessages.length > 0 && (
+                <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => setAssistMessages([])} title="Clear chat" data-testid="btn-assist-clear">
+                  <Trash2 className="size-3.5" />
+                </Button>
+              )}
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => setAssistOpen(false)} data-testid="btn-assist-close">
+                <X className="size-4" />
+              </Button>
+            </div>
+          </div>
+
+          <div ref={assistScrollRef} className="flex-1 overflow-y-auto p-4 space-y-4">
+            {assistMessages.length === 0 && (
+              <div className="flex flex-col items-center justify-center h-full text-center px-6">
+                <div className="size-12 rounded-xl bg-indigo-50 dark:bg-indigo-950/30 flex items-center justify-center mb-4">
+                  <Sparkles className="size-6 text-indigo-500" />
+                </div>
+                <h3 className="text-[15px] font-bold mb-2">Ask anything about your data</h3>
+                <p className="text-[12px] text-muted-foreground leading-relaxed mb-6">I have access to your pipeline, deals, accounts, and actions — scoped to your role and territory.</p>
+                <div className="space-y-2 w-full">
+                  {["What's my pipeline summary?", "Which deals are at risk?", "Show my top accounts by iARR"].map((q, i) => (
+                    <button key={i} className="w-full text-left px-3 py-2.5 text-[12px] rounded-lg border border-border/60 hover:bg-accent/50 transition-colors cursor-pointer" onClick={() => { sendAssistSuggestion(q); }} data-testid={`btn-assist-suggestion-${i}`}>
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {assistMessages.map((msg, i) => (
+              <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                <div className={`max-w-[85%] px-3.5 py-2.5 rounded-2xl text-[13px] leading-relaxed ${msg.role === "user" ? "bg-indigo-600 text-white rounded-br-md" : "bg-muted/60 text-foreground rounded-bl-md"}`}>
+                  {msg.role === "assistant" ? (
+                    <div className="whitespace-pre-wrap">{msg.content || (assistStreaming && i === assistMessages.length - 1 ? <span className="inline-flex gap-1"><span className="size-1.5 bg-muted-foreground/40 rounded-full animate-bounce" /><span className="size-1.5 bg-muted-foreground/40 rounded-full animate-bounce [animation-delay:150ms]" /><span className="size-1.5 bg-muted-foreground/40 rounded-full animate-bounce [animation-delay:300ms]" /></span> : "")}</div>
+                  ) : msg.content}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="shrink-0 border-t border-border/60 p-3">
+            <div className="flex gap-2">
+              <Input
+                ref={assistInputRef}
+                value={assistInput}
+                onChange={e => setAssistInput(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendAssistMessage(); } }}
+                placeholder="Ask about your pipeline, deals, accounts..."
+                className="flex-1 h-9 text-[13px]"
+                disabled={assistStreaming}
+                data-testid="input-assist-chat"
+              />
+              <Button size="icon" className="h-9 w-9 shrink-0 bg-indigo-600 hover:bg-indigo-700" onClick={sendAssistMessage} disabled={assistStreaming || !assistInput.trim()} data-testid="btn-assist-send">
+                {assistStreaming ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

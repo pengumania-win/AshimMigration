@@ -9591,5 +9591,150 @@ ${dealSnapshot}`;
     }
   });
 
+  app.post("/api/assistant/chat", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const userId = req.session.userId!;
+      const { message, history = [] } = req.body;
+      if (!message) return res.status(400).json({ message: "message required" });
+
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(401).json({ message: "User not found" });
+
+      const personaInfo = await getUserPersonaInfo(req);
+      const personaName = personaInfo?.personaName || "General User";
+      const scope = await getTerritoryScope(req);
+      const personaScopedKeys = await getPersonaScopedAccountKeys(req);
+      const userName = `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.email;
+
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      if (personaScopedKeys) {
+        allOpps = allOpps.filter(o => {
+          const k = o.ultimateParentIdLong || o.accountIdLong;
+          return k && personaScopedKeys.has(k);
+        });
+      }
+
+      const topOpps = allOpps.slice(0, 500);
+      let closedWonTotal = 0, pipelineTotal = 0, committedTotal = 0, probableTotal = 0, upsideTotal = 0;
+      const accountSet = new Set<string>();
+      for (const o of topOpps) {
+        const iarr = getOppIarr(o);
+        const stage = (o.stage || "").toLowerCase();
+        const fc2 = (o.forecastCategory || "").toLowerCase();
+        if (stage.includes("closed won")) closedWonTotal += iarr;
+        if (!stage.includes("closed") && !stage.includes("lost") && !stage.includes("churn")) pipelineTotal += iarr;
+        if (fc2 === "committed" || fc2 === "commit") committedTotal += iarr;
+        if (fc2 === "probable") probableTotal += iarr;
+        if (fc2 === "upside") upsideTotal += iarr;
+        const acctKey = o.ultimateParentName || o.accountName || "";
+        if (acctKey) accountSet.add(acctKey);
+      }
+
+      const oppSummaries = topOpps.slice(0, 200).map(o => ({
+        name: o.name,
+        account: o.accountName || o.ultimateParentName || "",
+        stage: o.stage,
+        forecastCategory: o.forecastCategory || "",
+        iArr: getOppIarr(o),
+        closeDate: o.closeDate || "",
+        owner: o.opportunityOwnerFullName || o.ownerName || "",
+        territory: o.territoryRegion || o.territoryArea || "",
+      }));
+
+      let actionsData = "";
+      try {
+        const items = await storage.getSellMoreItems(tenantId);
+        const myItems = personaInfo?.actionsOwnOnly
+          ? items.filter(i => (i.assignedToAe || "").toLowerCase() === (user.email || "").toLowerCase())
+          : items;
+        const recent = myItems.slice(0, 100);
+        if (recent.length > 0) {
+          actionsData = `\n\nACTIONS (${recent.length} total):\n` + recent.map(i =>
+            `- "${i.templateName}" for ${i.accountName} | Status: ${i.status} | Assigned to: ${i.assignedToName || i.assignedToAe || "Unassigned"}`
+          ).join("\n");
+        }
+      } catch {}
+
+      const dataContext = `USER: ${userName} (${user.email})
+PERSONA: ${personaName}
+TERRITORY SCOPE: ${scope ? `${scope.geo || ""} ${scope.area || ""} ${scope.region || ""} ${scope.territory || ""}`.trim() : "Global (full access)"}
+
+PORTFOLIO SUMMARY:
+- Total Opportunities: ${topOpps.length}
+- Unique Accounts: ${accountSet.size}
+- Closed Won: $${(closedWonTotal/1000).toFixed(0)}K
+- Pipeline: $${(pipelineTotal/1000).toFixed(0)}K
+- Committed: $${(committedTotal/1000).toFixed(0)}K
+- Probable: $${(probableTotal/1000).toFixed(0)}K
+- Upside: $${(upsideTotal/1000).toFixed(0)}K
+- Math Forecast (Closed Won + Committed + Probable): $${((closedWonTotal + committedTotal + probableTotal)/1000).toFixed(0)}K
+
+OPPORTUNITIES (top ${oppSummaries.length}):
+${oppSummaries.map(o => `- ${o.name} | ${o.account} | ${o.stage} | ${o.forecastCategory} | $${(o.iArr/1000).toFixed(1)}K | Close: ${o.closeDate} | Owner: ${o.owner}`).join("\n")}${actionsData}`;
+
+      const systemPrompt = `You are RevPulse AI Assistant, an intelligent revenue operations assistant embedded in the RevPulse platform. You help sales professionals answer questions about their pipeline, deals, accounts, forecasts, and actions.
+
+IMPORTANT RULES:
+- You ONLY have access to data scoped to this user's persona and territory. Never make up data or reference information not provided.
+- The user's persona is "${personaName}". Tailor your responses appropriately:
+  - Account Executive: Focus on their deals, accounts, pipeline, and actions
+  - Execution User: Focus on their assigned actions and tagged accounts
+  - Customer Success Manager: Focus on their accounts and actions
+  - RVP/AVP/Executive/Customer Success Director: Full territory view with leadership-level analysis
+- Be concise and data-driven. Use specific numbers, account names, and deal names when relevant.
+- Format currency values cleanly (e.g., $1.2M, $450K).
+- If asked about data you don't have access to, say so clearly.
+- Keep responses focused and professional. Use bullet points for clarity when listing multiple items.
+
+DATA CONTEXT:
+${dataContext}`;
+
+      const chatMessages: any[] = [
+        { role: "system", content: systemPrompt },
+      ];
+
+      for (const h of history.slice(-10)) {
+        chatMessages.push({ role: h.role, content: h.content });
+      }
+      chatMessages.push({ role: "user", content: message });
+
+      const openai = new OpenAI({
+        apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
+        baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+      });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await openai.chat.completions.create({
+        model: "gpt-4o-mini",
+        messages: chatMessages,
+        max_tokens: 1500,
+        temperature: 0.5,
+        stream: true,
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err: any) {
+      console.error("[assistant/chat]", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Failed to process chat" });
+      } else {
+        res.write(`data: ${JSON.stringify({ error: "Chat failed" })}\n\n`);
+        res.end();
+      }
+    }
+  });
+
   return httpServer;
 }
