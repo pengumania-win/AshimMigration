@@ -27,8 +27,11 @@ import {
   CheckCircle2, XCircle, Clock, BarChart3,
   MessageSquare, Megaphone, Users, Plus, Trophy, Target,
   UserPlus, User, Sparkles, Brain, AlertCircle,
+  Building2, FileText, CalendarDays, DollarSign, TrendingUp,
+  AlertTriangle, Eye,
 } from "lucide-react";
 import { ChallengesContent } from "./Challenges";
+import { generateFiscalQuartersWithDates, formatCurrency } from "@shared/constants";
 
 type SellMoreItem = {
   id: number;
@@ -493,6 +496,10 @@ export default function SellMore() {
           <TabsTrigger value="challenges" className="gap-1.5" data-testid="tab-challenges">
             <Trophy className="h-3.5 w-3.5" />
             Challenges
+          </TabsTrigger>
+          <TabsTrigger value="ae-view" className="gap-1.5" data-testid="tab-ae-view">
+            <Eye className="h-3.5 w-3.5" />
+            AE View
           </TabsTrigger>
         </TabsList>
 
@@ -1141,6 +1148,10 @@ export default function SellMore() {
         <TabsContent value="challenges" className="mt-4">
           <ChallengesContent />
         </TabsContent>
+
+        <TabsContent value="ae-view" className="mt-4">
+          <AEViewTab />
+        </TabsContent>
       </Tabs>
 
       <Dialog open={playDialogOpen} onOpenChange={open => { if (!open) { setPlayDialogOpen(false); setEditingPlay(null); setPlayName(""); setPlayDescription(""); } }}>
@@ -1513,6 +1524,408 @@ function DealSummaryTab() {
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+type AEInfo = { name: string; email: string; oppCount: number; totalIarr: number };
+type AEOpp = {
+  id: number; opportunityId: string; name: string; accountName: string;
+  accountIdLong: string; ultimateParentIdLong: string; ultimateParentName: string;
+  stage: string; forecastCategory: string; type: string; dealType: string;
+  iArr: number; closeDate: string; territoryRegion: string;
+  parentDealOppId: string | null; isDeal: boolean;
+};
+type AEAccount = {
+  accountKey: string; accountName: string; totalIarr: number;
+  oppCount: number; openOppCount: number; closedWonIarr: number;
+};
+
+const formatCompactAE = (v: number) => {
+  if (Math.abs(v) >= 1_000_000) return `$${(v / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(v) >= 1_000) return `$${(v / 1_000).toFixed(0)}K`;
+  return `$${v.toFixed(0)}`;
+};
+
+function AEViewTab() {
+  const [selectedAE, setSelectedAE] = useState<string>("");
+  const [aeSubTab, setAeSubTab] = useState<"accounts" | "deals" | "forecast">("accounts");
+  const [search, setSearch] = useState("");
+  const [dealFilter, setDealFilter] = useState("All");
+
+  const { data: aes = [], isLoading: aesLoading } = useQuery<AEInfo[]>({
+    queryKey: ["/api/ae/territory-aes"],
+    queryFn: async () => {
+      const res = await authFetch("/api/ae/territory-aes");
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const selectedAEInfo = aes.find(a => (a.email || a.name) === selectedAE);
+
+  const { data: aeOpps = [], isLoading: oppsLoading } = useQuery<AEOpp[]>({
+    queryKey: ["/api/ae/view-as", selectedAE],
+    queryFn: async () => {
+      if (!selectedAEInfo) return [];
+      const params = new URLSearchParams();
+      if (selectedAEInfo.email) params.set("email", selectedAEInfo.email);
+      else params.set("name", selectedAEInfo.name);
+      const res = await authFetch(`/api/ae/view-as?${params}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!selectedAE && !!selectedAEInfo,
+    staleTime: 30_000,
+  });
+
+  const { data: aeAccounts = [], isLoading: accountsLoading } = useQuery<AEAccount[]>({
+    queryKey: ["/api/ae/view-as-accounts", selectedAE],
+    queryFn: async () => {
+      if (!selectedAEInfo) return [];
+      const params = new URLSearchParams();
+      if (selectedAEInfo.email) params.set("email", selectedAEInfo.email);
+      else params.set("name", selectedAEInfo.name);
+      const res = await authFetch(`/api/ae/view-as-accounts?${params}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!selectedAE && !!selectedAEInfo,
+    staleTime: 30_000,
+  });
+
+  const topLevelOpps = aeOpps.filter(o => !o.parentDealOppId);
+  const totalIarr = topLevelOpps.reduce((s, o) => s + o.iArr, 0);
+  const openOpps = topLevelOpps.filter(o => !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost"));
+  const closedWon = topLevelOpps.filter(o => o.stage.toLowerCase().includes("closed won"));
+  const closedWonIarr = closedWon.reduce((s, o) => s + o.iArr, 0);
+
+  const filteredDeals = useMemo(() => {
+    let filtered = topLevelOpps;
+    if (dealFilter !== "All") {
+      filtered = filtered.filter(o => {
+        if (dealFilter === "Closed Won") return o.stage.toLowerCase().includes("closed won");
+        if (dealFilter === "Pipeline") return !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost");
+        if (dealFilter === "Committed") return o.forecastCategory === "Committed" || o.forecastCategory === "Commit";
+        return o.forecastCategory === dealFilter;
+      });
+    }
+    if (search) {
+      const s = search.toLowerCase();
+      filtered = filtered.filter(o => o.name.toLowerCase().includes(s) || (o.accountName || o.ultimateParentName || "").toLowerCase().includes(s));
+    }
+    return filtered.sort((a, b) => b.iArr - a.iArr);
+  }, [topLevelOpps, dealFilter, search]);
+
+  const filteredAccounts = useMemo(() => {
+    if (!search) return aeAccounts;
+    const s = search.toLowerCase();
+    return aeAccounts.filter(a => a.accountName.toLowerCase().includes(s));
+  }, [aeAccounts, search]);
+
+  const forecastData = useMemo(() => {
+    const committed = openOpps.filter(o => o.forecastCategory === "Committed" || o.forecastCategory === "Commit");
+    const probable = openOpps.filter(o => o.forecastCategory === "Probable");
+    const upside = openOpps.filter(o => o.forecastCategory === "Upside");
+    return {
+      closedWon: closedWonIarr,
+      committed: committed.reduce((s, o) => s + o.iArr, 0),
+      probable: probable.reduce((s, o) => s + o.iArr, 0),
+      upside: upside.reduce((s, o) => s + o.iArr, 0),
+      pipeline: openOpps.reduce((s, o) => s + o.iArr, 0),
+      mathForecast: closedWonIarr + committed.reduce((s, o) => s + o.iArr, 0) + probable.reduce((s, o) => s + o.iArr, 0),
+    };
+  }, [openOpps, closedWonIarr]);
+
+  const stageBadge = (stage: string) => {
+    if (stage.toLowerCase().includes("closed won")) return "bg-emerald-100 text-emerald-700 border-emerald-200";
+    if (stage.toLowerCase().includes("closed") || stage.toLowerCase().includes("lost")) return "bg-red-100 text-red-700 border-red-200";
+    return "bg-blue-100 text-blue-700 border-blue-200";
+  };
+
+  return (
+    <div className="space-y-4" data-testid="ae-view-tab">
+      <Card className="apple-card">
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-4 flex-wrap">
+            <div className="flex items-center gap-2">
+              <Eye className="h-5 w-5 text-indigo-600" />
+              <span className="text-[14px] font-semibold">View AE Workspace</span>
+            </div>
+            <Select value={selectedAE} onValueChange={setSelectedAE}>
+              <SelectTrigger className="w-[300px] h-9" data-testid="select-ae-dropdown">
+                <SelectValue placeholder={aesLoading ? "Loading AEs..." : "Select an Account Executive"} />
+              </SelectTrigger>
+              <SelectContent>
+                {aes.map(ae => (
+                  <SelectItem key={ae.email || ae.name} value={ae.email || ae.name} data-testid={`ae-option-${ae.email || ae.name}`}>
+                    <span className="flex items-center gap-2">
+                      <User className="h-3.5 w-3.5 text-muted-foreground" />
+                      {ae.name}
+                      <span className="text-muted-foreground text-[11px]">({ae.oppCount} opps · {formatCompactAE(ae.totalIarr)})</span>
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {selectedAEInfo && (
+              <Badge variant="outline" className="text-[12px] bg-indigo-50 text-indigo-700 border-indigo-200">
+                Read-Only View
+              </Badge>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {!selectedAE && (
+        <Card className="apple-card">
+          <CardContent className="py-16 text-center">
+            <Users className="h-12 w-12 mx-auto mb-4 text-muted-foreground/30" />
+            <p className="text-[16px] font-semibold text-muted-foreground">Select an AE to view their workspace</p>
+            <p className="text-[13px] text-muted-foreground/70 mt-1">{aes.length} Account Executives in your territory</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {selectedAE && selectedAEInfo && (
+        <>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <h2 className="text-[20px] font-bold tracking-tight">{selectedAEInfo.name}'s Workspace</h2>
+              <p className="text-[13px] text-muted-foreground">{selectedAEInfo.email}</p>
+            </div>
+            {(aeSubTab === "accounts" || aeSubTab === "deals") && (
+              <div className="relative w-[280px]">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  placeholder={aeSubTab === "accounts" ? "Search accounts..." : "Search deals..."}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="pl-9 h-8 text-[13px]"
+                  data-testid="input-ae-view-search"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+            <Card className="apple-card border-emerald-200">
+              <CardContent className="pt-4 pb-3 px-4">
+                <div className="text-[11px] font-semibold text-muted-foreground uppercase flex items-center gap-1.5"><CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />Closed Won</div>
+                <div className="text-[22px] font-bold text-emerald-700 mt-1">{formatCompactAE(closedWonIarr)}</div>
+                <div className="text-[11px] text-muted-foreground">{closedWon.length} deals</div>
+              </CardContent>
+            </Card>
+            <Card className="apple-card border-blue-200">
+              <CardContent className="pt-4 pb-3 px-4">
+                <div className="text-[11px] font-semibold text-muted-foreground uppercase flex items-center gap-1.5"><TrendingUp className="h-3.5 w-3.5 text-blue-500" />Pipeline</div>
+                <div className="text-[22px] font-bold text-blue-700 mt-1">{formatCompactAE(forecastData.pipeline)}</div>
+                <div className="text-[11px] text-muted-foreground">{openOpps.length} open deals</div>
+              </CardContent>
+            </Card>
+            <Card className="apple-card border-indigo-200">
+              <CardContent className="pt-4 pb-3 px-4">
+                <div className="text-[11px] font-semibold text-muted-foreground uppercase flex items-center gap-1.5"><BarChart3 className="h-3.5 w-3.5 text-indigo-500" />Math Forecast</div>
+                <div className="text-[22px] font-bold text-indigo-700 mt-1">{formatCompactAE(forecastData.mathForecast)}</div>
+                <div className="text-[11px] text-muted-foreground">Won + Committed + Probable</div>
+              </CardContent>
+            </Card>
+            <Card className="apple-card border-amber-200">
+              <CardContent className="pt-4 pb-3 px-4">
+                <div className="text-[11px] font-semibold text-muted-foreground uppercase flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-amber-500" />Total Book</div>
+                <div className="text-[22px] font-bold text-amber-700 mt-1">{formatCompactAE(totalIarr)}</div>
+                <div className="text-[11px] text-muted-foreground">{aeAccounts.length} accounts</div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30">
+            {([
+              { key: "accounts" as const, label: "Accounts", icon: Building2 },
+              { key: "deals" as const, label: "Deals", icon: FileText },
+              { key: "forecast" as const, label: "Forecast", icon: CalendarDays },
+            ]).map((tab, i) => (
+              <button
+                key={tab.key}
+                onClick={() => { setAeSubTab(tab.key); setSearch(""); setDealFilter("All"); }}
+                className={`relative flex items-center gap-2 px-5 py-2.5 text-[13px] font-semibold transition-all cursor-pointer ${
+                  aeSubTab === tab.key
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground/50 hover:text-muted-foreground/80 hover:bg-background/50"
+                } ${i > 0 ? "border-l border-border/40" : ""}`}
+                data-testid={`ae-view-tab-${tab.key}`}
+              >
+                <tab.icon className="h-4 w-4" />
+                {tab.label}
+                {aeSubTab === tab.key && (
+                  <span className="absolute bottom-0 left-3 right-3 h-[2px] rounded-full bg-indigo-600" />
+                )}
+              </button>
+            ))}
+          </div>
+
+          {(oppsLoading || accountsLoading) ? (
+            <div className="flex items-center justify-center h-40"><Loader2 className="h-6 w-6 animate-spin text-indigo-500" /></div>
+          ) : aeSubTab === "accounts" ? (
+            <Card className="apple-card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full" data-testid="ae-view-accounts-table">
+                  <thead>
+                    <tr className="border-b border-border/40">
+                      <th className="text-left px-6 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account</th>
+                      <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Total iARR</th>
+                      <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Closed Won</th>
+                      <th className="text-center px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Open Opps</th>
+                      <th className="text-center px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Total Opps</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAccounts.length === 0 ? (
+                      <tr><td colSpan={5} className="text-center py-12 text-muted-foreground text-[14px]">No accounts found</td></tr>
+                    ) : filteredAccounts.map(a => (
+                      <tr key={a.accountKey} className="border-b border-border/20 hover:bg-muted/30 transition-colors">
+                        <td className="px-6 py-3">
+                          <div className="flex items-center gap-2">
+                            <Building2 className="h-4 w-4 text-muted-foreground/50" />
+                            <span className="text-[13px] font-medium">{a.accountName}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right text-[13px] font-semibold">{formatCompactAE(a.totalIarr)}</td>
+                        <td className="px-4 py-3 text-right text-[13px] font-semibold text-emerald-700">{formatCompactAE(a.closedWonIarr)}</td>
+                        <td className="px-4 py-3 text-center text-[13px]">{a.openOppCount}</td>
+                        <td className="px-4 py-3 text-center text-[13px]">{a.oppCount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ) : aeSubTab === "deals" ? (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="inline-flex items-center rounded-lg border border-border/60 overflow-hidden bg-muted/30">
+                  {["All", "Closed Won", "Committed", "Probable", "Upside", "Pipeline"].map(cat => (
+                    <button
+                      key={cat}
+                      onClick={() => setDealFilter(cat)}
+                      className={`px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${dealFilter === cat ? "bg-indigo-600 text-white" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`}
+                      data-testid={`ae-view-filter-${cat.toLowerCase().replace(/\s/g, "-")}`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Card className="apple-card overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full" data-testid="ae-view-deals-table">
+                    <thead>
+                      <tr className="border-b border-border/40">
+                        <th className="text-left px-6 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Opportunity</th>
+                        <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account</th>
+                        <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">iARR</th>
+                        <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Stage</th>
+                        <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Forecast</th>
+                        <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Close Date</th>
+                        <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+                          <span className="flex items-center gap-1">AI Risk <AlertTriangle className="h-3 w-3 text-amber-400" /></span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredDeals.length === 0 ? (
+                        <tr><td colSpan={7} className="text-center py-12 text-muted-foreground text-[14px]">No deals match your filters</td></tr>
+                      ) : filteredDeals.map(o => (
+                        <tr key={o.opportunityId} className="border-b border-border/20 hover:bg-muted/30 transition-colors">
+                          <td className="px-6 py-3">
+                            <div className="text-[13px] font-medium">{o.name}</div>
+                            <div className="text-[11px] text-muted-foreground">{o.opportunityId}</div>
+                          </td>
+                          <td className="px-4 py-3 text-[13px]">{o.accountName || o.ultimateParentName}</td>
+                          <td className="px-4 py-3 text-right text-[13px] font-semibold">{formatCompactAE(o.iArr)}</td>
+                          <td className="px-4 py-3">
+                            <Badge variant="outline" className={`text-[11px] ${stageBadge(o.stage)}`}>{o.stage}</Badge>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge variant="outline" className="text-[11px]">{o.forecastCategory || "—"}</Badge>
+                          </td>
+                          <td className="px-4 py-3 text-[13px] text-muted-foreground">{o.closeDate ? new Date(o.closeDate).toLocaleDateString() : "—"}</td>
+                          <td className="px-4 py-3">
+                            <span className="text-[11px] text-muted-foreground/50 italic">—</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
+                <Card className="apple-card border-emerald-200">
+                  <CardContent className="pt-3 pb-2 px-3">
+                    <div className="text-[10px] font-semibold text-muted-foreground uppercase">Closed Won</div>
+                    <div className="text-[18px] font-bold text-emerald-700">{formatCompactAE(forecastData.closedWon)}</div>
+                  </CardContent>
+                </Card>
+                <Card className="apple-card border-blue-200">
+                  <CardContent className="pt-3 pb-2 px-3">
+                    <div className="text-[10px] font-semibold text-muted-foreground uppercase">Committed</div>
+                    <div className="text-[18px] font-bold text-blue-700">{formatCompactAE(forecastData.committed)}</div>
+                  </CardContent>
+                </Card>
+                <Card className="apple-card border-violet-200">
+                  <CardContent className="pt-3 pb-2 px-3">
+                    <div className="text-[10px] font-semibold text-muted-foreground uppercase">Probable</div>
+                    <div className="text-[18px] font-bold text-violet-700">{formatCompactAE(forecastData.probable)}</div>
+                  </CardContent>
+                </Card>
+                <Card className="apple-card border-amber-200">
+                  <CardContent className="pt-3 pb-2 px-3">
+                    <div className="text-[10px] font-semibold text-muted-foreground uppercase">Upside</div>
+                    <div className="text-[18px] font-bold text-amber-700">{formatCompactAE(forecastData.upside)}</div>
+                  </CardContent>
+                </Card>
+                <Card className="apple-card border-indigo-200">
+                  <CardContent className="pt-3 pb-2 px-3">
+                    <div className="text-[10px] font-semibold text-muted-foreground uppercase">Math Forecast</div>
+                    <div className="text-[18px] font-bold text-indigo-700">{formatCompactAE(forecastData.mathForecast)}</div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <Card className="apple-card overflow-hidden">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-[14px] font-bold">Forecast Breakdown</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {[
+                      { label: "Closed Won", value: forecastData.closedWon, color: "bg-emerald-500", total: forecastData.pipeline + forecastData.closedWon },
+                      { label: "Committed", value: forecastData.committed, color: "bg-blue-500", total: forecastData.pipeline + forecastData.closedWon },
+                      { label: "Probable", value: forecastData.probable, color: "bg-violet-500", total: forecastData.pipeline + forecastData.closedWon },
+                      { label: "Upside", value: forecastData.upside, color: "bg-amber-500", total: forecastData.pipeline + forecastData.closedWon },
+                    ].map(item => (
+                      <div key={item.label} className="flex items-center gap-3">
+                        <span className="text-[12px] font-medium w-24 text-right">{item.label}</span>
+                        <div className="flex-1 h-6 bg-muted/30 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${item.color} rounded-full transition-all`}
+                            style={{ width: `${item.total > 0 ? Math.min((item.value / item.total) * 100, 100) : 0}%` }}
+                          />
+                        </div>
+                        <span className="text-[12px] font-semibold w-20 text-right">{formatCompactAE(item.value)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }

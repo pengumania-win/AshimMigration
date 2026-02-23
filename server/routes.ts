@@ -3331,6 +3331,125 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
     }
   });
 
+  app.get("/api/ae/territory-aes", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const scope = await getTerritoryScope(req);
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      const aeMap = new Map<string, { name: string; email: string; oppCount: number; totalIarr: number }>();
+      for (const o of allOpps) {
+        const email = (o.opportunityOwnerEmail || "").toLowerCase();
+        const name = o.opportunityOwnerFullName || o.ownerName || "";
+        if (!name && !email) continue;
+        const key = email || name.toLowerCase();
+        if (aeMap.has(key)) {
+          const existing = aeMap.get(key)!;
+          existing.oppCount++;
+          existing.totalIarr += getOppIarr(o);
+        } else {
+          aeMap.set(key, { name, email, oppCount: 1, totalIarr: getOppIarr(o) });
+        }
+      }
+      const aes = Array.from(aeMap.values()).sort((a, b) => a.name.localeCompare(b.name));
+      res.json(aes);
+    } catch (err: any) {
+      console.error("[ae/territory-aes]", err);
+      res.status(500).json({ message: "Failed to load territory AEs" });
+    }
+  });
+
+  app.get("/api/ae/view-as", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const aeEmail = (req.query.email as string || "").toLowerCase();
+      const aeName = (req.query.name as string || "").toLowerCase();
+      if (!aeEmail && !aeName) return res.status(400).json({ message: "email or name required" });
+      const scope = await getTerritoryScope(req);
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      const aeOpps = allOpps.filter(o => {
+        const ownerEmail = (o.opportunityOwnerEmail || "").toLowerCase();
+        const ownerName = (o.opportunityOwnerFullName || o.ownerName || "").toLowerCase();
+        return (aeEmail && ownerEmail === aeEmail) || (aeName && ownerName === aeName);
+      });
+      const result = aeOpps.map(o => ({
+        id: o.id,
+        opportunityId: o.opportunityId,
+        name: o.name,
+        accountName: o.accountName,
+        accountIdLong: o.accountIdLong,
+        ultimateParentIdLong: o.ultimateParentIdLong,
+        ultimateParentName: o.ultimateParentName,
+        stage: o.stage,
+        forecastCategory: o.forecastCategory,
+        type: o.type,
+        dealType: o.dealType,
+        iArr: getOppIarr(o),
+        closeDate: o.closeDate,
+        territoryUltimateGeo: o.territoryUltimateGeo,
+        territoryArea: o.territoryArea,
+        territoryRegion: o.territoryRegion,
+        parentDealOppId: (o as any).parentDealOppId || null,
+        isDeal: (o as any).isDeal || false,
+        accountOwnerEmail: o.accountOwnerEmail || null,
+      }));
+      res.json(result);
+    } catch (err: any) {
+      console.error("[ae/view-as]", err);
+      res.status(500).json({ message: "Failed to load AE view" });
+    }
+  });
+
+  app.get("/api/ae/view-as-accounts", requireAuth, async (req, res) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const aeEmail = (req.query.email as string || "").toLowerCase();
+      const aeName = (req.query.name as string || "").toLowerCase();
+      if (!aeEmail && !aeName) return res.status(400).json({ message: "email or name required" });
+      const scope = await getTerritoryScope(req);
+      let allOpps = await storage.getOpportunities(tenantId);
+      allOpps = applyTerritoryScopeToOpps(allOpps, scope);
+      const aeOpps = allOpps.filter(o => {
+        const ownerEmail = (o.opportunityOwnerEmail || "").toLowerCase();
+        const ownerName = (o.opportunityOwnerFullName || o.ownerName || "").toLowerCase();
+        const acctOwnerEmail = (o.accountOwnerEmail || "").toLowerCase();
+        return (aeEmail && (ownerEmail === aeEmail || acctOwnerEmail === aeEmail)) ||
+               (aeName && ownerName === aeName);
+      });
+      const accountMap = new Map<string, any>();
+      for (const o of aeOpps) {
+        const key = o.ultimateParentIdLong || o.accountIdLong || o.accountName;
+        if (!key) continue;
+        if (!accountMap.has(key)) {
+          accountMap.set(key, {
+            accountKey: key,
+            accountName: o.ultimateParentName || o.accountName,
+            totalIarr: 0,
+            oppCount: 0,
+            openOppCount: 0,
+            closedWonIarr: 0,
+          });
+        }
+        const acct = accountMap.get(key)!;
+        const iarr = getOppIarr(o);
+        acct.totalIarr += iarr;
+        acct.oppCount++;
+        if (o.stage && !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost")) {
+          acct.openOppCount++;
+        }
+        if (o.stage && o.stage.toLowerCase().includes("closed won")) {
+          acct.closedWonIarr += iarr;
+        }
+      }
+      const accounts = Array.from(accountMap.values()).sort((a, b) => b.totalIarr - a.totalIarr);
+      res.json(accounts);
+    } catch (err: any) {
+      console.error("[ae/view-as-accounts]", err);
+      res.status(500).json({ message: "Failed to load AE accounts" });
+    }
+  });
+
   app.get("/api/ruby/accounts", requireAuth, async (req, res) => {
     try {
       const tenantId = req.session.tenantId!;
