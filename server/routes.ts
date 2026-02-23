@@ -7246,16 +7246,19 @@ Return JSON only.`
       const tenantId = req.session.tenantId!;
       const userId = (req as any).user?.id || req.session.userId;
       const userName = (req as any).user ? `${(req as any).user.firstName} ${(req as any).user.lastName}` : "System";
-      const { command, assignees, gamify } = req.body;
+      const { command, assignees, gamify, actionType } = req.body;
       
       if (!command || typeof command !== 'string' || command.trim().length === 0) {
         return res.status(400).json({ message: "command is required" });
       }
       const assigneeList = Array.isArray(assignees) ? assignees.filter((a: any) => typeof a === 'string' && a.length > 0) : [];
+      const validTypes = ["general", "sales_play", "outreach", "follow_up", "qbr", "pricing"];
+      const resolvedType = validTypes.includes(actionType) ? actionType : "general";
 
       const campaign = await storage.createSellMoreCampaign({
         tenantId,
         command: command.trim(),
+        actionType: resolvedType,
         status: "active",
         itemCount: 0,
         approvedCount: 0,
@@ -7357,6 +7360,7 @@ Return JSON only.`
         const item = await storage.createSellMoreItem({
           tenantId,
           campaignId: campaign.id,
+          actionType: resolvedType,
           assignedToName: qa.ae || serverAcc?.ae || null,
           assignedToAe: qa.ae || serverAcc?.ae || null,
           templateId: null,
@@ -9065,6 +9069,31 @@ Now begin the conversation. If this is the first message, start with Phase 1.`;
         res.write(`data: ${JSON.stringify({ error: "Coaching failed" })}\n\n`);
         res.end();
       }
+    }
+  });
+
+  app.get("/api/deal-coach/assessments-summary", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const tenantId = req.session.tenantId!;
+      const sessions = await storage.getDealCoachingSessions(tenantId);
+      const result: Record<string, { score: number; summary: string; ts: number }> = {};
+      for (const s of sessions) {
+        if (s.likelihoodScore != null && s.opportunityId != null) {
+          const key = String(s.opportunityId);
+          const ts = s.completedAt ? new Date(s.completedAt).getTime() : (s.createdAt ? new Date(s.createdAt).getTime() : 0);
+          if (!result[key] || ts > result[key].ts) {
+            const sc = s.scorecard as any;
+            const summary = sc?.overallAssessment || sc?.summary || s.coachingTheme || "";
+            result[key] = { score: s.likelihoodScore, summary: typeof summary === "string" ? summary : "", ts };
+          }
+        }
+      }
+      const cleaned: Record<string, { score: number; summary: string }> = {};
+      for (const [k, v] of Object.entries(result)) { cleaned[k] = { score: v.score, summary: v.summary }; }
+      res.json(cleaned);
+    } catch (err: any) {
+      console.error("Get deal coach assessments error:", err);
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 

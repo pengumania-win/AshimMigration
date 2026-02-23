@@ -30,7 +30,6 @@ import {
   Building2, FileText, CalendarDays, DollarSign, TrendingUp,
   AlertTriangle, Eye, ArrowUpDown, ArrowUp, ArrowDown,
 } from "lucide-react";
-import { ChallengesContent } from "./Challenges";
 import { generateFiscalQuartersWithDates, formatCurrency, parseCloseDate } from "@shared/constants";
 
 type SellMoreItem = {
@@ -110,10 +109,12 @@ export default function SellMore() {
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [showAssigneePanel, setShowAssigneePanel] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<{ matchingAccounts: any[]; suggestedAssignees: any[]; summary: string; criteria: string } | null>(null);
+  const [actionType, setActionType] = useState("general");
   const [gamifyToggle, setGamifyToggle] = useState(false);
   const [expandedCampaigns, setExpandedCampaigns] = useState<Set<number>>(new Set());
   const [gamifyOpen, setGamifyOpen] = useState(false);
   const [statusByPersonView, setStatusByPersonView] = useState(false);
+  const [actionTypeFilter, setActionTypeFilter] = useState("all");
   const [gamifyCampaignCommand, setGamifyCampaignCommand] = useState("");
   const [gamifyTitle, setGamifyTitle] = useState("");
   const [gamifyMetric, setGamifyMetric] = useState("actions_completed");
@@ -237,11 +238,12 @@ export default function SellMore() {
   });
 
   const campaignMutation = useMutation({
-    mutationFn: async ({ command, assignees, gamify }: { command: string; assignees: string[]; gamify: boolean }) => {
+    mutationFn: async ({ command, assignees, gamify, actionType }: { command: string; assignees: string[]; gamify: boolean; actionType: string }) => {
       const res = await apiRequest("POST", "/api/sell-more/campaigns", {
         command,
         assignees,
         gamify,
+        actionType,
       });
       return res.json();
     },
@@ -308,7 +310,10 @@ export default function SellMore() {
   const rejected = useMemo(() => items.filter(i => i.status === "rejected"), [items]);
 
   const tabItems = useMemo(() => {
-    const list = actionTab === "pending_review" ? pending : actionTab === "approved" ? approved : rejected;
+    let list = actionTab === "pending_review" ? pending : actionTab === "approved" ? approved : rejected;
+    if (actionTypeFilter !== "all") {
+      list = list.filter(i => (i as any).actionType === actionTypeFilter);
+    }
     if (!search) return list;
     const s = search.toLowerCase();
     return list.filter(i =>
@@ -316,7 +321,7 @@ export default function SellMore() {
       i.messageSubject.toLowerCase().includes(s) ||
       (i.assignedToAe || "").toLowerCase().includes(s)
     );
-  }, [actionTab, pending, approved, rejected, search]);
+  }, [actionTab, pending, approved, rejected, search, actionTypeFilter]);
 
 
   const gamifyMutation = useMutation({
@@ -369,6 +374,7 @@ export default function SellMore() {
       command: commandText.trim(),
       assignees: selectedAssignees,
       gamify: gamifyToggle,
+      actionType,
     });
   };
 
@@ -388,6 +394,21 @@ export default function SellMore() {
       badgeName: GAMIFY_BADGES.find(b => b.emoji === gamifyBadge)?.name || "Champion",
     });
   };
+
+  const ACTION_TYPE_LABELS: Record<string, string> = { general: "General", sales_play: "Sales Play", outreach: "Outreach", follow_up: "Follow-up", qbr: "QBR", pricing: "Pricing" };
+  const ACTION_TYPE_COLORS: Record<string, string> = {
+    general: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+    sales_play: "bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300",
+    outreach: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300",
+    follow_up: "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300",
+    qbr: "bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300",
+    pricing: "bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300",
+  };
+  const actionTypeBadge = (type: string) => (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${ACTION_TYPE_COLORS[type] || ACTION_TYPE_COLORS.general}`}>
+      {ACTION_TYPE_LABELS[type] || type}
+    </span>
+  );
 
   const statusBadge = (status: string) => {
     const variants: Record<string, string> = {
@@ -429,14 +450,6 @@ export default function SellMore() {
           <TabsTrigger value="actions" className="gap-1.5" data-testid="tab-actions">
             <Target className="h-3.5 w-3.5" />
             Actions History
-          </TabsTrigger>
-          <TabsTrigger value="plays" className="gap-1.5" data-testid="tab-plays">
-            <Target className="h-3.5 w-3.5" />
-            Sales Plays
-          </TabsTrigger>
-          <TabsTrigger value="challenges" className="gap-1.5" data-testid="tab-challenges">
-            <Trophy className="h-3.5 w-3.5" />
-            Challenges
           </TabsTrigger>
           <TabsTrigger value="territory-accounts" className="gap-1.5" data-testid="tab-territory-accounts">
             <Building2 className="h-3.5 w-3.5" />
@@ -631,7 +644,23 @@ export default function SellMore() {
                 )}
               </div>
 
-              <div className="flex items-center gap-3 py-1">
+              <div className="flex items-center gap-4 py-1 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <label className="text-xs font-medium text-muted-foreground whitespace-nowrap">Type:</label>
+                  <select
+                    value={actionType}
+                    onChange={e => setActionType(e.target.value)}
+                    className="h-8 text-sm rounded-md border border-input bg-background px-2 pr-6"
+                    data-testid="select-action-type"
+                  >
+                    <option value="general">General</option>
+                    <option value="sales_play">Sales Play</option>
+                    <option value="outreach">Outreach</option>
+                    <option value="follow_up">Follow-up</option>
+                    <option value="qbr">QBR</option>
+                    <option value="pricing">Pricing</option>
+                  </select>
+                </div>
                 <label className="flex items-center gap-2 cursor-pointer" data-testid="toggle-gamify">
                   <CheckboxUI
                     checked={gamifyToggle}
@@ -642,7 +671,6 @@ export default function SellMore() {
                     Gamify this action
                   </span>
                 </label>
-                <span className="text-xs text-muted-foreground">Create a challenge for the leaderboard</span>
               </div>
 
               <div className="flex items-center justify-between">
@@ -694,6 +722,7 @@ export default function SellMore() {
                             <span className="text-xs text-muted-foreground">
                               {new Date(c.createdAt).toLocaleDateString()} by {c.createdByName}
                             </span>
+                            {(c as any).actionType && (c as any).actionType !== "general" && actionTypeBadge((c as any).actionType)}
                             {c.gamify && (
                               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
                                 <Trophy className="h-3 w-3" /> Gamified
@@ -822,15 +851,31 @@ export default function SellMore() {
                 By Person
               </Button>
             </div>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                className="h-9 w-[240px] pl-8 text-sm"
-                placeholder="Search account, AE, or subject..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                data-testid="input-search-sellmore"
-              />
+            <div className="flex items-center gap-2">
+              <select
+                value={actionTypeFilter}
+                onChange={e => setActionTypeFilter(e.target.value)}
+                className="h-9 text-sm rounded-md border border-input bg-background px-2 pr-6"
+                data-testid="select-type-filter"
+              >
+                <option value="all">All Types</option>
+                <option value="general">General</option>
+                <option value="sales_play">Sales Play</option>
+                <option value="outreach">Outreach</option>
+                <option value="follow_up">Follow-up</option>
+                <option value="qbr">QBR</option>
+                <option value="pricing">Pricing</option>
+              </select>
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input
+                  className="h-9 w-[240px] pl-8 text-sm"
+                  placeholder="Search account, AE, or subject..."
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  data-testid="input-search-sellmore"
+                />
+              </div>
             </div>
           </div>
 
@@ -950,6 +995,7 @@ export default function SellMore() {
                         <tr className="bg-muted/50 text-xs text-muted-foreground">
                           <th className="text-left px-3 py-2 font-medium">Account</th>
                           <th className="text-left px-3 py-2 font-medium">Action</th>
+                          <th className="text-left px-3 py-2 font-medium">Type</th>
                           <th className="text-left px-3 py-2 font-medium">Assigned To</th>
                           <th className="text-right px-3 py-2 font-medium">ARR</th>
                           <th className="text-center px-3 py-2 font-medium">Status</th>
@@ -961,6 +1007,7 @@ export default function SellMore() {
                           <tr key={item.id} className="hover:bg-muted/20 transition-colors" data-testid={`sellmore-card-${item.id}`}>
                             <td className="px-3 py-2.5 font-medium truncate max-w-[180px]">{item.accountName}</td>
                             <td className="px-3 py-2.5 text-muted-foreground truncate max-w-[200px]">{item.messageSubject}</td>
+                            <td className="px-3 py-2.5">{actionTypeBadge((item as any).actionType || "general")}</td>
                             <td className="px-3 py-2.5 text-muted-foreground">{item.assignedToAe || "Unassigned"}</td>
                             <td className="px-3 py-2.5 text-right tabular-nums text-muted-foreground">{item.accountArr != null && item.accountArr > 0 ? fmtCurrency(item.accountArr) : "—"}</td>
                             <td className="px-3 py-2.5 text-center">{statusBadge(item.status)}</td>
@@ -993,110 +1040,6 @@ export default function SellMore() {
           )}
         </TabsContent>
 
-        <TabsContent value="plays" className="mt-4 space-y-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="relative flex-1 max-w-sm">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-              <Input
-                className="h-9 pl-8 text-sm"
-                placeholder="Search plays..."
-                value={playsSearch}
-                onChange={e => setPlaysSearch(e.target.value)}
-                data-testid="input-search-plays"
-              />
-            </div>
-            <Button
-              onClick={() => {
-                setEditingPlay(null);
-                setPlayName("");
-                setPlayDescription("");
-                setPlayDialogOpen(true);
-              }}
-              className="gap-1.5 bg-indigo-600 hover:bg-indigo-700"
-              data-testid="btn-new-play"
-            >
-              <Plus className="h-4 w-4" />
-              New Play
-            </Button>
-          </div>
-
-          {playsLoading ? (
-            <div className="flex items-center justify-center py-16 text-muted-foreground gap-2">
-              <Loader2 className="h-5 w-5 animate-spin" /> Loading...
-            </div>
-          ) : plays.filter(p => {
-            if (!playsSearch) return true;
-            const s = playsSearch.toLowerCase();
-            return (p.name || "").toLowerCase().includes(s) || (p.description || "").toLowerCase().includes(s);
-          }).length === 0 ? (
-            <Card>
-              <CardContent className="py-16 text-center">
-                <Target className="h-12 w-12 text-muted-foreground/30 mx-auto mb-3" />
-                <p className="text-muted-foreground">No sales plays found.</p>
-                <p className="text-sm text-muted-foreground/70 mt-1">Create your first play to get started.</p>
-              </CardContent>
-            </Card>
-          ) : (
-            plays.filter(p => {
-              if (!playsSearch) return true;
-              const s = playsSearch.toLowerCase();
-              return (p.name || "").toLowerCase().includes(s) || (p.description || "").toLowerCase().includes(s);
-            }).map(play => (
-              <Card key={play.id} className="hover:shadow-sm transition-shadow" data-testid={`play-card-${play.id}`}>
-                <CardContent className="py-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Target className="h-4 w-4 text-indigo-500 shrink-0" />
-                        <span className="font-semibold text-sm" data-testid={`text-play-name-${play.id}`}>{play.name}</span>
-                      </div>
-                      {play.description && (
-                        <p className="text-sm text-muted-foreground line-clamp-2 mb-2" data-testid={`text-play-description-${play.id}`}>
-                          {play.description}
-                        </p>
-                      )}
-                      <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                        {play.createdByName && <span>By {play.createdByName}</span>}
-                        {play.createdAt && (
-                          <span>{new Date(play.createdAt).toLocaleDateString()}</span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setEditingPlay(play);
-                          setPlayName(play.name || "");
-                          setPlayDescription(play.description || "");
-                          setPlayDialogOpen(true);
-                        }}
-                        className="h-8 w-8 p-0"
-                        data-testid={`btn-edit-play-${play.id}`}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDeletePlayId(play.id)}
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-red-600"
-                        data-testid={`btn-delete-play-${play.id}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </TabsContent>
-
-        <TabsContent value="challenges" className="mt-4">
-          <ChallengesContent />
-        </TabsContent>
 
         <TabsContent value="territory-accounts" className="mt-4">
           <TerritoryAccountsTab />
@@ -1574,10 +1517,16 @@ function TerritoryAccountsTab() {
 function TerritoryDealsTab() {
   const [search, setSearch] = useState("");
   const [dealFilter, setDealFilter] = useState("All");
+  const [, setLocation] = useLocation();
   const { data: opps = [], isLoading } = useQuery<TerritoryOpp[]>({
     queryKey: ["/api/ae/territory-opps"],
     queryFn: async () => { const res = await authFetch("/api/ae/territory-opps"); if (!res.ok) return []; return res.json(); },
     staleTime: 60_000,
+  });
+  const { data: coachAssessments = {} } = useQuery<Record<string, { score: number; summary: string }>>({
+    queryKey: ["/api/deal-coach/assessments-summary"],
+    queryFn: async () => { const res = await authFetch("/api/deal-coach/assessments-summary"); if (!res.ok) return {}; return res.json(); },
+    staleTime: 120_000,
   });
   const topLevel = opps.filter(o => !o.parentDealOppId);
   const filtered = useMemo(() => {
@@ -1619,23 +1568,29 @@ function TerritoryDealsTab() {
               <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Stage</th>
               <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Forecast</th>
               <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Close Date</th>
+              <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase"><span className="flex items-center gap-1">Deal Coach <Brain className="h-3 w-3 text-purple-400" /></span></th>
               <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase"><span className="flex items-center gap-1">AI Risk <AlertTriangle className="h-3 w-3 text-amber-400" /></span></th>
             </tr></thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={8} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No deals match</td></tr>
-              ) : filtered.map(o => (
-                <tr key={o.opportunityId} className="border-b border-border/20 hover:bg-muted/40 transition-colors">
-                  <td className="px-6 py-3"><div className="text-[13px] font-medium">{o.name}</div><div className="text-[11px] text-muted-foreground">{o.opportunityId}</div></td>
+                <tr><td colSpan={9} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No deals match</td></tr>
+              ) : filtered.map(o => {
+                const coach = coachAssessments[o.opportunityId];
+                const scoreColor = coach ? (coach.score >= 80 ? "text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20" : coach.score >= 60 ? "text-amber-600 bg-amber-50 dark:bg-amber-900/20" : "text-red-600 bg-red-50 dark:bg-red-900/20") : "";
+                return (
+                <tr key={o.opportunityId} className="border-b border-border/20 hover:bg-muted/40 transition-colors cursor-pointer" onClick={() => setLocation(`/app/deals/${o.opportunityId}`)} data-testid={`territory-deal-row-${o.opportunityId}`}>
+                  <td className="px-6 py-3"><div className="text-[13px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">{o.name}</div><div className="text-[11px] text-muted-foreground">{o.opportunityId}</div></td>
                   <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground truncate block max-w-[160px]">{o.accountName || o.ultimateParentName}</span></td>
                   <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.ownerName || "—"}</span></td>
                   <td className="px-4 py-3 text-right text-[13px] tabular-nums font-semibold">{fc(o.iArr)}</td>
                   <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadgeClass(o.stage)}`}>{o.stage}</Badge></td>
                   <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.forecastCategory || "—"}</span></td>
                   <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? (parseCloseDate(o.closeDate)?.toLocaleDateString() ?? "—") : "—"}</span></td>
+                  <td className="px-4 py-3">{coach ? <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${scoreColor}`} title={coach.summary}>{coach.score}/100</span> : <span className="text-[11px] text-muted-foreground/40 italic">Not Assessed</span>}</td>
                   <td className="px-4 py-3"><span className="text-[11px] text-muted-foreground/50 italic">—</span></td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1654,6 +1609,7 @@ export function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "f
   const [calendarFilter, setCalendarFilter] = useState("All");
   const [calendarSearch, setCalendarSearch] = useState("");
   const [quarterCardOpen, setQuarterCardOpen] = useState(true);
+  const [oppsCardOpen, setOppsCardOpen] = useState(true);
   const [sortField, setSortField] = useState<SortField>("iArr");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [callInputs, setCallInputs] = useState<Record<string, string>>({});
@@ -1916,48 +1872,60 @@ export function ForecastCalendarView({ opps, showOwner = true, testIdPrefix = "f
       </Card>
 
       <Card className="apple-card overflow-hidden">
-        <div className="px-6 py-3 flex items-center gap-3 flex-wrap border-b border-border/20">
-          <div className="inline-flex items-center rounded-lg border border-border/60 overflow-hidden bg-muted/30">
-            {["All", "Closed Won", "Committed", "Probable", "Upside", "Pipeline"].map(cat => (
-              <button key={cat} onClick={() => setCalendarFilter(cat)} className={`px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${calendarFilter === cat ? "bg-indigo-600 text-white" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`} data-testid={`${testIdPrefix}-filter-${cat.toLowerCase().replace(/\s/g, "-")}`}>{cat}</button>
-            ))}
-          </div>
-          <div className="relative flex-1 min-w-[200px] max-w-[320px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <Input placeholder="Search deals..." value={calendarSearch} onChange={e => setCalendarSearch(e.target.value)} className="pl-9 h-8 rounded-lg border-border/60 bg-background text-[13px]" data-testid={`${testIdPrefix}-search`} />
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full" data-testid={`${testIdPrefix}-deals-table`}>
-            <thead><tr className="border-b border-border/40">
-              <th className="text-left px-6 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("name")}><span className="flex items-center gap-1.5">Opportunity <SortIcon field="name" /></span></th>
-              <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("account")}><span className="flex items-center gap-1.5">Account <SortIcon field="account" /></span></th>
-              {showOwner && <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("owner")}><span className="flex items-center gap-1.5">Owner <SortIcon field="owner" /></span></th>}
-              <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("iArr")}><span className="flex items-center gap-1.5 justify-end">iARR <SortIcon field="iArr" /></span></th>
-              <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("stage")}><span className="flex items-center gap-1.5">Stage <SortIcon field="stage" /></span></th>
-              <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("forecast")}><span className="flex items-center gap-1.5">Forecast <SortIcon field="forecast" /></span></th>
-              <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("closeDate")}><span className="flex items-center gap-1.5">Close Date <SortIcon field="closeDate" /></span></th>
-              <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase"><span className="flex items-center gap-1">AI Risk <AlertTriangle className="h-3 w-3 text-amber-400" /></span></th>
-            </tr></thead>
-            <tbody>
-              {filteredOpps.length === 0 ? (
-                <tr><td colSpan={showOwner ? 8 : 7} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No deals match your filters</td></tr>
-              ) : filteredOpps.map(o => (
-                <tr key={o.opportunityId} className="border-b border-border/20 hover:bg-indigo-50/30 transition-colors">
-                  <td className="px-6 py-3"><span className="text-[13px] font-medium text-foreground truncate max-w-[220px] block">{o.name}</span></td>
-                  <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground truncate block max-w-[160px]">{o.accountName || o.ultimateParentName}</span></td>
-                  {showOwner && <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.ownerName || "—"}</span></td>}
-                  <td className="px-4 py-3 text-right text-[13px] tabular-nums font-semibold">{fc(o.iArr)}</td>
-                  <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadgeClass(o.stage)}`}>{o.stage}</Badge></td>
-                  <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.forecastCategory}</span></td>
-                  <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? (parseCloseDate(o.closeDate)?.toLocaleDateString() ?? "—") : "—"}</span></td>
-                  <td className="px-4 py-3"><span className="text-[11px] text-muted-foreground/50 italic">—</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {filteredOpps.length > 0 && <div className="px-6 py-3 border-t border-border/30 flex items-center justify-between"><span className="text-[12px] text-muted-foreground">{filteredOpps.length} deal{filteredOpps.length !== 1 ? "s" : ""}</span><span className="text-[13px] font-bold tabular-nums">{fc(filteredOpps.reduce((s, o) => s + o.iArr, 0))}</span></div>}
+        <button
+          onClick={() => setOppsCardOpen(v => !v)}
+          className="w-full flex items-center justify-between px-6 py-4 hover:bg-muted/30 transition-colors cursor-pointer"
+          data-testid={`${testIdPrefix}-toggle-opps-card`}
+        >
+          <CardTitle className="text-[15px] font-bold flex items-center gap-2"><FileText className="h-4 w-4 text-indigo-500" />Opportunities ({filteredOpps.length})</CardTitle>
+          {oppsCardOpen ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
+        </button>
+        {oppsCardOpen && (
+          <>
+            <div className="px-6 py-3 flex items-center gap-3 flex-wrap border-b border-border/20 border-t border-border/10">
+              <div className="inline-flex items-center rounded-lg border border-border/60 overflow-hidden bg-muted/30">
+                {["All", "Closed Won", "Committed", "Probable", "Upside", "Pipeline"].map(cat => (
+                  <button key={cat} onClick={() => setCalendarFilter(cat)} className={`px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${calendarFilter === cat ? "bg-indigo-600 text-white" : "text-muted-foreground hover:text-foreground hover:bg-muted/50"}`} data-testid={`${testIdPrefix}-filter-${cat.toLowerCase().replace(/\s/g, "-")}`}>{cat}</button>
+                ))}
+              </div>
+              <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                <Input placeholder="Search deals..." value={calendarSearch} onChange={e => setCalendarSearch(e.target.value)} className="pl-9 h-8 rounded-lg border-border/60 bg-background text-[13px]" data-testid={`${testIdPrefix}-search`} />
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full" data-testid={`${testIdPrefix}-deals-table`}>
+                <thead><tr className="border-b border-border/40">
+                  <th className="text-left px-6 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("name")}><span className="flex items-center gap-1.5">Opportunity <SortIcon field="name" /></span></th>
+                  <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("account")}><span className="flex items-center gap-1.5">Account <SortIcon field="account" /></span></th>
+                  {showOwner && <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("owner")}><span className="flex items-center gap-1.5">Owner <SortIcon field="owner" /></span></th>}
+                  <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("iArr")}><span className="flex items-center gap-1.5 justify-end">iARR <SortIcon field="iArr" /></span></th>
+                  <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("stage")}><span className="flex items-center gap-1.5">Stage <SortIcon field="stage" /></span></th>
+                  <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("forecast")}><span className="flex items-center gap-1.5">Forecast <SortIcon field="forecast" /></span></th>
+                  <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase cursor-pointer select-none hover:text-foreground transition-colors" onClick={() => toggleSort("closeDate")}><span className="flex items-center gap-1.5">Close Date <SortIcon field="closeDate" /></span></th>
+                  <th className="text-left px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase"><span className="flex items-center gap-1">AI Risk <AlertTriangle className="h-3 w-3 text-amber-400" /></span></th>
+                </tr></thead>
+                <tbody>
+                  {filteredOpps.length === 0 ? (
+                    <tr><td colSpan={showOwner ? 8 : 7} className="text-center py-16 text-muted-foreground text-[14px]"><FileText className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No deals match your filters</td></tr>
+                  ) : filteredOpps.map(o => (
+                    <tr key={o.opportunityId} className="border-b border-border/20 hover:bg-indigo-50/30 transition-colors">
+                      <td className="px-6 py-3"><span className="text-[13px] font-medium text-foreground truncate max-w-[220px] block">{o.name}</span></td>
+                      <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground truncate block max-w-[160px]">{o.accountName || o.ultimateParentName}</span></td>
+                      {showOwner && <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.ownerName || "—"}</span></td>}
+                      <td className="px-4 py-3 text-right text-[13px] tabular-nums font-semibold">{fc(o.iArr)}</td>
+                      <td className="px-4 py-3"><Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadgeClass(o.stage)}`}>{o.stage}</Badge></td>
+                      <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground">{o.forecastCategory}</span></td>
+                      <td className="px-4 py-3"><span className="text-[12px] text-muted-foreground tabular-nums">{o.closeDate ? (parseCloseDate(o.closeDate)?.toLocaleDateString() ?? "—") : "—"}</span></td>
+                      <td className="px-4 py-3"><span className="text-[11px] text-muted-foreground/50 italic">—</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {filteredOpps.length > 0 && <div className="px-6 py-3 border-t border-border/30 flex items-center justify-between"><span className="text-[12px] text-muted-foreground">{filteredOpps.length} deal{filteredOpps.length !== 1 ? "s" : ""}</span><span className="text-[13px] font-bold tabular-nums">{fc(filteredOpps.reduce((s, o) => s + o.iArr, 0))}</span></div>}
+          </>
+        )}
       </Card>
     </div>
   );
