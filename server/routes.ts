@@ -295,15 +295,26 @@ export async function registerRoutes(
       const userMap = new Map(allUsers.map(u => [u.id, u]));
       const personaMap = new Map(allPersonas.map(p => [p.id, p.name]));
       const result: Record<string, { personaId: number; personaName: string; users: { id: number; firstName: string; lastName: string; email: string }[] }> = {};
+      for (const p of allPersonas) {
+        result[String(p.id)] = { personaId: p.id, personaName: p.name, users: [] };
+      }
+      const assignedUserIds = new Set<number>();
       for (const a of assignments) {
         if (!a.isActive) continue;
-        const pName = personaMap.get(a.personaId) || "Unknown";
+        assignedUserIds.add(a.userId);
         const key = String(a.personaId);
-        if (!result[key]) result[key] = { personaId: a.personaId, personaName: pName, users: [] };
+        if (!result[key]) {
+          const pName = personaMap.get(a.personaId) || "Unknown";
+          result[key] = { personaId: a.personaId, personaName: pName, users: [] };
+        }
         const u = userMap.get(a.userId);
         if (u && !result[key].users.some(x => x.id === u.id)) {
           result[key].users.push({ id: u.id, firstName: u.firstName, lastName: u.lastName, email: u.email });
         }
+      }
+      const unassigned = allUsers.filter(u => !assignedUserIds.has(u.id));
+      if (unassigned.length > 0) {
+        result["unassigned"] = { personaId: 0, personaName: "Unassigned", users: unassigned.map(u => ({ id: u.id, firstName: u.firstName, lastName: u.lastName, email: u.email })) };
       }
       res.json(Object.values(result));
     } catch (err: any) {
