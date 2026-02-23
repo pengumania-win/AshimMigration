@@ -189,6 +189,8 @@ export const opportunities = pgTable("opportunities", {
   opportunityOwnerFullName: text("opportunity_owner_full_name"),
   opportunityOwnerEmail: text("opportunity_owner_email"),
   opportunityOwnerRoleName: text("opportunity_owner_role_name"),
+  parentDealOppId: text("parent_deal_opp_id"),
+  isDeal: boolean("is_deal").default(false),
 });
 
 export const forecastEntries = pgTable("forecast_entries", {
