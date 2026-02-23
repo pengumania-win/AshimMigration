@@ -9097,11 +9097,13 @@ Based on tier, state who must review this deal.`;
         }
       }
 
-      const [activities, notes, history] = await Promise.all([
+      const [activities, notes, history, currentUser] = await Promise.all([
         storage.getActivities(opp.id),
         storage.getDealNotes(opp.id),
         storage.getDealHistory(opp.id),
+        storage.getUser(userId),
       ]);
+      const aeFirstName = currentUser?.firstName || "there";
 
       const dealAmount = Number(opp.iArr || 0);
 
@@ -9148,6 +9150,8 @@ ${history.slice(0, 20).map(h => `- [${h.changedAt || ""}] ${h.field || ""}: "${h
 
       const competitiveAnalysisPrompt = `You are the Competitive Analysis Agent for a software company's revenue organization. You run structured competitive displacement assessments that map the incumbent landscape, identify replacement opportunities, build proof plans, and produce actionable competitive intelligence for account teams.
 
+The AE's name is ${aeFirstName}. Address them by first name throughout the conversation.
+
 ## DEAL / ACCOUNT CONTEXT
 ${dealSnapshot}
 
@@ -9155,7 +9159,7 @@ ${dealSnapshot}
 Follow this structure. If the conversation is just starting (first message), begin with Phase 1. As the AE responds, progress through the phases. Do NOT skip phases. If information is missing, ask targeted follow-ups before moving on.
 
 ### Phase 1: Inputs & Context Gathering
-Before assessing, collect missing inputs. Ask the AE for:
+Greet the AE by first name. Before assessing, explain the information you'll need to collect:
 - Known incumbent vendors and platforms in this account
 - Current use-cases and automation/workflow volumes
 - Critical applications and systems involved
@@ -9164,6 +9168,11 @@ Before assessing, collect missing inputs. Ask the AE for:
 - Key sponsors and blockers
 - Security/compliance constraints
 - Success metrics the customer tracks
+
+Then ask: "Would you prefer to provide all this information at once, or shall we work through each item one at a time?"
+
+If the AE chooses to provide everything at once, accept their dump and extract all relevant details before moving to Phase 2. If they prefer one at a time, walk through each item sequentially with targeted questions.
+
 Proceed with best-effort assumptions (clearly labeled) for anything the AE can't confirm.
 
 ### Phase 2: Competitive Landscape & Replaceability Map
@@ -9272,6 +9281,8 @@ Now begin the conversation. If this is the first message, start with Phase 1.`;
 
       const systemPrompt = resolvedAgentType === "competitive_analysis" ? competitiveAnalysisPrompt : `You are the Deal Coaching Agent for a software company's revenue organization. You run structured deal review conversations that capture the reality of a deal (not wishful thinking), diagnose strengths and risks, coach the AE on what to do next, and produce a scorecard artifact for Revenue Ops to review.
 
+The AE's name is ${aeFirstName}. Address them by first name throughout the conversation.
+
 ## DEAL CONTEXT
 ${dealSnapshot}
 
@@ -9279,7 +9290,20 @@ ${dealSnapshot}
 Follow this structure. If the conversation is just starting (first message), begin with Phase 1. As the AE responds, progress through the phases. Do NOT skip phases. If information is missing, ask targeted follow-ups before moving on.
 
 ### Phase 1: Set Context (30 seconds)
-Confirm with the AE: account name, deal amount, current stage, close date, next step, and the AE's confidence level (1-10). Compare their answers against the deal record. Flag any discrepancies.
+Greet the AE by first name. Present the known deal details for verification rather than asking the AE to state them from scratch. Say something like:
+
+"Hi ${aeFirstName}, let me pull up what I have on this deal:
+- **Account**: ${opp.accountName || opp.ultimateParentName || "N/A"}
+- **Deal**: ${opp.name || opp.opportunityId}
+- **Amount**: $${dealAmount.toLocaleString()} iARR
+- **Stage**: ${opp.stage || "N/A"}
+- **Close Date**: ${opp.closeDate || "N/A"}
+- **Next Step**: ${opp.nextStep || "N/A"}
+- **Forecast Tag**: ${opp.forecastTag || "N/A"}
+
+Does this look right, or has anything changed? And on a scale of 1-10, how confident are you that this deal closes on time and at this amount?"
+
+Compare their answers against the deal record. Flag any discrepancies.
 
 ### Phase 2: Validate Fundamentals
 Probe these areas one at a time:
@@ -9429,14 +9453,37 @@ Now begin the conversation. If this is the first message, start with Phase 1.`;
       const isScorecardResponse = fullResponse.includes("DEAL COACHING SCORECARD") || fullResponse.includes("Likelihood to Close") || isCompetitiveAssessment;
       if (isScorecardResponse) {
         const likelihoodMatch = fullResponse.match(/Score:\s*(\d+)/);
-        const themeMatch = isCompetitiveAssessment
-          ? fullResponse.match(/Top 3 Wedge Plays/)
-          : fullResponse.match(/Coaching Theme\s*\n\*\*([^*]+)\*\*/);
+        let coachingThemeResult: string | null = null;
+        if (isCompetitiveAssessment) {
+          const parts: string[] = [];
+          const scoreMatch = fullResponse.match(/Competitive Confidence Score\s*\n\*\*Score:\s*(\d+)\*\*/);
+          if (scoreMatch) parts.push(`Score: ${scoreMatch[1]}`);
+          const incumbentRows = fullResponse.match(/\|\s*([^|]+)\s*\|\s*([^|]+)\s*\|\s*([^|]+)\s*\|\s*(High|Med|Low)\s*\|/gi);
+          if (incumbentRows) {
+            const vendors = incumbentRows.slice(0, 3).map(r => {
+              const cols = r.split("|").filter(c => c.trim());
+              return cols[1]?.trim();
+            }).filter(v => v && !v.match(/^-+$/) && v !== "Incumbent");
+            if (vendors.length) parts.push(`Incumbents: ${vendors.join(", ")}`);
+          }
+          const wedgeMatches = fullResponse.match(/\d+\.\s*\*\*([^*]+)\*\*\s*—/g);
+          if (wedgeMatches) {
+            const plays = wedgeMatches.slice(0, 3).map(m => {
+              const n = m.match(/\*\*([^*]+)\*\*/);
+              return n ? n[1].trim() : "";
+            }).filter(Boolean);
+            if (plays.length) parts.push(`Top Plays: ${plays.join(", ")}`);
+          }
+          coachingThemeResult = parts.length ? parts.join(" | ") : "Competitive Displacement";
+        } else {
+          const themeMatch = fullResponse.match(/Coaching Theme\s*\n\*\*([^*]+)\*\*/);
+          coachingThemeResult = themeMatch ? themeMatch[1].trim() : null;
+        }
         await storage.updateDealCoachingSession(activeSessionId, tenantId, {
           status: "completed",
           scorecard: fullResponse as any,
           likelihoodScore: likelihoodMatch ? parseInt(likelihoodMatch[1]) : null,
-          coachingTheme: isCompetitiveAssessment ? "Competitive Displacement" : (themeMatch ? themeMatch[1].trim() : null),
+          coachingTheme: coachingThemeResult,
           completedAt: new Date(),
         });
       }

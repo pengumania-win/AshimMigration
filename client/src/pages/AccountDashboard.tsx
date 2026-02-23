@@ -72,6 +72,7 @@ import {
   Download,
   Scale,
   Mail,
+  Target,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -461,7 +462,7 @@ interface ChatMessage {
 function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { accountKey: string; accountName: string; accountContext?: any }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const [planMode, setPlanMode] = useState<"agent" | "manual">("agent");
+  const [planMode, setPlanMode] = useState<"view" | "agent" | "manual">("view");
 
   const { data: plan, isLoading: planLoading } = useQuery<any>({
     queryKey: ["/api/account-sales-plan", accountKey],
@@ -574,7 +575,7 @@ function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { acco
       thirtyDayObjective: planData.thirtyDayObjective || "",
     });
     setInitialized(false);
-    setPlanMode("manual");
+    setPlanMode("view");
   }, [accountKey, accountName, saveMutation]);
 
   if (planLoading || playsLoading) {
@@ -585,40 +586,215 @@ function AccountSalesPlanTab({ accountKey, accountName, accountContext }: { acco
     );
   }
 
+  const hasPlanData = plan && (
+    (plan.thesisBullets?.length > 0 && plan.thesisBullets.some((b: string) => b.trim())) ||
+    plan.targetOutcome?.trim() ||
+    (plan.valuePlays?.length > 0 && plan.valuePlays.some((v: any) => v.label?.trim())) ||
+    plan.thirtyDayObjective?.trim() ||
+    (plan.risks?.length > 0 && plan.risks.some((r: any) => r.risk?.trim() || r.mitigation?.trim()))
+  );
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
+          {planMode !== "view" && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 w-7 p-0"
+              onClick={() => setPlanMode("view")}
+              data-testid="btn-back-to-view"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+          )}
           <FileText className="h-5 w-5 text-primary" />
           <h2 className="text-lg font-bold tracking-tight">Account Sales Plan</h2>
         </div>
-        <div className="inline-flex items-stretch rounded-lg border border-border/60 overflow-hidden bg-muted/30">
-          <button
-            onClick={() => setPlanMode("agent")}
-            className={`px-4 py-1.5 text-[13px] font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
-              planMode === "agent"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground hover:bg-background/50"
-            }`}
-            data-testid="btn-mode-agent"
+        {planMode === "view" && (
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-8 p-0"
+              onClick={() => setPlanMode("manual")}
+              data-testid="btn-mode-manual"
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-8 gap-1 px-2" data-testid="btn-agent-dropdown">
+                  <Bot className="h-4 w-4" />
+                  <ChevronDown className="h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setPlanMode("agent")} data-testid="btn-mode-agent">
+                  <Bot className="h-4 w-4 mr-2" />
+                  Account Planning Agent
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
+        {planMode !== "view" && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 w-7 p-0"
+            onClick={() => setPlanMode("view")}
+            data-testid="btn-close-mode"
           >
-            <Bot className="h-3.5 w-3.5" />
-            Account Planning Agent
-          </button>
-          <button
-            onClick={() => setPlanMode("manual")}
-            className={`px-4 py-1.5 text-[13px] font-medium transition-all cursor-pointer flex items-center gap-1.5 border-l border-border/40 ${
-              planMode === "manual"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground hover:bg-background/50"
-            }`}
-            data-testid="btn-mode-manual"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            Edit Plan
-          </button>
-        </div>
+            <X className="h-4 w-4" />
+          </Button>
+        )}
       </div>
+
+      {planMode === "view" && (
+        <>
+          {!hasPlanData ? (
+            <div className="text-center py-12 text-muted-foreground" data-testid="text-no-plan">
+              <FileText className="h-10 w-10 mx-auto mb-3 opacity-30" />
+              <p className="text-sm">No plan yet — use the pencil to start editing or launch the AI agent.</p>
+            </div>
+          ) : (
+            <div className="space-y-3" data-testid="view-plan-content">
+              {plan.thesisBullets?.length > 0 && plan.thesisBullets.some((b: string) => b.trim()) && (
+                <div className="pb-3 border-b border-border/40">
+                  <p className="text-sm font-semibold mb-1.5">Account Thesis</p>
+                  <ul className="space-y-0.5 pl-1">
+                    {plan.thesisBullets.filter((b: string) => b.trim()).map((b: string, i: number) => (
+                      <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-muted-foreground/40 shrink-0" />
+                        {b}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {plan.targetOutcome?.trim() && (
+                <div className="pb-3 border-b border-border/40">
+                  <p className="text-sm font-semibold mb-1">12-Month Target Outcome</p>
+                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{plan.targetOutcome}</p>
+                </div>
+              )}
+
+              {plan.valuePlays?.length > 0 && plan.valuePlays.some((v: any) => v.label?.trim()) && (
+                <div className="pb-3 border-b border-border/40">
+                  <p className="text-sm font-semibold mb-1.5">Top 3 Value Plays</p>
+                  <ol className="space-y-0.5 pl-1">
+                    {plan.valuePlays.filter((v: any) => v.label?.trim()).map((v: any, i: number) => (
+                      <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
+                        <span className="text-xs font-bold text-muted-foreground/60 mt-0.5 w-4 shrink-0">{i + 1}.</span>
+                        {v.label}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+
+              {plan.thirtyDayObjective?.trim() && (
+                <div className="pb-3 border-b border-border/40">
+                  <p className="text-sm font-semibold mb-1">Next 30-Day Objective</p>
+                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{plan.thirtyDayObjective}</p>
+                </div>
+              )}
+
+              {plan.risks?.length > 0 && plan.risks.some((r: any) => r.risk?.trim() || r.mitigation?.trim()) && (
+                <div className="pb-3 border-b border-border/40">
+                  <p className="text-sm font-semibold mb-1.5">Top 5 Risks & Mitigations</p>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1">
+                    <span className="text-[11px] font-medium text-muted-foreground/60 uppercase tracking-wider">Risk</span>
+                    <span className="text-[11px] font-medium text-muted-foreground/60 uppercase tracking-wider">Mitigation</span>
+                    {plan.risks.filter((r: any) => r.risk?.trim() || r.mitigation?.trim()).map((r: any, i: number) => (
+                      <>
+                        <p key={`risk-${i}`} className="text-sm text-muted-foreground">{r.risk || "—"}</p>
+                        <p key={`mit-${i}`} className="text-sm text-muted-foreground">{r.mitigation || "—"}</p>
+                      </>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <p className="text-sm font-semibold mb-2">Sales Plays</p>
+                {salesPlays.length === 0 ? (
+                  <p className="text-sm text-muted-foreground/50 text-center py-2">No sales plays available.</p>
+                ) : (
+                  <div className="divide-y">
+                    {salesPlays.map((play: any) => {
+                      const sel = playSelectionMap[play.id];
+                      const isSelected = selectedPlayIds.has(play.id);
+                      return (
+                        <div
+                          key={play.id}
+                          className="flex items-center gap-3 py-2 first:pt-0 last:pb-0"
+                          data-testid={`view-sales-play-${play.id}`}
+                        >
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={(checked) => {
+                              togglePlayMutation.mutate({ salesPlayId: play.id, isRelevant: !!checked });
+                            }}
+                            data-testid={`checkbox-view-sales-play-${play.id}`}
+                          />
+                          <div className="min-w-0 w-[180px] shrink-0">
+                            <p className={`text-sm font-medium leading-tight truncate ${!isSelected ? "text-muted-foreground" : ""}`}>{play.name}</p>
+                            {play.description && (
+                              <p className="text-[11px] text-muted-foreground truncate">{play.description}</p>
+                            )}
+                          </div>
+                          <button
+                            className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors border ${
+                              isSelected && sel?.likelySuccessful
+                                ? "bg-green-100 text-green-700 border-green-300 hover:bg-green-200"
+                                : isSelected
+                                ? "bg-red-50 text-red-600 border-red-200 hover:bg-red-100"
+                                : "bg-muted/40 text-muted-foreground/40 border-transparent cursor-default"
+                            }`}
+                            onClick={() => {
+                              if (!isSelected) return;
+                              togglePlayMutation.mutate({
+                                salesPlayId: play.id,
+                                isRelevant: true,
+                                likelySuccessful: !sel?.likelySuccessful,
+                              });
+                            }}
+                            disabled={!isSelected}
+                            data-testid={`btn-view-likely-${play.id}`}
+                          >
+                            {!isSelected ? "—" : sel?.likelySuccessful ? "Likely" : "Unlikely"}
+                          </button>
+                          <Input
+                            key={`view-comment-${play.id}-${sel?.comment || ""}`}
+                            defaultValue={sel?.comment || ""}
+                            onBlur={(e) => {
+                              if (e.target.value !== (sel?.comment || "")) {
+                                togglePlayMutation.mutate({
+                                  salesPlayId: play.id,
+                                  isRelevant: true,
+                                  comment: e.target.value,
+                                });
+                              }
+                            }}
+                            placeholder="Notes..."
+                            className={`text-xs h-7 flex-1 ${!isSelected ? "opacity-40" : ""}`}
+                            disabled={!isSelected}
+                            data-testid={`input-view-play-comment-${play.id}`}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </>
+      )}
 
       {planMode === "agent" && (
         <RVPAgentChat
@@ -1715,27 +1891,64 @@ export default function AccountDashboard() {
       </div>
 
       {dashTab === "overview" && (<>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          { label: "Closed Won", value: data.closedWon, icon: CheckCircle2, color: "text-green-600" },
-          { label: "Committed", value: data.committed, icon: TrendingUp, color: "text-blue-600" },
-          { label: "Probable", value: data.probable, icon: BarChart3, color: "text-purple-600" },
-          { label: "Upside", value: data.upside, icon: TrendingUp, color: "text-amber-600" },
-          { label: "Pipeline", value: data.pipelineSum, icon: DollarSign, color: "text-slate-600" },
-          { label: "Math Forecast", value: data.mathForecast, icon: TrendingUp, color: "text-primary" },
-        ].map(kpi => (
-          <Card key={kpi.label}>
-            <CardContent className="pt-4 pb-3 px-4">
-              <div className="flex items-center gap-1.5 mb-1">
-                <kpi.icon className={`h-3.5 w-3.5 ${kpi.color}`} />
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">{kpi.label}</p>
-              </div>
-              <p className="text-lg font-bold tabular-nums" data-testid={`text-kpi-${kpi.label.toLowerCase().replace(/\s/g, '-')}`}>
-                {formatCurrency(kpi.value)}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+        <Card>
+          <CardContent className="pt-4 pb-3 px-4">
+            <div className="flex items-center gap-1.5 mb-1">
+              <DollarSign className="h-3.5 w-3.5 text-slate-600" />
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">ARR</p>
+            </div>
+            <p className="text-lg font-bold tabular-nums" data-testid="text-kpi-arr">
+              {formatCurrency(data.totalArr)}
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3 px-4">
+            <div className="flex items-center gap-1.5 mb-1">
+              <BarChart3 className="h-3.5 w-3.5 text-indigo-600" />
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Pipeline</p>
+            </div>
+            <p className="text-lg font-bold tabular-nums" data-testid="text-kpi-pipeline">
+              {formatCurrency(data.pipelineSum)}
+            </p>
+            <div className="flex gap-3 mt-1.5">
+              <span className="text-[10px] text-blue-600 font-medium" data-testid="text-kpi-pipeline-committed">C: {formatCurrency(data.committed)}</span>
+              <span className="text-[10px] text-purple-600 font-medium" data-testid="text-kpi-pipeline-probable">P: {formatCurrency(data.probable)}</span>
+              <span className="text-[10px] text-amber-600 font-medium" data-testid="text-kpi-pipeline-upside">U: {formatCurrency(data.upside)}</span>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3 px-4">
+            <div className="flex items-center gap-1.5 mb-1">
+              <Target className="h-3.5 w-3.5 text-emerald-600" />
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">12-Mo iARR Target</p>
+            </div>
+            <p className="text-lg font-bold tabular-nums text-muted-foreground/50" data-testid="text-kpi-12mo-target">—</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3 px-4">
+            <div className="flex items-center gap-1.5 mb-1">
+              <Target className="h-3.5 w-3.5 text-teal-600" />
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Next Qtr Target</p>
+            </div>
+            <p className="text-lg font-bold tabular-nums text-muted-foreground/50" data-testid="text-kpi-next-qtr-target">—</p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-4 pb-3 px-4">
+            <div className="flex items-center gap-1.5 mb-1">
+              <TrendingUp className="h-3.5 w-3.5 text-primary" />
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-medium">Math Forecast</p>
+            </div>
+            <p className="text-lg font-bold tabular-nums" data-testid="text-kpi-math-forecast">
+              {formatCurrency(data.mathForecast)}
+            </p>
+            <p className="text-[10px] text-green-600 font-medium mt-1" data-testid="text-kpi-closed-won">CW: {formatCurrency(data.closedWon)}</p>
+          </CardContent>
+        </Card>
       </div>
 
       {(() => {
@@ -1751,55 +1964,33 @@ export default function AccountDashboard() {
           }
         };
         return (
-          <Card data-testid="onboarding-email-card">
-            <CardContent className="py-4 px-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-lg bg-emerald-500/10 flex items-center justify-center">
-                    <Mail className="h-5 w-5 text-emerald-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold">Onboarding Welcome Email</p>
-                    <p className="text-xs text-muted-foreground">Generate a personalized welcome email for this account</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {childAgents.length > 0 && (
-                    <Select value={selectedOnboardingChild} onValueChange={setSelectedOnboardingChild}>
-                      <SelectTrigger className="w-[180px] h-8 text-xs" data-testid="select-onboarding-variant">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="parent">{onboardingTemplate.name} (Default)</SelectItem>
-                        {childAgents.map((child: any) => (
-                          <SelectItem key={child.id} value={String(child.id)}>
-                            {child.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                  <Button
-                    size="sm"
-                    className="gap-2"
-                    disabled={isExecuting}
-                    onClick={handleRun}
-                    data-testid="btn-send-onboarding-email"
-                  >
-                    {isExecuting ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Send className="h-4 w-4" />
-                    )}
-                    {isExecuting ? "Generating..." : "Generate Email"}
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          <div className="flex items-center gap-2" data-testid="onboarding-email-compact">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-1.5 h-8 text-xs" disabled={isExecuting} data-testid="btn-onboarding-email-dropdown">
+                  {isExecuting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5 text-emerald-600" />}
+                  Welcome Email
+                  <ChevronDown className="h-3 w-3" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onClick={() => { setSelectedOnboardingChild("parent"); handleRun(); }} className="gap-2 cursor-pointer text-xs" data-testid="btn-onboarding-default">
+                  <Send className="h-3.5 w-3.5" />
+                  {onboardingTemplate.name} (Default)
+                </DropdownMenuItem>
+                {childAgents.map((child: any) => (
+                  <DropdownMenuItem key={child.id} onClick={() => { setSelectedOnboardingChild(String(child.id)); setTimeout(() => childAgentExecuteMutation.mutate(child.id), 0); }} className="gap-2 cursor-pointer text-xs" data-testid={`btn-onboarding-child-${child.id}`}>
+                    <Send className="h-3.5 w-3.5" />
+                    {child.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         );
       })()}
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <Card className="border-primary/20" data-testid="assignment-chat-card">
         <CardHeader className="pb-2">
           <div className="flex items-center gap-2">
@@ -1984,6 +2175,7 @@ export default function AccountDashboard() {
           )}
         </CardContent>
       </Card>
+      </div>
 
       <Card>
         <CardHeader 
