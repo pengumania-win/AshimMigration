@@ -39,6 +39,7 @@ import {
   Layers,
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
+import { generateFiscalQuartersWithDates } from "@shared/constants";
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -310,12 +311,15 @@ interface MyAccount {
   probable: number;
   upside: number;
   oppCount: number;
+  actionCount: number;
   opps: string[];
 }
 
-function MyOwnedAccountsTab() {
+function MyOwnedAccountsTab({ search }: { search: string }) {
   const [, navigate] = useLocation();
-  const [search, setSearch] = useState("");
+  const [portfolioSummary, setPortfolioSummary] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryGenerated, setSummaryGenerated] = useState(false);
 
   const { data: accounts = [], isLoading } = useQuery<MyAccount[]>({
     queryKey: ["/api/ae/my-accounts"],
@@ -331,6 +335,50 @@ function MyOwnedAccountsTab() {
   const totalArr = accounts.reduce((s, a) => s + a.totalArr, 0);
   const totalPipeline = accounts.reduce((s, a) => s + a.pipeline, 0);
   const totalClosedWon = accounts.reduce((s, a) => s + a.closedWon, 0);
+  const generateSummary = useCallback(async () => {
+    if (accounts.length === 0) return;
+    setSummaryLoading(true);
+    try {
+      const context = accounts.map(a =>
+        `${a.accountName}: ARR ${formatCompact(a.totalArr)}, Pipeline ${formatCompact(a.pipeline)}, Closed Won ${formatCompact(a.closedWon)}, Committed ${formatCompact(a.committed)}, Probable ${formatCompact(a.probable)}, Upside ${formatCompact(a.upside)}, ${a.oppCount} opps, ${a.actionCount || 0} actions`
+      ).join("\n");
+      const res = await authFetch("/api/ai/portfolio-summary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ context, totalAccounts: accounts.length, totalArr, totalPipeline, totalClosedWon }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No stream");
+      const decoder = new TextDecoder();
+      let full = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const text = decoder.decode(value, { stream: true });
+        const lines = text.split("\n");
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            try {
+              const data = JSON.parse(line.slice(6));
+              if (data.content) { full += data.content; setPortfolioSummary(full); }
+            } catch {}
+          }
+        }
+      }
+      setSummaryGenerated(true);
+    } catch {
+      setPortfolioSummary("Unable to generate portfolio summary at this time.");
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [accounts, totalArr, totalPipeline, totalClosedWon]);
+
+  useEffect(() => {
+    if (accounts.length > 0 && !summaryGenerated && !summaryLoading) {
+      generateSummary();
+    }
+  }, [accounts.length]);
 
   if (isLoading) {
     return (
@@ -356,6 +404,35 @@ function MyOwnedAccountsTab() {
 
   return (
     <div className="space-y-6">
+      <Card className="apple-card border-indigo-100" data-testid="portfolio-summary-card">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-[15px] font-bold flex items-center gap-2">
+              <Target className="h-4.5 w-4.5 text-indigo-600" />
+              Portfolio Summary
+            </CardTitle>
+            <Button variant="ghost" size="sm" onClick={generateSummary} disabled={summaryLoading} className="text-[11px] text-muted-foreground hover:text-foreground h-7 px-2" data-testid="button-refresh-summary">
+              {summaryLoading ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <RotateCcw className="h-3 w-3 mr-1" />}
+              Refresh
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {summaryLoading && !portfolioSummary ? (
+            <div className="flex items-center gap-2 text-muted-foreground py-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span className="text-[13px]">Analyzing your portfolio...</span>
+            </div>
+          ) : portfolioSummary ? (
+            <div className="text-[13px] leading-relaxed text-foreground/85 space-y-1">
+              {renderChatMarkdown(portfolioSummary)}
+            </div>
+          ) : (
+            <p className="text-[13px] text-muted-foreground">Loading portfolio analysis...</p>
+          )}
+        </CardContent>
+      </Card>
+
       <div className="grid gap-5 md:grid-cols-4" data-testid="owned-kpi-cards">
         <Card className="apple-card" data-testid="kpi-owned-accounts">
           <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold tracking-wide text-muted-foreground">My Accounts</CardTitle></CardHeader>
@@ -375,11 +452,6 @@ function MyOwnedAccountsTab() {
         </Card>
       </div>
 
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input placeholder="Search my accounts..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10 h-10 rounded-xl border-border/60 bg-background shadow-sm text-[14px]" data-testid="input-search-owned-accounts" />
-      </div>
-
       <Card className="apple-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full" data-testid="owned-accounts-table">
@@ -387,6 +459,7 @@ function MyOwnedAccountsTab() {
               <tr className="border-b border-border/40">
                 <th className="text-left px-6 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Account Name</th>
                 <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Opps</th>
+                <th className="text-center px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Actions</th>
                 <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Closed Won</th>
                 <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Committed</th>
                 <th className="text-right px-4 py-3 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">Probable</th>
@@ -396,7 +469,7 @@ function MyOwnedAccountsTab() {
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={7} className="text-center py-16 text-muted-foreground text-[14px]"><Building2 className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No accounts match</td></tr>
+                <tr><td colSpan={8} className="text-center py-16 text-muted-foreground text-[14px]"><Building2 className="h-8 w-8 mx-auto mb-3 text-muted-foreground/40" />No accounts match</td></tr>
               ) : (
                 filtered.sort((a, b) => b.pipeline - a.pipeline).map(acct => (
                   <tr key={acct.accountKey} className="border-b border-border/20 hover:bg-muted/40 cursor-pointer transition-colors group" onClick={() => navigate(`/app/account?key=${acct.accountKey}`)} data-testid={`row-owned-account-${acct.accountKey}`}>
@@ -407,6 +480,13 @@ function MyOwnedAccountsTab() {
                       </div>
                     </td>
                     <td className="px-4 py-4 text-right text-[14px] tabular-nums text-muted-foreground">{acct.oppCount}</td>
+                    <td className="px-4 py-4 text-center">
+                      {(acct.actionCount || 0) > 0 ? (
+                        <Badge variant="outline" className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border-amber-200">{acct.actionCount}</Badge>
+                      ) : (
+                        <span className="text-[13px] text-muted-foreground/40">0</span>
+                      )}
+                    </td>
                     <td className="px-4 py-4 text-right text-[14px] tabular-nums font-medium text-emerald-600">{formatCompact(acct.closedWon)}</td>
                     <td className="px-4 py-4 text-right text-[14px] tabular-nums">{formatCompact(acct.committed)}</td>
                     <td className="px-4 py-4 text-right text-[14px] tabular-nums">{formatCompact(acct.probable)}</td>
@@ -815,8 +895,8 @@ function MyOpportunitiesTab() {
         </div>
       )}
 
-      <div className="flex gap-4">
-        <div className={`${panelMode ? "flex-1 min-w-0" : "w-full"} transition-all duration-300`}>
+      <div className={`${panelMode === "coach" && coachingStarted ? "relative" : "flex gap-4"}`}>
+        <div className={`${panelMode === "coach" && coachingStarted ? "opacity-30 pointer-events-none" : panelMode ? "flex-1 min-w-0" : "w-full"} transition-all duration-300`}>
           <Card className="apple-card overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full" data-testid="opps-table">
@@ -939,8 +1019,8 @@ function MyOpportunitiesTab() {
         </div>
 
         {panelMode && (
-          <div className={`${panelMode === "coach" && coachingStarted ? "w-[600px]" : "w-[420px]"} shrink-0 animate-in slide-in-from-right-4 duration-300 transition-all`} data-testid="side-panel">
-            <Card className={`apple-card sticky top-4 ${panelMode === "coach" ? "border-violet-200" : "border-indigo-200"}`}>
+          <div className={`${panelMode === "coach" && coachingStarted ? "w-full mt-4" : "w-[420px] shrink-0"} animate-in slide-in-from-right-4 duration-300 transition-all`} data-testid="side-panel">
+            <Card className={`apple-card ${panelMode === "coach" && coachingStarted ? "sticky top-0" : "sticky top-4"} ${panelMode === "coach" ? "border-violet-200" : "border-indigo-200"}`}>
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-[15px] font-bold flex items-center gap-2">
@@ -967,7 +1047,7 @@ function MyOpportunitiesTab() {
                       <RotateCcw className="h-3 w-3 mr-1" /> New
                     </Button>
                   </div>
-                  <div ref={coachingChatRef} className="max-h-[65vh] overflow-y-auto px-4 space-y-3 pb-3" data-testid="inline-coaching-chat">
+                  <div ref={coachingChatRef} className="max-h-[75vh] overflow-y-auto px-4 space-y-3 pb-3" data-testid="inline-coaching-chat">
                     {coachingMessages.map((msg, idx) => (
                       <div key={idx} className={`flex gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
                         {msg.role === "assistant" && (
@@ -2033,36 +2113,188 @@ function DealCoachingTab() {
   );
 }
 
+function CalendarTab() {
+  const { data: opps = [], isLoading } = useQuery<MyOpp[]>({
+    queryKey: ["/api/ae/my-opportunities"],
+    queryFn: async () => {
+      const res = await authFetch("/api/ae/my-opportunities");
+      if (!res.ok) throw new Error("Failed to load opportunities");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const { data: tenantSettings } = useQuery<{ fiscalYearStart?: string }>({
+    queryKey: ["/api/tenant/settings"],
+    queryFn: async () => {
+      const res = await authFetch("/api/tenant/settings");
+      if (!res.ok) return {};
+      return res.json();
+    },
+    staleTime: 300_000,
+  });
+
+  const fiscalYearStart = tenantSettings?.fiscalYearStart || "Feb";
+  const allQuarters = generateFiscalQuartersWithDates(fiscalYearStart, 6);
+  const currentIdx = allQuarters.findIndex(q => q.isCurrent);
+  const fyPrefix = currentIdx >= 0 ? allQuarters[currentIdx].value.split("-")[0] : allQuarters[0]?.value.split("-")[0] || "FY";
+  const fyQuarters = allQuarters.filter(q => q.value.startsWith(fyPrefix)).slice(0, 4);
+  const quarters = fyQuarters.map(q => ({
+    label: q.value.split("-")[1],
+    fullLabel: q.label,
+    start: new Date(q.start),
+    end: new Date(q.end),
+    isCurrent: q.isCurrent,
+  }));
+
+  const topLevel = opps.filter(o => !o.parentDealOppId);
+  const now = new Date();
+
+  const getQuarterOpps = (q: typeof quarters[0]) => {
+    return topLevel.filter(o => {
+      if (!o.closeDate) return false;
+      const d = new Date(o.closeDate);
+      return d >= q.start && d <= q.end;
+    }).sort((a, b) => new Date(a.closeDate).getTime() - new Date(b.closeDate).getTime());
+  };
+
+  const stageBadge = (stage: string) => {
+    if (stage === "Closed Won Booked" || stage === "Closed Won Pending") return "bg-emerald-100 text-emerald-700 border-emerald-200";
+    if (stage.toLowerCase().includes("closed") || stage.toLowerCase().includes("lost")) return "bg-red-100 text-red-700 border-red-200";
+    return "bg-blue-100 text-blue-700 border-blue-200";
+  };
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-blue-500" /></div>;
+  }
+
+  return (
+    <div className="space-y-6" data-testid="calendar-tab">
+      <div className="flex items-center gap-3">
+        <Badge variant="outline" className="text-[13px] font-bold px-3 py-1 rounded-lg">{fyPrefix}</Badge>
+        <span className="text-[13px] text-muted-foreground">{topLevel.length} opportunities across {quarters.length} quarters</span>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+        {quarters.map(q => {
+          const qOpps = getQuarterOpps(q);
+          const qTotal = qOpps.reduce((s, o) => s + o.iArr, 0);
+          const current = q.isCurrent;
+          const months = [];
+          const monthStart = new Date(q.start);
+          for (let i = 0; i < 3; i++) {
+            const m = new Date(monthStart.getFullYear(), monthStart.getMonth() + i, 1);
+            months.push(m);
+          }
+
+          return (
+            <Card key={q.label} className={`apple-card ${current ? "border-indigo-300 ring-1 ring-indigo-200" : ""}`} data-testid={`calendar-quarter-${q.label}`}>
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-[15px] font-bold flex items-center gap-2">
+                    {q.label}
+                    {current && <Badge className="text-[10px] bg-indigo-600 text-white px-1.5 py-0">Current</Badge>}
+                  </CardTitle>
+                  <span className="text-[14px] font-bold text-foreground tabular-nums">{formatCompact(qTotal)}</span>
+                </div>
+                <p className="text-[12px] text-muted-foreground">
+                  {q.start.toLocaleDateString("en-US", { month: "short", year: "numeric" })} — {q.end.toLocaleDateString("en-US", { month: "short", year: "numeric" })}
+                </p>
+              </CardHeader>
+              <CardContent className="pt-0">
+                {qOpps.length === 0 ? (
+                  <p className="text-[12px] text-muted-foreground/50 text-center py-6">No deals closing this quarter</p>
+                ) : (
+                  <div className="space-y-0.5 max-h-[320px] overflow-y-auto">
+                    {months.map(m => {
+                      const monthOpps = qOpps.filter(o => {
+                        const d = new Date(o.closeDate);
+                        return d.getMonth() === m.getMonth() && d.getFullYear() === m.getFullYear();
+                      });
+                      if (monthOpps.length === 0) return null;
+                      return (
+                        <div key={m.toISOString()}>
+                          <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider py-1.5 mt-1">
+                            {m.toLocaleDateString("en-US", { month: "long" })}
+                          </div>
+                          {monthOpps.map(o => (
+                            <div key={o.opportunityId} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-muted/40 transition-colors group" data-testid={`calendar-opp-${o.opportunityId}`}>
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
+                                <div className="min-w-0">
+                                  <div className="text-[13px] font-medium text-foreground truncate">{o.name}</div>
+                                  <div className="text-[11px] text-muted-foreground truncate">{o.accountName || o.ultimateParentName}</div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 ml-2">
+                                <Badge variant="outline" className={`text-[10px] px-1.5 py-0 ${stageBadge(o.stage)}`}>{o.isDeal ? "Deal" : o.stage}</Badge>
+                                <span className="text-[12px] font-semibold tabular-nums">{formatCompact(o.iArr)}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <div className="mt-2 pt-2 border-t border-border/30 flex items-center justify-between">
+                  <span className="text-[11px] text-muted-foreground">{qOpps.length} deal{qOpps.length !== 1 ? "s" : ""}</span>
+                  <span className="text-[12px] font-semibold tabular-nums">{formatCompact(qTotal)}</span>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function AEWorkspace() {
-  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "coaching">("my-owned");
+  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "calendar">("my-owned");
+  const [search, setSearch] = useState("");
 
   const subtitles: Record<string, string> = {
     "my-owned": "Accounts you own — your book of business",
-    "my-opps": "Your opportunities — select, coach, and create deals",
-    coaching: "Structured deal review & coaching conversations",
+    "my-opps": "Your deals — select, coach, and create deal groups",
+    calendar: "Fiscal year calendar — deals and close dates",
     voice: "Voice of the Field — QMI Interviews",
   };
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-8" data-testid="ae-workspace-page">
-      <div>
-        <h1
-          className="text-[28px] font-bold tracking-tight text-foreground"
-          style={{ letterSpacing: "-0.02em" }}
-          data-testid="text-page-title"
-        >
-          AE Workspace
-        </h1>
-        <p className="text-[15px] mt-1 text-muted-foreground" data-testid="text-page-subtitle">
-          {subtitles[activeTab]}
-        </p>
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1
+            className="text-[28px] font-bold tracking-tight text-foreground"
+            style={{ letterSpacing: "-0.02em" }}
+            data-testid="text-page-title"
+          >
+            AE Workspace
+          </h1>
+          <p className="text-[15px] mt-1 text-muted-foreground" data-testid="text-page-subtitle">
+            {subtitles[activeTab]}
+          </p>
+        </div>
+        {(activeTab === "my-owned" || activeTab === "my-opps") && (
+          <div className="relative w-[320px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder={activeTab === "my-owned" ? "Search accounts..." : "Search deals..."}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-10 h-10 rounded-xl border-border/60 bg-background shadow-sm text-[14px]"
+              data-testid="input-search-workspace"
+            />
+          </div>
+        )}
       </div>
 
       <div className="inline-flex items-stretch rounded-xl border border-border/60 overflow-hidden shadow-sm bg-muted/30 flex-wrap">
         {([
           { key: "my-owned" as const, label: "My Accounts", icon: Building2 },
-          { key: "my-opps" as const, label: "My Opportunities", icon: FileText },
-          { key: "coaching" as const, label: "Deal Coaching", icon: GraduationCap },
+          { key: "my-opps" as const, label: "My Deals", icon: FileText },
+          { key: "calendar" as const, label: "Calendar", icon: CalendarDays },
           { key: "voice" as const, label: "Voice of the Field", icon: Mic },
         ]).map((tab, i) => (
           <button
@@ -2085,7 +2317,7 @@ export default function AEWorkspace() {
         ))}
       </div>
 
-      {activeTab === "my-owned" ? <MyOwnedAccountsTab /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "coaching" ? <DealCoachingTab /> : <VoiceOfFieldTab />}
+      {activeTab === "my-owned" ? <MyOwnedAccountsTab search={search} /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "calendar" ? <CalendarTab /> : <VoiceOfFieldTab />}
     </div>
   );
 }

@@ -3187,13 +3187,19 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
                (acctOwnerEmail && acctOwnerEmail === userEmail.toLowerCase()) ||
                (fullName && ownerName === fullName.toLowerCase());
       });
-      const accountMap = new Map<string, { accountKey: string; accountName: string; totalArr: number; pipeline: number; closedWon: number; committed: number; probable: number; upside: number; oppCount: number; opps: string[] }>();
+      const allActions = await storage.getAllDealActions(tenantId);
+      const actionCountByAccount = new Map<string, number>();
+      for (const a of allActions) {
+        const key = a.accountKey || "";
+        actionCountByAccount.set(key, (actionCountByAccount.get(key) || 0) + 1);
+      }
+      const accountMap = new Map<string, { accountKey: string; accountName: string; totalArr: number; pipeline: number; closedWon: number; committed: number; probable: number; upside: number; oppCount: number; actionCount: number; opps: string[] }>();
       for (const o of myOpps) {
         const key = o.ultimateParentIdLong || o.accountIdLong || "UNKNOWN";
         const name = o.ultimateParentName || o.accountName || "Unknown";
         const amt = getOppIarr(o);
         if (!accountMap.has(key)) {
-          accountMap.set(key, { accountKey: key, accountName: name, totalArr: 0, pipeline: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, oppCount: 0, opps: [] });
+          accountMap.set(key, { accountKey: key, accountName: name, totalArr: 0, pipeline: 0, closedWon: 0, committed: 0, probable: 0, upside: 0, oppCount: 0, actionCount: actionCountByAccount.get(key) || 0, opps: [] });
         }
         const acct = accountMap.get(key)!;
         acct.oppCount++;
@@ -4023,6 +4029,60 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
   const aiClient = new OpenAI({
     apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
     baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+  });
+
+  app.post("/api/ai/portfolio-summary", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { context, totalAccounts, totalArr, totalPipeline, totalClosedWon } = req.body;
+      if (!context) return res.status(400).json({ message: "context is required" });
+
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.setHeader("Connection", "keep-alive");
+
+      const stream = await aiClient.chat.completions.create({
+        model: "gpt-4o-mini",
+        stream: true,
+        messages: [
+          {
+            role: "system",
+            content: `You are a sales intelligence analyst providing a brief executive portfolio summary for an Account Executive. Be concise (3-5 bullet points max). Focus on:
+- Overall portfolio health and performance highlights
+- Key risks or areas needing attention
+- Pipeline coverage and forecast confidence
+- Notable deal concentrations or gaps
+Use bold for key metrics. Keep it actionable and brief.`
+          },
+          {
+            role: "user",
+            content: `Generate a portfolio summary for this AE's book of business:
+Total Accounts: ${totalAccounts}
+Total ARR: $${(totalArr || 0).toLocaleString()}
+Total Pipeline: $${(totalPipeline || 0).toLocaleString()}
+Total Closed Won: $${(totalClosedWon || 0).toLocaleString()}
+
+Account Details:
+${context}`
+          }
+        ],
+      });
+
+      for await (const chunk of stream) {
+        const content = chunk.choices[0]?.delta?.content;
+        if (content) {
+          res.write(`data: ${JSON.stringify({ content })}\n\n`);
+        }
+      }
+      res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+      res.end();
+    } catch (err: any) {
+      console.error("[ai/portfolio-summary]", err);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Failed to generate summary" });
+      } else {
+        res.end();
+      }
+    }
   });
 
   app.post("/api/ai/chat", requireAuth, async (req, res) => {
