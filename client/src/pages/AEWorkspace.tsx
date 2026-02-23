@@ -37,6 +37,11 @@ import {
   ChevronRight,
   Unlink,
   Layers,
+  BarChart3,
+  DollarSign,
+  TrendingUp,
+  Edit3,
+  Save,
 } from "lucide-react";
 import { apiRequest, authFetch } from "@/lib/queryClient";
 import { generateFiscalQuartersWithDates } from "@shared/constants";
@@ -551,6 +556,7 @@ function MyOpportunitiesTab() {
   });
 
   const [expandedDeals, setExpandedDeals] = useState<Set<string>>(new Set());
+  const [inspectingOpp, setInspectingOpp] = useState<MyOpp | null>(null);
 
   const removeFromDealMutation = useMutation({
     mutationFn: async (opportunityId: string) => {
@@ -941,21 +947,21 @@ function MyOpportunitiesTab() {
 
                       return (
                         <React.Fragment key={opp.opportunityId}>
-                          <tr className={`border-b border-border/20 hover:bg-muted/40 transition-colors ${selectedIds.has(opp.opportunityId) ? "bg-indigo-50/50" : ""} ${isDealRow ? "bg-gradient-to-r from-indigo-50/30 to-transparent" : ""}`} data-testid={`row-opp-${opp.opportunityId}`}>
+                          <tr className={`border-b border-border/20 hover:bg-indigo-50/30 transition-colors cursor-pointer ${selectedIds.has(opp.opportunityId) ? "bg-indigo-50/50" : ""}`} data-testid={`row-opp-${opp.opportunityId}`} onClick={(e) => { if ((e.target as HTMLElement).closest('input, button')) return; setInspectingOpp(opp); }}>
                             <td className="w-10 px-4 py-3">
                               <input type="checkbox" checked={selectedIds.has(opp.opportunityId)} onChange={() => toggleSelect(opp.opportunityId)} className="rounded border-border" />
                             </td>
                             <td className="px-4 py-3">
                               <div className="flex items-center gap-2">
                                 {isDealRow && (
-                                  <button onClick={() => toggleDealExpand(opp.opportunityId)} className="p-0.5 rounded hover:bg-muted transition-colors cursor-pointer" data-testid={`toggle-deal-${opp.opportunityId}`}>
-                                    <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                                  <button onClick={(e) => { e.stopPropagation(); toggleDealExpand(opp.opportunityId); }} className="p-0.5 rounded hover:bg-indigo-100 transition-colors cursor-pointer" data-testid={`toggle-deal-${opp.opportunityId}`}>
+                                    <ChevronRight className={`h-4 w-4 text-indigo-400 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
                                   </button>
                                 )}
                                 {isDealRow && <Layers className="h-4 w-4 text-indigo-500 shrink-0" />}
                                 <div>
-                                  <span className={`text-[14px] font-medium text-foreground ${isDealRow ? "text-indigo-700" : ""}`}>{opp.name}</span>
-                                  {isDealRow && <span className="text-[11px] text-muted-foreground ml-2">({children.length} opps)</span>}
+                                  <span className={`text-[14px] font-medium ${isDealRow ? "text-indigo-700 font-semibold" : "text-foreground"}`}>{opp.name}</span>
+                                  {isDealRow && <span className="text-[11px] text-indigo-400 ml-2">({children.length} opps)</span>}
                                 </div>
                               </div>
                             </td>
@@ -972,20 +978,25 @@ function MyOpportunitiesTab() {
                             <td className="px-4 py-3">
                               <span className="text-[13px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString() : "—"}</span>
                             </td>
-                            <td className="w-10"></td>
+                            <td className="w-10 px-2">
+                              <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground/40 group-hover:text-indigo-500 transition-colors" />
+                            </td>
                           </tr>
                           {isDealRow && isExpanded && children.sort((a, b) => b.iArr - a.iArr).map(child => (
-                            <tr key={child.opportunityId} className="border-b border-border/10 bg-muted/20 hover:bg-muted/40 transition-colors" data-testid={`row-child-${child.opportunityId}`}>
+                            <tr key={child.opportunityId} className="border-b border-border/10 hover:bg-indigo-50/20 transition-colors cursor-pointer" data-testid={`row-child-${child.opportunityId}`} onClick={(e) => { if ((e.target as HTMLElement).closest('input, button')) return; setInspectingOpp(child); }}>
                               <td className="w-10 px-4 py-2.5">
                                 <input type="checkbox" checked={selectedIds.has(child.opportunityId)} onChange={() => toggleSelect(child.opportunityId)} className="rounded border-border" />
                               </td>
-                              <td className="px-4 py-2.5 pl-14">
-                                <span className="text-[13px] text-foreground/80">{child.name}</span>
+                              <td className="px-4 py-2.5">
+                                <div className="flex items-center gap-2 ml-7">
+                                  <div className="w-px h-4 bg-indigo-200 shrink-0" />
+                                  <span className="text-[13px] text-foreground">{child.name}</span>
+                                </div>
                               </td>
                               <td className="px-4 py-2.5">
                                 <span className="text-[12px] text-muted-foreground">{child.accountName || child.ultimateParentName}</span>
                               </td>
-                              <td className="px-4 py-2.5 text-right text-[13px] tabular-nums text-foreground/80">{formatCompact(child.iArr)}</td>
+                              <td className="px-4 py-2.5 text-right text-[13px] tabular-nums">{formatCompact(child.iArr)}</td>
                               <td className="px-4 py-2.5">
                                 <Badge variant="outline" className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(child.stage)}`}>{child.stage}</Badge>
                               </td>
@@ -997,7 +1008,7 @@ function MyOpportunitiesTab() {
                               </td>
                               <td className="w-10 px-2 py-2.5">
                                 <button
-                                  onClick={() => removeFromDealMutation.mutate(child.opportunityId)}
+                                  onClick={(e) => { e.stopPropagation(); removeFromDealMutation.mutate(child.opportunityId); }}
                                   disabled={removeFromDealMutation.isPending}
                                   className="p-1 rounded hover:bg-red-100 text-muted-foreground hover:text-red-600 transition-colors cursor-pointer"
                                   title="Remove from deal"
@@ -1198,6 +1209,190 @@ function MyOpportunitiesTab() {
             </Card>
           </div>
         )}
+      </div>
+
+      {inspectingOpp && (
+        <DealInspectionPanel opp={inspectingOpp} onClose={() => setInspectingOpp(null)} />
+      )}
+    </div>
+  );
+}
+
+function DealInspectionPanel({ opp, onClose }: { opp: MyOpp; onClose: () => void }) {
+  const { data: dealDetail } = useQuery<any>({
+    queryKey: [`/api/opportunities/${opp.opportunityId}`],
+    queryFn: async () => {
+      const res = await authFetch(`/api/opportunities/${opp.opportunityId}`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+  });
+
+  const { data: activities = [] } = useQuery<any[]>({
+    queryKey: [`/api/opportunities/${opp.opportunityId}/activities`],
+    queryFn: async () => {
+      const res = await authFetch(`/api/opportunities/${opp.opportunityId}/activities`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const { data: notes = [] } = useQuery<any[]>({
+    queryKey: [`/api/opportunities/${opp.opportunityId}/notes`],
+    queryFn: async () => {
+      const res = await authFetch(`/api/opportunities/${opp.opportunityId}/notes`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const { data: history = [] } = useQuery<any[]>({
+    queryKey: [`/api/opportunities/${opp.opportunityId}/history`],
+    queryFn: async () => {
+      const res = await authFetch(`/api/opportunities/${opp.opportunityId}/history`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const [activeSection, setActiveSection] = useState<"overview" | "activity" | "notes" | "history">("overview");
+  const deal = dealDetail || opp;
+
+  const stageBadge = (stage: string) => {
+    if (stage === "Closed Won Booked" || stage === "Closed Won Pending") return "bg-emerald-100 text-emerald-700 border-emerald-200";
+    if (stage.toLowerCase().includes("closed") || stage.toLowerCase().includes("lost")) return "bg-red-100 text-red-700 border-red-200";
+    return "bg-blue-100 text-blue-700 border-blue-200";
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-sm flex items-end justify-center" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid="deal-inspection-overlay">
+      <div className="w-full max-w-5xl bg-background rounded-t-2xl shadow-2xl border border-border/60 animate-in slide-in-from-bottom-8 duration-300 max-h-[80vh] flex flex-col" data-testid="deal-inspection-panel">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border/40 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex flex-col">
+              <div className="flex items-center gap-2">
+                <h2 className="text-[18px] font-bold text-foreground">{deal.name}</h2>
+                <Badge variant="outline" className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${stageBadge(deal.stage)}`}>{deal.stage}</Badge>
+              </div>
+              <div className="flex items-center gap-3 mt-0.5">
+                <span className="text-[13px] text-muted-foreground flex items-center gap-1"><Building2 className="h-3 w-3" />{deal.accountName || deal.ultimateParentName}</span>
+                <span className="text-[12px] font-mono text-muted-foreground/60">{deal.opportunityId}</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="text-right mr-2">
+              <div className="text-[22px] font-bold text-foreground tabular-nums">{formatCompact(deal.iArr || 0)}</div>
+              <div className="text-[11px] text-muted-foreground">iARR</div>
+            </div>
+            <Button variant="ghost" size="sm" onClick={onClose} className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground" data-testid="button-close-inspection">
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex border-b border-border/30 px-6 shrink-0">
+          {(["overview", "activity", "notes", "history"] as const).map(tab => (
+            <button key={tab} onClick={() => setActiveSection(tab)} className={`px-4 py-2.5 text-[13px] font-semibold capitalize border-b-2 transition-colors cursor-pointer ${activeSection === tab ? "border-indigo-600 text-indigo-700" : "border-transparent text-muted-foreground hover:text-foreground"}`} data-testid={`tab-inspect-${tab}`}>
+              {tab}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          {activeSection === "overview" && (
+            <div className="grid gap-5 md:grid-cols-2">
+              <Card className="apple-card">
+                <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold text-muted-foreground">Deal Details</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  {[
+                    ["Stage", deal.stage],
+                    ["Forecast Category", deal.forecastCategory || deal.forecastCategoryName || "—"],
+                    ["Close Date", deal.closeDate ? new Date(deal.closeDate).toLocaleDateString() : "—"],
+                    ["Type", deal.type || "—"],
+                    ["Owner", deal.opportunityOwnerName || deal.ownerName || "—"],
+                    ["Account", deal.accountName || deal.ultimateParentName || "—"],
+                  ].map(([label, value]) => (
+                    <div key={label as string} className="flex items-center justify-between">
+                      <span className="text-[12px] text-muted-foreground">{label}</span>
+                      <span className="text-[13px] font-medium text-foreground">{value}</span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+              <Card className="apple-card">
+                <CardHeader className="pb-2"><CardTitle className="text-[13px] font-semibold text-muted-foreground">Financial Summary</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  {[
+                    ["iARR", formatCompact(deal.iArr || 0)],
+                    ["Net New ARR", deal.netNewArr ? formatCompact(deal.netNewArr) : "—"],
+                    ["Prior Year ARR", deal.priorYearArr ? formatCompact(deal.priorYearArr) : "—"],
+                    ["Services Budget", deal.servicesBudget ? formatCompact(deal.servicesBudget) : "—"],
+                  ].map(([label, value]) => (
+                    <div key={label as string} className="flex items-center justify-between">
+                      <span className="text-[12px] text-muted-foreground">{label}</span>
+                      <span className="text-[13px] font-bold text-foreground tabular-nums">{value}</span>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {activeSection === "activity" && (
+            <div className="space-y-3">
+              {activities.length === 0 ? (
+                <p className="text-center text-muted-foreground text-[13px] py-8">No activities logged yet</p>
+              ) : (
+                activities.map((act: any, idx: number) => (
+                  <div key={idx} className="flex gap-3 items-start py-2 border-b border-border/20 last:border-0">
+                    <div className="w-8 h-8 rounded-full bg-indigo-100 flex items-center justify-center shrink-0">
+                      <Clock className="h-4 w-4 text-indigo-600" />
+                    </div>
+                    <div>
+                      <p className="text-[13px] font-medium text-foreground">{act.type || act.activityType || "Activity"}</p>
+                      <p className="text-[12px] text-muted-foreground mt-0.5">{act.description || act.notes || ""}</p>
+                      <p className="text-[11px] text-muted-foreground/60 mt-1">{act.createdAt ? new Date(act.createdAt).toLocaleDateString() : ""}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {activeSection === "notes" && (
+            <div className="space-y-3">
+              {notes.length === 0 ? (
+                <p className="text-center text-muted-foreground text-[13px] py-8">No notes yet</p>
+              ) : (
+                notes.map((note: any, idx: number) => (
+                  <div key={idx} className="py-2 border-b border-border/20 last:border-0">
+                    <p className="text-[13px] text-foreground">{note.content}</p>
+                    <p className="text-[11px] text-muted-foreground/60 mt-1">{note.createdAt ? new Date(note.createdAt).toLocaleDateString() : ""}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {activeSection === "history" && (
+            <div className="space-y-3">
+              {history.length === 0 ? (
+                <p className="text-center text-muted-foreground text-[13px] py-8">No change history available</p>
+              ) : (
+                history.map((h: any, idx: number) => (
+                  <div key={idx} className="flex gap-3 items-start py-2 border-b border-border/20 last:border-0">
+                    <div className="w-2 h-2 rounded-full bg-indigo-300 mt-2 shrink-0" />
+                    <div>
+                      <p className="text-[13px] text-foreground"><span className="font-medium">{h.field || h.fieldName || "Field"}</span> changed from <span className="text-muted-foreground">{h.oldValue || "—"}</span> to <span className="font-medium">{h.newValue || "—"}</span></p>
+                      <p className="text-[11px] text-muted-foreground/60 mt-0.5">{h.changedAt || h.createdAt ? new Date(h.changedAt || h.createdAt).toLocaleDateString() : ""}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -2113,7 +2308,235 @@ function DealCoachingTab() {
   );
 }
 
+function AEForecastTab() {
+  const [inspectingOpp, setInspectingOpp] = useState<MyOpp | null>(null);
+  const [editingCall, setEditingCall] = useState(false);
+  const [myCallValue, setMyCallValue] = useState("");
+  const [savedCall, setSavedCall] = useState<number | null>(null);
+  const { toast } = useToast();
+
+  const { data: opps = [], isLoading } = useQuery<MyOpp[]>({
+    queryKey: ["/api/ae/my-opportunities"],
+    queryFn: async () => {
+      const res = await authFetch("/api/ae/my-opportunities");
+      if (!res.ok) throw new Error("Failed to load opportunities");
+      return res.json();
+    },
+    staleTime: 60_000,
+  });
+
+  const { data: tenantSettings } = useQuery<{ fiscalYearStart?: string }>({
+    queryKey: ["/api/tenant/settings"],
+    queryFn: async () => {
+      const res = await authFetch("/api/tenant/settings");
+      if (!res.ok) return {};
+      return res.json();
+    },
+    staleTime: 300_000,
+  });
+
+  const fiscalYearStart = tenantSettings?.fiscalYearStart || "Feb";
+  const allQuarters = generateFiscalQuartersWithDates(fiscalYearStart, 6);
+  const currentQuarter = allQuarters.find(q => q.isCurrent) || allQuarters[0];
+
+  const topLevel = opps.filter(o => !o.parentDealOppId);
+  const currentQStart = currentQuarter ? new Date(currentQuarter.start) : new Date();
+  const currentQEnd = currentQuarter ? new Date(currentQuarter.end) : new Date();
+
+  const inQuarter = topLevel.filter(o => {
+    if (!o.closeDate) return false;
+    const d = new Date(o.closeDate);
+    return d >= currentQStart && d <= currentQEnd;
+  });
+
+  const closedWon = inQuarter.filter(o => o.stage === "Closed Won Booked" || o.stage === "Closed Won Pending" || o.stage.toLowerCase().includes("closed won"));
+  const openOpps = inQuarter.filter(o => !o.stage.toLowerCase().includes("closed") && !o.stage.toLowerCase().includes("lost"));
+  const committed = openOpps.filter(o => o.forecastCategory === "Committed" || o.forecastCategory === "Commit");
+  const probable = openOpps.filter(o => o.forecastCategory === "Probable");
+  const upside = openOpps.filter(o => o.forecastCategory === "Upside");
+  const pipeline = openOpps.filter(o => o.forecastCategory === "Pipeline" || (!["Committed", "Commit", "Probable", "Upside"].includes(o.forecastCategory)));
+
+  const closedWonTotal = closedWon.reduce((s, o) => s + o.iArr, 0);
+  const committedTotal = committed.reduce((s, o) => s + o.iArr, 0);
+  const probableTotal = probable.reduce((s, o) => s + o.iArr, 0);
+  const upsideTotal = upside.reduce((s, o) => s + o.iArr, 0);
+  const pipelineTotal = pipeline.reduce((s, o) => s + o.iArr, 0);
+  const mathForecast = closedWonTotal + committedTotal + probableTotal;
+  const totalPipeline = openOpps.reduce((s, o) => s + o.iArr, 0);
+  const myCall = savedCall ?? mathForecast;
+  const variance = myCall - mathForecast;
+
+  const handleSaveCall = () => {
+    const val = parseFloat(myCallValue);
+    if (!isNaN(val)) {
+      setSavedCall(val);
+      toast({ title: "Forecast call saved" });
+    }
+    setEditingCall(false);
+  };
+
+  const categories = [
+    { label: "Closed Won", opps: closedWon, total: closedWonTotal, dotClass: "bg-emerald-500" },
+    { label: "Committed", opps: committed, total: committedTotal, dotClass: "bg-blue-500" },
+    { label: "Probable", opps: probable, total: probableTotal, dotClass: "bg-indigo-500" },
+    { label: "Upside", opps: upside, total: upsideTotal, dotClass: "bg-amber-500" },
+    { label: "Pipeline", opps: pipeline, total: pipelineTotal, dotClass: "bg-slate-500" },
+  ];
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center h-64"><Loader2 className="h-8 w-8 animate-spin text-blue-500" /></div>;
+  }
+
+  return (
+    <div className="space-y-6" data-testid="ae-forecast-tab">
+      <div className="flex items-center gap-3">
+        <Badge variant="outline" className="text-[13px] font-bold px-3 py-1 rounded-lg">{currentQuarter?.value || "Current Quarter"}</Badge>
+        <span className="text-[13px] text-muted-foreground">
+          {currentQStart.toLocaleDateString("en-US", { month: "short", day: "numeric" })} — {currentQEnd.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+        </span>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-5" data-testid="forecast-kpi-cards">
+        <Card className="apple-card border-emerald-200/50">
+          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-emerald-600 uppercase">Closed Won</CardTitle></CardHeader>
+          <CardContent><div className="text-[24px] font-bold text-emerald-600 tabular-nums">{formatCompact(closedWonTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{closedWon.length} deals</p></CardContent>
+        </Card>
+        <Card className="apple-card border-blue-200/50">
+          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-blue-600 uppercase">Committed</CardTitle></CardHeader>
+          <CardContent><div className="text-[24px] font-bold text-blue-600 tabular-nums">{formatCompact(committedTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{committed.length} deals</p></CardContent>
+        </Card>
+        <Card className="apple-card border-indigo-200/50">
+          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-indigo-600 uppercase">Probable</CardTitle></CardHeader>
+          <CardContent><div className="text-[24px] font-bold text-indigo-600 tabular-nums">{formatCompact(probableTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{probable.length} deals</p></CardContent>
+        </Card>
+        <Card className="apple-card border-amber-200/50">
+          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-amber-600 uppercase">Upside</CardTitle></CardHeader>
+          <CardContent><div className="text-[24px] font-bold text-amber-600 tabular-nums">{formatCompact(upsideTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{upside.length} deals</p></CardContent>
+        </Card>
+        <Card className="apple-card border-slate-200/50">
+          <CardHeader className="pb-1"><CardTitle className="text-[11px] font-semibold tracking-wide text-slate-600 uppercase">Pipeline</CardTitle></CardHeader>
+          <CardContent><div className="text-[24px] font-bold text-slate-600 tabular-nums">{formatCompact(pipelineTotal)}</div><p className="text-[11px] text-muted-foreground mt-0.5">{pipeline.length} deals</p></CardContent>
+        </Card>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-3">
+        <Card className="apple-card border-indigo-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-[13px] font-semibold text-muted-foreground flex items-center gap-2"><BarChart3 className="h-4 w-4 text-indigo-500" />Math Forecast</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-[28px] font-bold text-foreground tabular-nums" style={{ letterSpacing: "-0.02em" }}>{formatCompact(mathForecast)}</div>
+            <p className="text-[11px] text-muted-foreground mt-1">Closed Won + Committed + Probable</p>
+          </CardContent>
+        </Card>
+
+        <Card className={`apple-card ${editingCall ? "border-indigo-400 ring-1 ring-indigo-200" : "border-violet-200"}`}>
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-[13px] font-semibold text-muted-foreground flex items-center gap-2"><DollarSign className="h-4 w-4 text-violet-500" />My Call</CardTitle>
+              {!editingCall && (
+                <Button variant="ghost" size="sm" onClick={() => { setEditingCall(true); setMyCallValue(myCall.toString()); }} className="h-7 px-2 text-muted-foreground hover:text-foreground" data-testid="button-edit-call">
+                  <Edit3 className="h-3 w-3" />
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {editingCall ? (
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <DollarSign className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input type="number" value={myCallValue} onChange={(e) => setMyCallValue(e.target.value)} className="pl-8 h-10 text-[16px] font-bold" autoFocus onKeyDown={(e) => { if (e.key === "Enter") handleSaveCall(); if (e.key === "Escape") setEditingCall(false); }} data-testid="input-my-call" />
+                </div>
+                <Button onClick={handleSaveCall} size="sm" className="h-10 px-3 bg-violet-600 hover:bg-violet-700 text-white" data-testid="button-save-call">
+                  <Save className="h-4 w-4" />
+                </Button>
+              </div>
+            ) : (
+              <>
+                <div className="text-[28px] font-bold text-violet-700 tabular-nums" style={{ letterSpacing: "-0.02em" }}>{formatCompact(myCall)}</div>
+                <p className="text-[11px] text-muted-foreground mt-1">{savedCall !== null ? "Your submitted forecast call" : "Defaults to math forecast"}</p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className={`apple-card ${variance > 0 ? "border-emerald-200" : variance < 0 ? "border-red-200" : "border-border"}`}>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-[13px] font-semibold text-muted-foreground flex items-center gap-2"><TrendingUp className="h-4 w-4 text-foreground/60" />Variance</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className={`text-[28px] font-bold tabular-nums ${variance > 0 ? "text-emerald-600" : variance < 0 ? "text-red-600" : "text-foreground"}`} style={{ letterSpacing: "-0.02em" }}>
+              {variance >= 0 ? "+" : ""}{formatCompact(variance)}
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">My Call vs Math Forecast</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="space-y-1">
+        <div className="flex items-center gap-2 mb-3">
+          <h3 className="text-[15px] font-bold text-foreground">Pipeline by Category</h3>
+          <span className="text-[12px] text-muted-foreground">({inQuarter.length} deals in quarter)</span>
+        </div>
+
+        {categories.filter(c => c.opps.length > 0).map(cat => (
+          <Card key={cat.label} className="apple-card mb-3">
+            <CardHeader className="pb-2 pt-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-[14px] font-semibold flex items-center gap-2">
+                  <div className={`w-2.5 h-2.5 rounded-full ${cat.dotClass}`} />
+                  {cat.label}
+                  <span className="text-[12px] font-normal text-muted-foreground ml-1">({cat.opps.length})</span>
+                </CardTitle>
+                <span className="text-[15px] font-bold tabular-nums">{formatCompact(cat.total)}</span>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0">
+              <table className="w-full">
+                <tbody>
+                  {cat.opps.sort((a, b) => b.iArr - a.iArr).map(opp => (
+                    <tr key={opp.opportunityId} className="border-t border-border/15 hover:bg-indigo-50/30 transition-colors cursor-pointer" onClick={() => setInspectingOpp(opp)} data-testid={`forecast-row-${opp.opportunityId}`}>
+                      <td className="py-2.5 px-2">
+                        <div className="text-[13px] font-medium text-foreground">{opp.name}</div>
+                        <div className="text-[11px] text-muted-foreground">{opp.accountName || opp.ultimateParentName}</div>
+                      </td>
+                      <td className="py-2.5 px-2 text-right">
+                        <Badge variant="outline" className={`text-[10px] px-1.5 py-0 rounded-full`}>{opp.stage}</Badge>
+                      </td>
+                      <td className="py-2.5 px-2 text-right">
+                        <span className="text-[12px] text-muted-foreground tabular-nums">{opp.closeDate ? new Date(opp.closeDate).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—"}</span>
+                      </td>
+                      <td className="py-2.5 px-2 text-right">
+                        <span className="text-[14px] font-semibold tabular-nums">{formatCompact(opp.iArr)}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </CardContent>
+          </Card>
+        ))}
+
+        {inQuarter.length === 0 && (
+          <Card className="apple-card">
+            <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+              <BarChart3 className="h-10 w-10 text-muted-foreground/30 mb-3" />
+              <p className="text-[14px] text-muted-foreground">No deals closing in this quarter</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {inspectingOpp && (
+        <DealInspectionPanel opp={inspectingOpp} onClose={() => setInspectingOpp(null)} />
+      )}
+    </div>
+  );
+}
+
 function CalendarTab() {
+  const [inspectingOpp, setInspectingOpp] = useState<MyOpp | null>(null);
   const { data: opps = [], isLoading } = useQuery<MyOpp[]>({
     queryKey: ["/api/ae/my-opportunities"],
     queryFn: async () => {
@@ -2218,11 +2641,11 @@ function CalendarTab() {
                             {m.toLocaleDateString("en-US", { month: "long" })}
                           </div>
                           {monthOpps.map(o => (
-                            <div key={o.opportunityId} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-muted/40 transition-colors group" data-testid={`calendar-opp-${o.opportunityId}`}>
+                            <div key={o.opportunityId} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-indigo-50/40 transition-colors group cursor-pointer" onClick={() => setInspectingOpp(o)} data-testid={`calendar-opp-${o.opportunityId}`}>
                               <div className="flex items-center gap-2 min-w-0 flex-1">
                                 <div className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0" />
                                 <div className="min-w-0">
-                                  <div className="text-[13px] font-medium text-foreground truncate">{o.name}</div>
+                                  <div className="text-[13px] font-medium text-foreground truncate group-hover:text-indigo-700 transition-colors">{o.name}</div>
                                   <div className="text-[11px] text-muted-foreground truncate">{o.accountName || o.ultimateParentName}</div>
                                 </div>
                               </div>
@@ -2246,17 +2669,22 @@ function CalendarTab() {
           );
         })}
       </div>
+
+      {inspectingOpp && (
+        <DealInspectionPanel opp={inspectingOpp} onClose={() => setInspectingOpp(null)} />
+      )}
     </div>
   );
 }
 
 export default function AEWorkspace() {
-  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "calendar">("my-owned");
+  const [activeTab, setActiveTab] = useState<"my-opps" | "my-owned" | "voice" | "calendar" | "forecast">("my-owned");
   const [search, setSearch] = useState("");
 
   const subtitles: Record<string, string> = {
     "my-owned": "Accounts you own — your book of business",
     "my-opps": "Your deals — select, coach, and create deal groups",
+    forecast: "Build your personal forecast — set your call",
     calendar: "Fiscal year calendar — deals and close dates",
     voice: "Voice of the Field — QMI Interviews",
   };
@@ -2294,6 +2722,7 @@ export default function AEWorkspace() {
         {([
           { key: "my-owned" as const, label: "My Accounts", icon: Building2 },
           { key: "my-opps" as const, label: "My Deals", icon: FileText },
+          { key: "forecast" as const, label: "My Forecast", icon: Target },
           { key: "calendar" as const, label: "Calendar", icon: CalendarDays },
           { key: "voice" as const, label: "Voice of the Field", icon: Mic },
         ]).map((tab, i) => (
@@ -2317,7 +2746,7 @@ export default function AEWorkspace() {
         ))}
       </div>
 
-      {activeTab === "my-owned" ? <MyOwnedAccountsTab search={search} /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "calendar" ? <CalendarTab /> : <VoiceOfFieldTab />}
+      {activeTab === "my-owned" ? <MyOwnedAccountsTab search={search} /> : activeTab === "my-opps" ? <MyOpportunitiesTab /> : activeTab === "forecast" ? <AEForecastTab /> : activeTab === "calendar" ? <CalendarTab /> : <VoiceOfFieldTab />}
     </div>
   );
 }

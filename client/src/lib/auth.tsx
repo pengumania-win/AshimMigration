@@ -43,6 +43,7 @@ const PATH_TO_SLUG: Record<string, string> = {
 export function getDefaultRoute(user: User): string {
   const allowed = user.allowedNavItems;
   if (!allowed || allowed.length === 0) return "/app/dashboard";
+  if (allowed.includes("ae-workspace")) return "/app/ae-workspace";
   if (allowed.includes("dashboard")) return "/app/dashboard";
   const first = allowed[0];
   return SLUG_TO_PATH[first] || "/app/dashboard";

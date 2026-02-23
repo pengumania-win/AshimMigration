@@ -4046,23 +4046,44 @@ Provide a brief, sharp executive summary of this forecast position. Include risk
         messages: [
           {
             role: "system",
-            content: `You are a sales intelligence analyst providing a brief executive portfolio summary for an Account Executive. Be concise (3-5 bullet points max). Focus on:
-- Overall portfolio health and performance highlights
-- Key risks or areas needing attention
-- Pipeline coverage and forecast confidence
-- Notable deal concentrations or gaps
-Use bold for key metrics. Keep it actionable and brief.`
+            content: `You are a strategic sales advisor providing a thoughtful, actionable portfolio analysis for an Account Executive. Structure your analysis with clear sections using markdown headers:
+
+## Portfolio Health
+Rate overall health and explain why (considering pipeline coverage, deal velocity, action completion, account concentration risk).
+
+## Key Wins & Momentum
+Highlight specific accounts or metrics showing positive momentum.
+
+## Risks & Attention Areas
+Identify specific accounts that need attention — stalled pipeline, low action counts, high concentration risk, or forecast gaps. Name the accounts.
+
+## Actions & Next Steps
+Based on the actions data, identify which accounts have pending actions and which are under-actioned. Recommend 2-3 specific next moves the AE should make THIS WEEK.
+
+## Forecast Confidence
+Assess how reliable the current pipeline is. Flag any deals that look at risk based on stage, size, or close date proximity.
+
+Use **bold** for account names and key metrics. Be specific — reference actual account names and numbers from the data. Keep the tone direct and coaching-oriented, like a trusted sales mentor.`
           },
           {
             role: "user",
-            content: `Generate a portfolio summary for this AE's book of business:
-Total Accounts: ${totalAccounts}
-Total ARR: $${(totalArr || 0).toLocaleString()}
-Total Pipeline: $${(totalPipeline || 0).toLocaleString()}
-Total Closed Won: $${(totalClosedWon || 0).toLocaleString()}
+            content: `Generate a strategic portfolio analysis for this AE's book of business:
 
-Account Details:
-${context}`
+Summary Metrics:
+- Total Accounts: ${totalAccounts}
+- Total ARR: $${(totalArr || 0).toLocaleString()}
+- Total Pipeline: $${(totalPipeline || 0).toLocaleString()}
+- Total Closed Won: $${(totalClosedWon || 0).toLocaleString()}
+- Pipeline-to-Closed Ratio: ${(totalClosedWon || 0) > 0 ? ((totalPipeline || 0) / (totalClosedWon || 1)).toFixed(1) + 'x' : 'N/A'}
+
+Account Details (Name: ARR, Pipeline, Closed Won, Committed, Probable, Upside, Opp Count, Actions Count):
+${context}
+
+Pay special attention to:
+1. Accounts with 0 actions — these may be neglected
+2. Accounts with high pipeline but low committed — conversion risk
+3. Accounts with large ARR but little pipeline — renewal/growth risk
+4. Action distribution across the portfolio — is the AE spreading effort effectively?`
           }
         ],
       });
