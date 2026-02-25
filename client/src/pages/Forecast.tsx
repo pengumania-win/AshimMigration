@@ -26,6 +26,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { 
   ChevronRight, 
   ChevronDown, 
@@ -95,6 +101,45 @@ const CommaInput = ({ value, onChange, className, ...rest }: { value: number; on
     />
   );
 };
+
+function MathForecastTooltip({ closedWon, committed, probable, total, children }: {
+  closedWon: number;
+  committed: number;
+  probable: number;
+  total: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="cursor-help border-b border-dashed border-primary/40">{children}</span>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="bg-slate-900 text-white px-4 py-3 text-xs font-mono max-w-[260px]">
+          <div className="space-y-1">
+            <div className="flex justify-between gap-6">
+              <span className="text-emerald-400">Closed Won</span>
+              <span>{formatCurrency(closedWon)}</span>
+            </div>
+            <div className="flex justify-between gap-6">
+              <span className="text-blue-400">Committed</span>
+              <span>{formatCurrency(committed)}</span>
+            </div>
+            <div className="flex justify-between gap-6">
+              <span className="text-amber-400">Probable</span>
+              <span>{formatCurrency(probable)}</span>
+            </div>
+            <div className="border-t border-slate-600 my-1" />
+            <div className="flex justify-between gap-6 font-bold">
+              <span className="text-primary-foreground">Math Forecast</span>
+              <span>{formatCurrency(total)}</span>
+            </div>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 const STORAGE_KEY_VISIBLE_FILTERS = "revpulse_forecast_visible_filters";
 const DEFAULT_VISIBLE_FILTERS = ["forecastCategory", "stage", "type", "territoryUltimateGeo"];
@@ -279,7 +324,9 @@ const OpportunityRows = ({ territoryId, level, sortField, sortDir, selectedQuart
             </TableCell>
             <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
             <TableCell className="text-right font-medium text-primary">
-              {formatCurrency(mathForecast)}
+              <MathForecastTooltip closedWon={closedWon} committed={commit} probable={probable} total={mathForecast}>
+                {formatCurrency(mathForecast)}
+              </MathForecastTooltip>
             </TableCell>
             <TableCell className="text-right font-medium text-emerald-600">
               {cwbAmt !== 0 ? formatCurrency(cwbAmt) : "-"}
@@ -416,7 +463,9 @@ const AccountOpportunityRows = ({ accountId, level, sortField, sortDir, selected
             </TableCell>
             <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
             <TableCell className="text-right font-medium text-primary">
-              {formatCurrency(mathForecast)}
+              <MathForecastTooltip closedWon={closedWon} committed={commit} probable={probable} total={mathForecast}>
+                {formatCurrency(mathForecast)}
+              </MathForecastTooltip>
             </TableCell>
             <TableCell className="text-right font-medium text-emerald-600">
               {cwbAmt !== 0 ? formatCurrency(cwbAmt) : "-"}
@@ -628,7 +677,9 @@ const ForecastRow = ({ item, level = 0, manualForecasts, onManualForecastChange,
         </TableCell>
 
         <TableCell className="text-right font-bold text-primary" data-testid={`text-forecast-${item.territoryId}`}>
-          {formatCurrency(item.mathForecast)}
+          <MathForecastTooltip closedWon={(item.closedWonBooked ?? 0) + (item.cwp ?? 0)} committed={item.committed} probable={item.probable} total={item.mathForecast}>
+            {formatCurrency(item.mathForecast)}
+          </MathForecastTooltip>
         </TableCell>
 
         <TableCell className="text-right font-medium text-emerald-600" data-testid={`text-closedwonbooked-${item.territoryId}`}>
@@ -1603,7 +1654,11 @@ export default function Forecast() {
                         return `${Math.round(pct)}%`;
                       })()}
                     </TableCell>
-                    <TableCell className="text-right text-primary">{formatCurrency(totals.mathForecast)}</TableCell>
+                    <TableCell className="text-right text-primary">
+                      <MathForecastTooltip closedWon={totals.closedWonBooked + totals.cwp} committed={totals.committed} probable={totals.probable} total={totals.mathForecast}>
+                        {formatCurrency(totals.mathForecast)}
+                      </MathForecastTooltip>
+                    </TableCell>
                     <TableCell className="text-right text-emerald-600">{formatCurrency(totals.closedWonBooked)}</TableCell>
                     <TableCell className="text-right text-emerald-500">{formatCurrency(totals.cwp)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(totals.committed)}</TableCell>
